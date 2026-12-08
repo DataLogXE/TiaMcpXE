@@ -1,0 +1,208 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+
+namespace TiaMcpXE.Bridge
+{
+    /// <summary>
+    /// Allow list of the IPv4 addresses that online and download operations may reach, checked before TIA Portal is
+    /// called; every other address is refused. The list (address or CIDR network plus a description) is stored in
+    /// <c>%LOCALAPPDATA%\DataLogXE\TiaMcpXE\allowed-addresses.txt</c>, one entry per line, <c>#</c> starts the description.
+    /// An entry takes effect only after the user ticks Allow for it in the TiaMcpXE window: the ticks live in memory only
+    /// (<see cref="SetAllowed"/>), so every start of TiaMcpXE.UI begins with nothing allowed. The orchestrator passes the
+    /// ticked entries with every call to its workers (<see cref="WorkerMessage.AllowedAddresses"/>).
+    /// </summary>
+    public static class AllowedTargetAddresses
+    {
+        public const string FileName = "allowed-addresses.txt";
+
+        private static volatile string[] _allowed = Array.Empty<string>();
+
+        public static string FilePath => TiaMcpUserData.FilePath(FileName);
+
+        /// <summary>Entries the user allowed in this run of TiaMcpXE.UI (or that the orchestrator passed to this worker).</summary>
+        public static IReadOnlyList<string> Allowed => _allowed;
+
+        /// <summary>Replaces the allowed entries; invalid and empty entries are dropped. Never persisted.</summary>
+        public static void SetAllowed(IEnumerable<string> entries)
+        {
+            _allowed = (entries ?? Enumerable.Empty<string>())
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e.Trim())
+                .Where(IsValidEntry)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        /// <summary>One line of the allow list file.</summary>
+        public sealed class Entry
+        {
+            public string Address { get; set; }
+
+            public string Description { get; set; }
+        }
+
+        /// <summary>Entries of the allow list file; an empty list when the file does not exist.</summary>
+        public static IReadOnlyList<Entry> ReadFile()
+        {
+            return File.Exists(FilePath) ? ParseFile(File.ReadAllText(FilePath)) : new List<Entry>();
+        }
+
+        /// <summary>Writes the addresses and descriptions (never the Allow ticks) to the allow list file.</summary>
+        public static void WriteFile(IEnumerable<Entry> entries)
+        {
+            var file = FilePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, FormatFile(entries), new UTF8Encoding(false));
+        }
+
+        /// <summary>Lines "address # description"; lines without an address are skipped.</summary>
+        public static IReadOnlyList<Entry> ParseFile(string text)
+        {
+            var entries = new List<Entry>();
+            foreach (var line in (text ?? string.Empty).Split('\n'))
+            {
+                var hash = line.IndexOf('#');
+                var address = (hash >= 0 ? line.Substring(0, hash) : line).Trim();
+                if (address.Length == 0)
+                {
+                    continue;
+                }
+
+                entries.Add(new Entry
+                {
+                    Address = address,
+                    Description = hash >= 0 ? line.Substring(hash + 1).Trim() : string.Empty
+                });
+            }
+
+            return entries;
+        }
+
+        public static string FormatFile(IEnumerable<Entry> entries)
+        {
+            var text = new StringBuilder();
+            foreach (var entry in entries ?? Enumerable.Empty<Entry>())
+            {
+                var address = (entry?.Address ?? string.Empty).Trim();
+                if (address.Length == 0)
+                {
+                    continue;
+                }
+
+                var description = (entry.Description ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+                text.Append(address).Append(description.Length == 0 ? string.Empty : " # " + description).Append("\r\n");
+            }
+
+            return text.ToString();
+        }
+
+        /// <summary>True when <paramref name="address"/> equals an entry or lies in an entry's CIDR network.</summary>
+        internal static bool Matches(string address, IEnumerable<string> entries)
+        {
+            if (!TryParseIpv4(address, out var value))
+            {
+                return false;
+            }
+
+            foreach (var entry in entries)
+            {
+                var slash = entry.IndexOf('/');
+                var host = slash < 0 ? entry : entry.Substring(0, slash);
+                if (!TryParseIpv4(host, out var network))
+                {
+                    continue;
+                }
+
+                var prefix = 32;
+                if (slash >= 0 && (!int.TryParse(entry.Substring(slash + 1), out prefix) || prefix < 0 || prefix > 32))
+                {
+                    continue;
+                }
+
+                var mask = prefix == 0 ? 0u : uint.MaxValue << (32 - prefix);
+                if ((value & mask) == (network & mask))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>True for a dotted IPv4 address (192.0.2.10) or an IPv4 CIDR network (192.0.2.0/24).</summary>
+        public static bool IsValidEntry(string entry)
+        {
+            if (string.IsNullOrWhiteSpace(entry))
+            {
+                return false;
+            }
+
+            entry = entry.Trim();
+            var slash = entry.IndexOf('/');
+            var host = slash < 0 ? entry : entry.Substring(0, slash);
+            if (host.Split('.').Length != 4 || !TryParseIpv4(host, out _))
+            {
+                return false;
+            }
+
+            return slash < 0 || (int.TryParse(entry.Substring(slash + 1), out var prefix) && prefix >= 0 && prefix <= 32);
+        }
+
+        /// <summary>
+        /// Throws PERMISSION_DENIED unless every IPv4 address of <paramref name="addresses"/> is allowed. Other entries
+        /// (e.g. the PROFIBUS address of a DP interface) are not checked; a list without any IPv4 address is refused,
+        /// because an unknown target cannot be checked.
+        /// </summary>
+        public static void Refuse(IEnumerable<string> addresses, string operation)
+        {
+            var targets = (addresses ?? Enumerable.Empty<string>())
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Where(a => a.IndexOf('/') < 0 && IsValidEntry(a))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            const string hint = "Only addresses that the user ticked Allow for in the TiaMcpXE window (settings > Safety settings) are "
+                + "reachable; the ticks are cleared at every start of TiaMcpXE. Ask the user to allow the address; do not edit the "
+                + "allow list on the user's behalf. For tests use a simulation target (e.g. an S7-PLCSIM instance, TiaPlcSim) on an allowed address.";
+            if (targets.Count == 0)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.PermissionDenied,
+                    operation + " refused: no IPv4 target address is known, so it cannot be checked against the allowed addresses.",
+                    "Give the CPU or panel interface an IPv4 address in the project (TiaNetworkNode(setIpv4)). " + hint);
+            }
+
+            var allowed = _allowed;
+            var refused = targets.Where(a => !Matches(a, allowed)).ToList();
+            if (refused.Count > 0)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.PermissionDenied,
+                    operation + " refused: " + string.Join(", ", refused) + (refused.Count == 1 ? " is" : " are")
+                    + " not allowed (allowed in this session: " + (allowed.Length == 0 ? "none" : string.Join(", ", allowed)) + ").",
+                    hint);
+            }
+        }
+
+        private static bool TryParseIpv4(string text, out uint value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text) || !IPAddress.TryParse(text.Trim(), out var ip)
+                || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            {
+                return false;
+            }
+
+            var bytes = ip.GetAddressBytes();
+            value = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+            return true;
+        }
+    }
+}

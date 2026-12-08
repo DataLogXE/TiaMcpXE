@@ -1,0 +1,230 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+namespace TiaMcpXE.Bridge
+{
+    /// <summary>
+    /// Registry partial: TiaProjectFile (reads TIA project files without TIA Portal through the OfflineReader process and
+    /// the NuGet package OpenPEData; answered by the host).
+    /// </summary>
+    public static partial class McpToolRegistry
+    {
+        private const string ProjectFilePrefix = TiaProjectFileOperations.MethodPrefix;
+
+        private const string PProjectFilePath =
+            "Project or library folder, its .apNN/.alNN file or a .zapNN/.zalNN archive. Optional when the bound TIA instance has one open project.";
+
+        private const string PProjectFileSaveFirst =
+            "Optional true saves the project first when an attached TIA instance has it open with unsaved changes. Default false: nothing is saved.";
+
+        private const string PProjectFileTimeout =
+            "Optional time limit in seconds, 1 to 600, default 60 (OFFLINE_READER_TIMEOUT).";
+
+        private const string PProjectFileAllowUnknown =
+            "Optional true reads a TIA version the reader is not tested with.";
+
+        private const string PProjectFileDevice = "Optional device, PLC or HMI name as filter.";
+
+        private const string PProjectFileBlock = "Optional block: name, JSON array of names or wildcard (*).";
+
+        private const string PProjectFileTagTable = "Optional PLC tag table, like block.";
+
+        private const string PProjectFileDataType = "Optional PLC data type, like block.";
+
+        private const string PProjectFileScreen = "Optional HMI screen, like block.";
+
+        private const string PProjectFileKinds = "Optional kinds, comma-separated (see help).";
+
+        private const string PProjectFileMaxItems = "Optional max. entries (xref 500, search 200).";
+
+        private static McpToolParameter[] ProjectFileParameters(params McpToolParameter[] own)
+        {
+            var parameters = new McpToolParameter[own.Length + 4];
+            parameters[0] = Param("path", PProjectFilePath);
+            own.CopyTo(parameters, 1);
+            parameters[own.Length + 1] = Param("saveFirst", PProjectFileSaveFirst);
+            parameters[own.Length + 2] = Param("timeoutSeconds", PProjectFileTimeout);
+            parameters[own.Length + 3] = Param("allowUnknownVersion", PProjectFileAllowUnknown);
+            return parameters;
+        }
+
+        private static McpToolDefinition BuildTiaProjectFileTool()
+        {
+            return new McpToolDefinition(
+                "TiaProjectFile",
+                "Read TIA Portal project and library files (V19 to V21, folders and archives) without TIA Portal, in seconds, "
+                + "also while the project is open there. Reads the saved state only and never changes the files. Every result "
+                + "has readState (savedUtc, xrefCurrent, complete) and unsavedChanges (null when not known).",
+                requiresAttachedSession: false,
+                operations: new[]
+                {
+                    ReadOnlyOp(
+                        "probe",
+                        ProjectFilePrefix + "probe",
+                        "what a path is",
+                        "Tells from the file names what a path is, without loading it: project or global library, TIA version, "
+                        + "archive or folder, and whether the reader supports the version (e.g. before TiaProject(retrieve) or "
+                        + "TiaProject(open)). It loads nothing, so readState is null: the save time comes from readState or any other "
+                        + "operation. For a path that is no TIA project or library, probe.reason says why. "
+                        + "Returns: recognized, kind, version, isArchive, probe.versionSupported, probe.reason.",
+                        Req(),
+                        Param("path", PProjectFilePath),
+                        Param("timeoutSeconds", PProjectFileTimeout)),
+                    ReadOnlyOp(
+                        "readState",
+                        ProjectFilePrefix + "read_state",
+                        "saved state and unsaved changes",
+                        "Which saved state the files hold: time of the last save (savedUtc, changes with each save in TIA Portal), "
+                        + "whether XRef.db belongs to it (xrefCurrent) and whether a save was in progress (complete false). With "
+                        + "unsavedChanges it tells whether the files are current. Returns: readState.savedUtc, readState.xrefCurrent, "
+                        + "readState.complete, unsavedChanges.",
+                        Req(),
+                        ProjectFileParameters()),
+                    ReadOnlyOp(
+                        "structure",
+                        ProjectFilePrefix + "structure",
+                        "compact project overview",
+                        "Overview of the file: devices with their PLCs (blocks with type, number and language, tag tables, data "
+                        + "types) and HMIs (connections, tag tables, screens), libraries with types, languages, statistics and the "
+                        + "objects the reader could not read (issues). Names and counts only (itemCount per screen); the modules of a "
+                        + "station, interfaces and all other details come from content (device, block, screen ...). "
+                        + "Returns: structure.devices[], structure.libraries[], structure.issues[].",
+                        Req(),
+                        ProjectFileParameters()),
+                    ReadOnlyOp(
+                        "content",
+                        ProjectFilePrefix + "content",
+                        "objects in detail, or everything",
+                        "Detail as JSON. With block, tagTable, dataType or screen (one of them; one name, a JSON array of names "
+                        + "such as [\"Main\",\"FB_Pump\"], or a wildcard such as FB_* or *): these objects as content.items[] "
+                        + "(interface and networks of a block, tags, members, screen items with properties, dynamizations and "
+                        + "events); names that do not exist are listed in content.missing[], and NOT_FOUND comes only when nothing "
+                        + "matches. detail limits the size: summary (header, network titles, member, tag and item names with "
+                        + "counts; for an overview of many objects), interface (a block without its networks), full "
+                        + "(default). With device alone: hardware and all PLC or HMI content (HMI: MB, name a screen). Without a selector: the whole project "
+                        + "(hardware, network, UMAC, alarms, libraries; several MB, delivered through fullResultPath). "
+                        + "Returns: content.count, content.items[].device, content.items[].object, content.missing[].",
+                        Req(),
+                        ProjectFileParameters(
+                            Param("device", PProjectFileDevice),
+                            Param("block", PProjectFileBlock),
+                            Param("tagTable", PProjectFileTagTable),
+                            Param("dataType", PProjectFileDataType),
+                            Param("screen", PProjectFileScreen),
+                            Param("detail", "Optional summary, interface or full (default)."),
+                            Param("includeKeys", "Optional true adds record keys (whole project only)."))),
+                    ReadOnlyOp(
+                        "search",
+                        ProjectFilePrefix + "search",
+                        "find text in the project",
+                        "Finds a text in the blocks, PLC tag tables, PLC data types, HMI screens and HMI tag tables: names, "
+                        + "comments, SCL and STL code line by line, operands of LAD and FBD networks, addresses, start values, "
+                        + "screen texts and scripts. pattern is plain text; with regex true a .NET regular "
+                        + "expression (both case-insensitive). kinds limits the object kinds "
+                        + "(block, tagTable, dataType, screen, hmiTagTable). HMI text lists, alarms and hardware are not searched. Each hit has "
+                        + "device, kind, object, the path inside the object (e.g. networks[2].scl, "
+                        + "interface[Static].members[Speed].comment.en-US), line (counted within the code of that network, not "
+                        + "in the file from sources) and text. hitCount "
+                        + "counts all hits, hits[] holds at most maxItems (truncated true beyond). Read the object with "
+                        + "content afterwards. "
+                        + "Returns: search.hitCount, search.objectCount, search.hitsByKind, search.truncated, search.hits[].",
+                        Req("pattern"),
+                        ProjectFileParameters(
+                            Param("pattern", "Text to find (regex with regex true)."),
+                            Param("regex", "Optional true: pattern is a .NET regex."),
+                            Param("kinds", PProjectFileKinds),
+                            Param("device", PProjectFileDevice),
+                            Param("maxItems", PProjectFileMaxItems))),
+                    ReadOnlyOp(
+                        "compare",
+                        ProjectFilePrefix + "compare",
+                        "differences between two project files",
+                        "Compares the saved states of path and otherPath (folders, .apNN files or archives, e.g. the open "
+                        + "project with an archive). Per PLC and HMI it lists the blocks, PLC tag tables, PLC data "
+                        + "types, screens and HMI tag tables that exist only in path (onlyInPath), only in otherPath "
+                        + "(onlyInOther) or in both with different content (changed), and the devices whose type or hardware "
+                        + "differ (changed lines in devices.hardwareDiffs[]).With block, tagTable, dataType or screen only these objects are compared and diffs[] holds "
+                        + "their changed lines: '- ' lines are in path only, '+ ' lines in otherPath only ('path = value', code "
+                        + "as 'networks[n].scl | line'; at most 400 lines per object, 20 objects). readState, "
+                        + "unsavedChanges and saveFirst refer to path; compare.other describes otherPath. "
+                        + "Returns: compare.identical, compare.counts, compare.devices, compare.differences[], compare.diffs[], compare.other.",
+                        Req("otherPath"),
+                        ProjectFileParameters(
+                            Param("otherPath", "Second project folder, file or archive."),
+                            Param("device", PProjectFileDevice),
+                            Param("block", PProjectFileBlock),
+                            Param("tagTable", PProjectFileTagTable),
+                            Param("dataType", PProjectFileDataType),
+                            Param("screen", PProjectFileScreen))),
+                    ReadOnlyOp(
+                        "xref",
+                        ProjectFilePrefix + "xref",
+                        "cross references from XRef.db",
+                        "Cross references as TIA Portal computed them (XRef\\XRef.db): which object uses which (tags, DB and UDT "
+                        + "members, instances, HMI tags, also from STL and GRAPH), and the used inputs, outputs and memory bits "
+                        + "(addresses[]). TIA Portal writes XRef.db on compile and save: check readState.xrefCurrent. Each list "
+                        + "holds at most maxItems entries (default 500; truncated true beyond that, referencesMatched has the "
+                        + "full count): narrow with nameFilter (matches the using and the used name) and device, or raise maxItems. "
+                        + "A screen item shows up as its screen (read the items with content screen). access is read, write, "
+                        + "readWrite, call or instance (decoded from the raw usage and flags; null when unknown). "
+                        + "Returns: xref.available, xref.references[], xref.referencesMatched, xref.addresses[], xref.truncated.",
+                        Req(),
+                        ProjectFileParameters(
+                            Param("device", PProjectFileDevice),
+                            Param("nameFilter", "Optional part of an object name (case-insensitive)."),
+                            Param("maxItems", PProjectFileMaxItems))),
+                    ReadOnlyOp(
+                        "programInfo",
+                        ProjectFilePrefix + "program_info",
+                        "memory, call structure, assignment list",
+                        "Program information per PLC as in TIA Portal: load and work memory per block type and block (resources), "
+                        + "call structure, dependency structure and the assignment list of inputs, outputs and memory. Openness "
+                        + "has no memory figures. resources.used is the sum of the rows, PLC tags included; a block row counts the "
+                        + "block alone (its instance DB is its own row). callStructure lists per block the blocks it uses, data "
+                        + "blocks included, as in TIA Portal; instructions such as TON or LIMIT are not listed. Needs the "
+                        + "compiled and saved state (readState.xrefCurrent). "
+                        + "Returns: programInfo.plcs[].resources, .callStructure[], .assignmentList[].",
+                        Req(),
+                        ProjectFileParameters(Param("device", PProjectFileDevice))),
+                    ReadOnlyOp(
+                        "communication",
+                        ProjectFilePrefix + "communication",
+                        "interfaces, access, OPC UA",
+                        "Communication settings per PLC from the project: network interfaces (IP address, PROFINET name, subnet), "
+                        + "access level and PUT/GET, OPC UA server and interfaces; with includeSymbols also the symbols a client "
+                        + "can read (PLC tags, DB members with address and accessibility). Returns: communication.plcs[].interfaces[], "
+                        + ".access, .opcUa, .symbolCount.",
+                        Req(),
+                        ProjectFileParameters(
+                            Param("device", PProjectFileDevice),
+                            Param("includeSymbols", "Optional true adds symbols[] per PLC (large)."))),
+                    ReadOnlyOp(
+                        "sources",
+                        ProjectFilePrefix + "sources",
+                        "block sources as text",
+                        "Sources of blocks, PLC data types and tag tables as TIA Portal generates them: .scl, .awl, .db, .udt, and "
+                        + "SimaticML .xml for LAD, FBD, GRAPH and tag tables. Without name and targetPath: the list. With name (exact name, JSON "
+                        + "array or wildcard): the text of these sources. With targetPath: all sources written to "
+                        + "targetPath\\<PLC>\\<program folder>\\ (outside the project folder; files of the same name are overwritten). "
+                        + "kinds (comma-separated: block, dataType, tagTable) limits all three. Know-how protected and system blocks are in "
+                        + "skipped[]. Returns: sources.count, "
+                        + "sources.items[], sources.skipped[].",
+                        Req(),
+                        ProjectFileParameters(
+                            Param("device", PProjectFileDevice),
+                            Param("name", "Optional name, list or wildcard: returns the text."),
+                            Param("kinds", PProjectFileKinds),
+                            Param("targetPath", "Optional folder outside the project: writes the sources there."))),
+                    ReadOnlyOp(
+                        "verify",
+                        ProjectFilePrefix + "verify",
+                        "integrity check of the files",
+                        "Integrity check without TIA Portal: header, record hashes, hash chain and signatures of the saves in "
+                        + "System\\PEData.plf and the index PEData.idx, e.g. for an archive before TiaProject(retrieve) or after a "
+                        + "crash. Returns: verify.ok, verify.files[].problems[], verify.files[].commits[].",
+                        Req(),
+                        ProjectFileParameters())
+                });
+        }
+    }
+}
