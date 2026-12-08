@@ -128,6 +128,17 @@ pre-release):
 Each release carries its own Velopack feed (`releases.win.json` and the full `.nupkg`) plus `TiaMcpXE-Setup-V*.exe`
 for new installations.
 
+The GitHub Actions workflow `.github/workflows/release.yml` does the same on GitHub: set `<Version>` in
+`TiaMcpXE.UI/TiaMcpXE.UI.csproj`, then push a matching tag. A tag with a suffix (`v0.2.0-beta1`) becomes a pre-release.
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The build needs no Siemens assemblies, so it runs on a GitHub-hosted Windows runner. To sign the setup there, add the
+repository secrets `SIGN_CERT_PFX_BASE64` (the `.pfx` file as Base64) and `SIGN_CERT_PASSWORD`.
+
 ## Data and logs
 
 TiaMcpXE keeps its settings, logs and call transcripts in `%LOCALAPPDATA%\DataLogXE\TiaMcpXE`; the button **Open log
