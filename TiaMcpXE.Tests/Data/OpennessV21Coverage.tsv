@@ -1,0 +1,567 @@
+# Coverage matrix: functional sections of the TIA Portal Openness V21 manual against the MCP registry.
+# Source: table of contents of the help package TIAPortalOpennessenUS (V21),
+# chapters "TIA Portal Openness API" and "Export/import"; sections with sub-pages are split for PLC, HMI, HMI Unified,
+# user management and F-related Openness.
+# Columns: area, section, status, reference. Status:
+#   op       covered by the listed operations, Tool(operation) separated by ", " (checked against the registry)
+#   internal used by the server itself; no operation of its own is needed
+#   concept  explanation or example without a function of its own; not counted
+#   limit    deliberately not offered; reference gives the decision or the Openness limit
+#   gap      not offered yet; counts against the coverage
+TIA Portal Openness object	TIA Portal Openness object model	concept	object model overview
+TIA Portal Openness object	Blocks and types of the TIA Portal Openness object model	concept	object model overview
+TIA Portal Openness object	Hierarchy of hardware objects of the object model	concept	object model overview
+TIA Portal Openness object	Object list	concept	object model overview
+General functions	Introduction	concept	introduction
+General functions	Information about installed TIA Portal Openness versions	op	TiaInstance(versions), TiaInstance(capabilities)
+General functions	TIA Portal Openness IntelliSense support	concept	development environment
+General functions	Standard libraries	concept	development environment
+General functions	Use of the code examples	concept	example code
+General functions	Example program	concept	example code
+General functions	Programming steps	concept	example code
+General functions	Connecting to the TIA Portal	op	TiaInstance(attach), TiaInstance(acquire), TiaInstance(start)
+General functions	TIA Portal Openness firewall	internal	access dialog watcher answers the Openness access prompt (TiaServer(status) opennessAccessDialog fields)
+General functions	Event handlers	internal	confirmation and notification handlers of every session
+General functions	Program-controlled acknowledgement of dialogs with system events	internal	confirmation handler answers TIA dialogs during calls
+General functions	Terminating the connection to the TIA Portal	op	TiaInstance(disconnect), TiaInstance(release), TiaInstance(terminate)
+General functions	Diagnostic interfaces on TIA Portal	op	TiaInstance(list), TiaInstance(info)
+General functions	Exclusive access	internal	used around long changes such as TiaDeviceItem(plugCopy) and TiaCax(import)
+General functions	Dynamic behaviours	concept	programming model
+General functions	Working with associations	concept	programming model
+General functions	Working with compositions	concept	programming model
+General functions	Verifying object equality	concept	programming model
+General functions	Read operations for attributes	op	TiaDeviceItem(getDetails), TiaPlcSoftware(attributeGet), TiaNetworkNode(getAttributes)
+General functions	Transaction handling	internal	TiaDevice(move), TiaDeviceItem(plugCopy), TiaPlcSoftware(attributeSet) and TiaNetworkProvision(apply) run in a transaction
+General functions	Creating a DirectoryInfo/FileInfo object	concept	programming model
+General functions	Self-description support for attributes, navigators, actions, and services	op	TiaNetworkNode(listAttributeInfos), TiaDeviceItem(serviceList), TiaDeviceItem(getDetails)
+General functions	Setting attributes of Blocks, DBs & UDTs	op	TiaPlcSoftware(attributeSet)
+General functions	Notes on performance of TIA Portal Openness	concept	programming advice
+Functions for projects and project data	Opening a project	op	TiaProject(open)
+Functions for projects and project data	Creating a project	op	TiaProject(create)
+Functions for projects and project data	Accessing general settings of the TIA Portal	op	TiaProject(settingsGet), TiaProject(settingSet)
+Functions for projects and project data	Archiving and Retrieving a project	op	TiaProject(archive), TiaProject(retrieve)
+Functions for projects and project data	Accessing read-only TIA Portal project	op	TiaProject(open)
+Functions for projects and project data	Accessing languages	op	TiaProject(languageGet), TiaProject(languageSet)
+Functions for projects and project data	Determining the object structure and attributes	op	TiaDevice(getDetails), TiaDeviceItem(getDetails), TiaNetworkNode(listAttributeInfos)
+Functions for projects and project data	Access software target	internal	every PLC and HMI tool resolves the software target of its device
+Functions for projects and project data	Accessing and enumerating multilingual texts	op	TiaProject(textsExport), TiaProject(textsImport), TiaPlcSoftware(setText)
+Functions for projects and project data	Updating project properties	op	TiaDevice(plcSimulationSet)
+Functions for projects and project data	Read project related attributes	op	TiaProject(list)
+Functions for projects and project data	Deleting project graphics	op	TiaProject(graphicDelete)
+Functions for projects and project data	Compiling a project	op	TiaProject(compile)
+Functions for projects and project data	Modifying project in UMAC	op	TiaUmacUser(projectProtect)
+Functions for projects and project data	Saving a project	op	TiaProject(save)
+Functions for projects and project data	Closing a project	op	TiaProject(close)
+Functions for projects and project data	Export/Import system diagnostics settings	op	TiaProject(systemDiagnosticsExport), TiaProject(systemDiagnosticsImport)
+Functions for projects and project data	Identifying cross session object for Hardware & Software	op	TiaDeviceItem(objectIdGet), TiaDeviceItem(objectIdFind)
+Functions for projects and project data	Managing exception for missing component in project	op	TiaProject(compatibility)
+Functions for projects and project data	Accessing multilingual support	op	TiaProject(languageGet)
+Functions for accessing Teamcenter Gateway	Connecting to the Teamcenter Gateway	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Disconnecting to the Teamcenter Gateway	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Connecting to the ConnectSSO	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving Project/Global library in Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving Project/Global library with proxy object	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving Project/Global library with new item	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Accessing custom attributes in Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving Project to Teamcenter as new item	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving project using save to item with proxy object	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving Project as new item with proxy object	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving project using save as new revision with proxy object	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Saving Project to Teamcenter as new revision	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Downloading Project/Global library from Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Searching Project / Global library from Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Checkout Project/Global library dataset in Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Checkin Project/Global library dataset in Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for accessing Teamcenter Gateway	Cancel checkout dataset in Teamcenter	limit	Teamcenter Gateway not offered: no test environment
+Functions for Connections	Configurable attributes of a port-to-port connection	op	TiaNetworkNode(portConnect), TiaNetworkNode(getAttributes), TiaNetworkNode(setAttributes)
+Functions on libraries	Functions for objects and instances	op	TiaProjectLibrary(instancesList), TiaLibraryContent(typesList)
+Functions on libraries	Accessing global libraries	op	TiaLibrary(list), TiaLibrary(get)
+Functions on libraries	Accessing library base type	op	TiaLibraryContent(typeBase)
+Functions on libraries	Accessing global library languages	op	TiaLibraryContent(languagesList)
+Functions on libraries	Opening libraries	op	TiaLibrary(open)
+Functions on libraries	Comparing libraries	op	TiaLibraryContent(compare)
+Functions on libraries	Enumerating open libraries	op	TiaLibrary(list)
+Functions on libraries	Saving and closing libraries	op	TiaLibrary(save), TiaLibrary(close)
+Functions on libraries	Archiving and retrieving a library	op	TiaLibrary(archive), TiaLibrary(retrieve)
+Functions on libraries	Creating global libraries	op	TiaLibrary(create)
+Functions on libraries	Accessing folders in a library	op	TiaLibraryContent(foldersList), TiaProjectLibrary(folderCreate), TiaProjectLibrary(folderDelete)
+Functions on libraries	Accessing types	op	TiaLibraryContent(typesList), TiaLibraryContent(typeGet), TiaProjectLibrary(typesList)
+Functions on libraries	Accessing type versions	op	TiaLibraryContent(typeVersionsList), TiaLibraryContent(typeVersionGet)
+Functions on libraries	Accessing blocks located in library	op	TiaLibraryContent(typeExport), TiaProjectLibrary(typeExport)
+Functions on libraries	Accessing instances	op	TiaProjectLibrary(instancesList)
+Functions on libraries	Accessing master copies	op	TiaLibraryContent(masterCopiesList), TiaProjectLibrary(masterCopiesList)
+Functions on libraries	Create master copy from a project in library	op	TiaLibraryContent(masterCopyCreate), TiaLibraryContent(masterCopyCreateFromDevice), TiaProjectLibrary(masterCopyCreate)
+Functions on libraries	Cleaning up library	op	TiaLibraryContent(cleanup), TiaProjectLibrary(cleanup)
+Functions on libraries	Create an object from a master copy	op	TiaLibraryContent(masterCopyInstantiate), TiaProjectLibrary(masterCopyInstantiate)
+Functions on libraries	Copying master copies	op	TiaProjectLibrary(masterCopyMove)
+Functions on libraries	Creating new type from document	op	TiaLibraryContent(typeCreateFromDocument), TiaProjectLibrary(typeCreateFromDocument)
+Functions on libraries	Updating type from document	op	TiaProjectLibrary(typeCreateFromDocument)
+Functions on libraries	Determining out-of-date type instances	op	TiaProjectLibrary(instancesList)
+Functions on libraries	Updating the project	op	TiaLibraryContent(updateProject), TiaProjectLibrary(updateProject)
+Functions on libraries	Updating a library	op	TiaLibraryContent(update)
+Functions on libraries	Cleaning up library	op	TiaLibraryContent(cleanup), TiaProjectLibrary(cleanup)
+Functions on libraries	Harmonize project from project library	op	TiaProjectLibrary(harmonize), TiaLibraryContent(harmonize)
+Functions on libraries	Updating Structure during Library Update	op	TiaLibraryContent(update)
+Functions on libraries	Updating libraries type	op	TiaLibraryContent(update)
+Functions on libraries	Deleting library content	op	TiaProjectLibrary(typeDelete), TiaProjectLibrary(typeVersionDelete), TiaProjectLibrary(masterCopyDelete), TiaLibraryContent(masterCopyDelete)
+Functions on libraries	Setting default version of a type	op	TiaProjectLibrary(typeVersionSetDefault)
+Functions on libraries	Getting default version of a type	op	TiaLibraryContent(typeGet), TiaProjectLibrary(typesList)
+Functions on libraries	Improved types consistency state	op	TiaProjectLibrary(typesList)
+Functions on libraries	Editing library type version	op	TiaProjectLibrary(typeVersionEdit)
+Functions on libraries	Discarding library type version	op	TiaProjectLibrary(typeVersionDiscard)
+Functions on libraries	Managing alarm text list in PLC and Mastercopy library	op	TiaPlcSoftware(alarmTextListExport), TiaPlcSoftware(alarmTextListImport), TiaPlcSoftware(alarmTextListWrite)
+Functions on libraries	Managing DoNotUse in Library	op	TiaProjectLibrary(typeSet)
+Functions on libraries	Exporting library type version as document	op	TiaLibraryContent(typeExport), TiaProjectLibrary(typeExport)
+Functions on libraries	Retrieving supported export formats for library	op	TiaLibraryContent(typeExport)
+Functions on libraries	Releasing library type version	op	TiaProjectLibrary(typeVersionRelease)
+Functions for accessing devices, networks and connections	Open the Devices & networks editor	op	TiaDevice(editorOpen)
+Functions for accessing devices, networks and connections	Querying PLC and HMI targets	internal	every PLC and HMI tool resolves the software of its device
+Functions for accessing devices, networks and connections	Accessing attributes of an address object	op	TiaDeviceItem(addressAttributesGet), TiaDeviceItem(addressAttributesSet)
+Functions for accessing devices, networks and connections	Accessing the channels of a module	op	TiaDeviceItem(channelList), TiaDeviceItem(channelGet), TiaDeviceItem(channelSet)
+Functions on networks	Creating a subnet	op	TiaNetworkSubnet(create)
+Functions on networks	Accessing subnets	op	TiaNetworkSubnet(list), TiaNetworkSubnet(get)
+Functions on networks	Accessing internal subnets	op	TiaNetworkSubnet(list)
+Functions on networks	Get type identifier of subnets	op	TiaNetworkSubnet(get)
+Functions on networks	Accessing attributes of a subnet	op	TiaNetworkSubnet(get), TiaNetworkSubnet(setName)
+Functions on networks	Deleting a global subnet	op	TiaNetworkSubnet(delete)
+Functions on networks	Enumerate all participants of a subnet	op	TiaNetworkSubnet(get)
+Functions on networks	Enumerate IO systems of a subnet	op	TiaNetworkIoSystem(list)
+Functions on networks	Accessing nodes	op	TiaNetwork(interfacesGet), TiaNetworkNode(getAttributes)
+Functions on networks	Accessing attributes of a node	op	TiaNetworkNode(getAttributes), TiaNetworkNode(setAttributes)
+Functions on networks	Connecting a node to a subnet	op	TiaNetworkSubnet(nodeConnect), TiaNetworkSubnet(nodeCreateAndConnect)
+Functions on networks	Disconnect a node from a subnet	op	TiaNetworkSubnet(nodeDisconnect)
+Functions on networks	Creating an IO system	op	TiaNetworkIoSystem(create)
+Functions on networks	Accessing the attributes of an IO system	op	TiaNetworkIoSystem(attributesGet), TiaNetworkIoSystem(attributesSet)
+Functions on networks	Connecting an IO connector to an IO system	op	TiaNetworkIoSystem(ioConnect)
+Functions on networks	Get master system or IO system of an interface	op	TiaNetwork(interfacesGet), TiaNetworkIoSystem(get)
+Functions on networks	Get an IO Controller	op	TiaNetworkIoSystem(get)
+Functions on networks	Get an IO Connector	op	TiaNetworkIoSystem(get)
+Functions on networks	Disconnecting an IO connector from an IO system or a DP mastersystem	op	TiaNetworkIoSystem(ioDisconnect)
+Functions on networks	Accessing attributes of a DP mastersystem	op	TiaNetworkIoSystem(attributesGet), TiaNetworkIoSystem(attributesSet)
+Functions on networks	Accessing attributes of PN Driver	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on networks	Accessing attributes of a profinet io system	op	TiaNetworkIoSystem(attributesGet), TiaNetworkIoSystem(attributesSet)
+Functions on networks	Deleting a DP master system	op	TiaNetworkIoSystem(delete)
+Functions on networks	Deleting a profinet io system	op	TiaNetworkIoSystem(delete)
+Functions on networks	Creating a DP master system	op	TiaNetworkIoSystem(create)
+Functions on networks	Accessing port interconnection information of port device item	op	TiaNetwork(portsDiscover)
+Functions on networks	Attributes of port inter-connection	op	TiaNetworkNode(getAttributes), TiaNetworkNode(setAttributes)
+Functions on networks	Accessing the attributes of a port	op	TiaNetwork(portsDiscover), TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on networks	Enumerate DP master systems of a subnet	op	TiaNetworkIoSystem(list)
+Functions on networks	Enumerate assigned IO connectors	op	TiaNetworkIoSystem(get)
+Functions on networks	Connecting a DP IO connector to a DP master system	op	TiaNetworkIoSystem(ioConnect)
+Functions on networks	Accessing AS-i profile and parameter attributes for virtual slaves	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on networks	Accessing CM DP as DP slave and transfer area	op	TiaNetworkNode(transferAreaList), TiaNetworkNode(transferAreaCreate), TiaNetworkNode(transferAreaSet), TiaNetworkNode(transferAreaDelete)
+Functions on networks	Coupling 1516 isochron central and decentral Profinet	op	TiaDeviceItem(processImageAssign), TiaNetworkIoSystem(attributesSet)
+Functions on networks	Openness for CP 1604/CP 1616/CP 1626	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on networks	Openness transfer areas for PnPn coupler	op	TiaNetworkNode(transferAreaList), TiaNetworkNode(transferAreaCreate), TiaNetworkNode(transferAreaSet), TiaNetworkNode(transferAreaDelete)
+Functions on networks	Openness virtual modules/submodules for ET 200SP PN HF	op	TiaDeviceItem(plugNew), TiaDeviceItem(getDetails)
+Functions on networks	Accessing domain settings	op	TiaNetworkSubnet(mrpDomainList), TiaNetworkSubnet(mrpDomainSet), TiaNetworkSubnet(syncDomainList), TiaNetworkSubnet(syncDomainSet)
+Functions on networks	Accessing redundancy mode attribute	op	TiaNetworkNode(mrpInstanceList), TiaNetworkNode(mrpInstanceSet)
+Functions on networks	Creating CCDX transfer area	op	TiaNetworkNode(transferAreaCreate), TiaNetworkNode(multicastTransferAreaCreate)
+Functions on networks	Deleting CCDX transfer area	op	TiaNetworkNode(transferAreaDelete), TiaNetworkNode(multicastTransferAreaDelete)
+Functions on networks	Modifying CCDX transfer areas configuration	op	TiaNetworkNode(transferAreaSet)
+Functions on devices	Mandatory attributes of devices	op	TiaDevice(getDetails)
+Functions on devices	Get type identifier of devices and device items	op	TiaDevice(getDetails), TiaDeviceItem(getDetails)
+Functions on devices	Set App ID on device and device Items	op	TiaDeviceItem(appIdSet)
+Functions on devices	Get App ID on device and device Items	op	TiaDeviceItem(appIdGet)
+Functions on devices	Remove App ID on device and device items	op	TiaDeviceItem(appIdDelete)
+Functions on devices	Creating a device	op	TiaDevice(create)
+Functions on devices	Enumerating devices	op	TiaDevice(list)
+Functions on devices	Accessing devices	op	TiaDevice(getDetails), TiaDevice(rename)
+Functions on devices	Accessing the TIA Portal hardware catalog	op	TiaDevice(catalogSearch), TiaDevice(typeSearch), TiaDeviceItem(moduleTypeSearch)
+Functions on devices	Deleting a device	op	TiaDevice(delete)
+Functions on devices	Bulk changing hardware parameters	op	TiaNetworkProvision(apply), TiaDeviceItem(setDetails)
+Functions on device items	Mandatory attributes of device items	op	TiaDeviceItem(getDetails)
+Functions on device items	Creating and plugging a device item	op	TiaDeviceItem(plugNew), TiaDeviceItem(plugLocationsList)
+Functions on device items	Moving device items into another slot	op	TiaDeviceItem(plugMove)
+Functions on device items	Copying a device item	op	TiaDeviceItem(plugCopy)
+Functions on device items	Setting user defined logo settings	op	TiaDeviceItem(displayLogoSet)
+Functions on device items	Deleting a device item	op	TiaDeviceItem(delete)
+Functions on device items	Enumerate device items	op	TiaDevice(getDetails)
+Functions on device items	Accessing device items	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on device items	Accessing device item as interface	op	TiaNetwork(interfacesGet)
+Functions on device items	Accessing change device	op	TiaDeviceItem(changeType)
+Functions on device items	Accessing attributes of an I/O device interface	op	TiaNetworkNode(getAttributes), TiaNetworkNode(setAttributes)
+Functions on device items	Getting subnet of device item	op	TiaNetwork(interfacesGet)
+Functions on device items	Accessing attributes of IoController	op	TiaNetworkIoSystem(get), TiaNetworkNode(getAttributes)
+Functions on device items	Accessing attributes of IoConnector	op	TiaNetworkIoSystem(get), TiaNetworkNode(getAttributes)
+Functions on device items	Accessing address controller	op	TiaDeviceItem(addressList), TiaDeviceItem(processImageAssign)
+Functions on device items	Accessing addresses	op	TiaDeviceItem(addressList), TiaDeviceItem(addressSetStart), TiaDeviceItem(addressAssignRange)
+Functions on device items	Accessing hardware identifiers	op	TiaDeviceItem(hwIdentifierList)
+Functions on device items	Accessing hardware identifier controller	op	TiaDeviceItem(hwIdentifierList)
+Functions on device items	Accessing channels of device items	op	TiaDeviceItem(channelList), TiaDeviceItem(channelGet), TiaDeviceItem(channelSet)
+Functions on device items	Accessing  normalized type identifiers	op	TiaDeviceItem(getDetails)
+Functions on device items	Creating and exporting psc file	op	TiaDeviceItem(featureExport)
+Functions on device items	Connection handling for extension racks	op	TiaNetworkNode(imPortGet), TiaNetworkNode(imPortConnect), TiaNetworkNode(imPortDisconnect)
+Functions on device items	Telecontrol management datapoint	op	TiaDeviceItem(telecontrolDataPointList), TiaDeviceItem(telecontrolDataPointCreate), TiaDeviceItem(telecontrolDataPointDelete), TiaDeviceItem(telecontrolDataPointImport)
+PLC / Functions for downloading data to PLC device	Accessing system diagnostics properties for S7-1200/1500 PLCs	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+PLC / Functions for downloading data to PLC device	Downloading PC System	gap	download of PC systems not offered
+PLC / Functions for downloading data to PLC device	Downloading to PLC devices	op	TiaDevice(download)
+PLC / Functions for downloading data to PLC device	Downloading PLC to a Windows folder	op	TiaDevice(downloadToFolder)
+PLC / Functions for downloading data to PLC device	Downloading User Management data	op	TiaDevice(download)
+PLC / Functions for downloading data to PLC device	Downloading Master Secret to PLC	op	TiaDevice(download)
+PLC / Functions for downloading data to PLC device	Downloading to PLC with VoT	gap	download with View of Things not offered
+PLC / Functions for downloading data to PLC device	Managing PLC Master Secret in PLCs	op	TiaProjectSecurity(plcMasterSecretGet), TiaProjectSecurity(plcMasterSecretProtect), TiaProjectSecurity(plcMasterSecretUnprotect)
+PLC / Functions for downloading data to PLC device	Setting / deleting a PLC Master Secret in a PLCs	op	TiaProjectSecurity(plcMasterSecretProtect), TiaProjectSecurity(plcMasterSecretUnprotect)
+PLC / Functions for downloading data to PLC device	Running and stopping PLC	op	TiaDevice(download)
+PLC / Functions for downloading data to PLC device	Supporting callbacks	internal	TiaDevice(download) and TiaDevice(upload) answer the download and upload callbacks
+PLC / Functions for downloading data to PLC device	Protecting PLC through password	op	TiaProjectSecurity(accessLevelSet)
+PLC / Functions for downloading data to PLC device	Handling PLC block binding passwords	op	TiaDevice(download)
+PLC / Functions for downloading data to PLC device	Uploading PLC device	op	TiaDevice(upload)
+PLC / Functions for downloading data to PLC device	Comparing PLC software	op	TiaPlcSoftware(compare)
+PLC / Functions for downloading data to PLC device	Updating PLC program	gap	updating the offline program from the online PLC not offered
+PLC / Functions for downloading data to PLC device	Comparing PLC hardware	op	TiaDevice(hardwareCompare)
+PLC / Functions for downloading data to PLC device	Setting password policy for PLC	op	TiaProjectSecurity(passwordPolicyGet), TiaProjectSecurity(passwordPolicySet)
+PLC / Functions for downloading data to PLC device	Managing dynamic certificate settings	gap	dynamic certificate settings not offered
+PLC / Functions for downloading data to PLC device	Managing runtime account locking configuration	gap	runtime account locking not offered
+PLC / Functions for accessing PLC service	Access level setting	op	TiaProjectSecurity(accessLevelGet), TiaProjectSecurity(accessLevelSet)
+PLC / Functions for accessing PLC service	Accessing Software Checksum	op	TiaPlcSoftware(checksumGet)
+PLC / Functions for accessing PLC service	Assigning PC interface	op	TiaDeviceItem(pcInterfaceGet), TiaDeviceItem(pcInterfaceAssign)
+PLC / Functions for accessing PLC service	Setting PLC priority and resource assignment export	op	TiaDeviceItem(featureExport), TiaDeviceItem(serviceGet), TiaDeviceItem(serviceSet)
+PLC / Functions for accessing PLC service	Determining the status of a PLC	op	TiaDevice(onlineStateGet)
+PLC / Functions for accessing PLC service	Setting PLC Online	op	TiaDevice(goOnline), TiaDevice(goOffline)
+PLC / Functions for accessing PLC service	Accessing parameters of an online connection	op	TiaDevice(connectionTargetsList), TiaDevice(connectionConfigure)
+PLC / Functions for accessing PLC service	Accessing Configuration accessible devices	op	TiaDevice(connectionTargetsList)
+PLC / Functions for accessing PLC service	Accessing fingerprint for quick station compare	op	TiaPlcSoftware(fingerprintGet)
+PLC / Functions for accessing PLC service	Accessing Cross Reference Service on Step7	op	TiaPlcSoftware(crossReferenceList)
+PLC / Functions for accessing PLC service	Getting Cross References for Step7	op	TiaPlcSoftware(crossReferenceList)
+PLC / Functions for accessing PLC service	Setting PLC online of R/H system	gap	R/H systems not offered
+PLC / Functions for accessing PLC service	Accessing software container from primary PLC of R/H system	gap	R/H systems not offered
+PLC / Functions for accessing PLC service	Downloading PLCs of R/H System	gap	R/H systems not offered
+PLC / Functions for accessing PLC service	Establishing or disconnecting the online connection to the PLC	op	TiaDevice(goOnline), TiaDevice(goOffline)
+PLC / Functions for accessing PLC service	Assigning project language to PLC	op	TiaDeviceItem(serviceGet), TiaDeviceItem(serviceSet)
+PLC / Functions for accessing PLC service	Assigning watch & force tables for web server and PLC display	op	TiaProjectSecurity(webserverTableAccessList), TiaProjectSecurity(webserverTableAccessSet), TiaProjectSecurity(webserverTableAccessDelete)
+PLC / Functions for accessing PLC service	Managing certificate	op	TiaProjectSecurity(plcCertificateList), TiaProjectSecurity(plcCertificateCreate), TiaProjectSecurity(plcCertificateImport), TiaProjectSecurity(plcCertificateExport), TiaProjectSecurity(plcCertificateDelete), TiaProjectSecurity(webserverCertificateAssign)
+PLC / Functions for accessing PLC service	Managing Web Application Configuration	gap	web application configuration not offered
+PLC / Functions for accessing PLC service	Managing system web page	op	TiaDeviceItem(webPagesGenerate), TiaDeviceItem(serviceSet)
+PLC / Functions for accessing PLC service	Managing Webserver user of SIWAREX modules	gap	SIWAREX web server users not offered
+PLC / Functions for accessing PLC service	Managing Syslog configuration	op	TiaProjectSecurity(syslogGet), TiaProjectSecurity(syslogSet), TiaProjectSecurity(syslogServerCreate), TiaProjectSecurity(syslogServerDelete)
+PLC / Functions for accessing PLC service	Supporting secure S7 communication TLS	op	TiaDeviceItem(serviceGet), TiaDeviceItem(serviceSet), TiaProjectSecurity(plcCertificateCreate)
+PLC / Functions for accessing PLC service	Updating module description	op	TiaDeviceItem(moduleDescriptionUpdate)
+PLC / Functions for accessing PLC service	Supporting UMAC on PLC device	op	TiaUmacRight(deviceList), TiaUmacRight(deviceSet), TiaUmacRole(deviceRightAssign)
+PLC / Functions for accessing PLC service	Supporting IP Accessibility	gap	IP accessibility not offered
+PLC / Functions for accessing PLC service	Accessing PLC access control configuration provider	op	TiaProjectSecurity(accessLevelGet), TiaProjectSecurity(accessLevelSet)
+PLC / Functions for accessing PLC service	Setting a display password	op	TiaProjectSecurity(displayPasswordSet)
+PLC / Functions for accessing PLC service	Accessing web server and OPC UA user management	op	TiaProjectSecurity(webserverUserList), TiaProjectSecurity(webserverUserCreate), TiaProjectSecurity(opcUaUserList), TiaProjectSecurity(opcUaUserCreate)
+PLC / Blocks	Querying the Program blocks group	op	TiaPlcSoftware(groupList)
+PLC / Blocks	Querying the system group for system blocks	op	TiaPlcSoftware(list)
+PLC / Blocks	Enumerating system subgroups	op	TiaPlcSoftware(list)
+PLC / Blocks	Enumerating user-defined block groups	op	TiaPlcSoftware(groupList)
+PLC / Blocks	Enumerating all blocks	op	TiaPlcSoftware(list)
+PLC / Blocks	Querying information of a block/user data type	op	TiaPlcSoftware(get), TiaPlcSoftware(attributeGet)
+PLC / Blocks	Setting and removing protections from a block	op	TiaPlcSoftware(protection)
+PLC / Blocks	Setting up write protection of blocks	op	TiaPlcSoftware(protection)
+PLC / Blocks	Deleting block	op	TiaPlcSoftware(delete)
+PLC / Blocks	Accessing Data blocks	op	TiaPlcSoftware(memberGet), TiaPlcSoftware(memberSet), TiaPlcSoftware(snapshotCreate), TiaPlcSoftware(liveRead)
+PLC / Blocks	Creating and Renaming group for blocks	op	TiaPlcSoftware(groupCreate), TiaPlcSoftware(groupRename)
+PLC / Blocks	Deleting group for blocks	op	TiaPlcSoftware(groupDelete)
+PLC / Blocks	Accessing attributes of all blocks	op	TiaPlcSoftware(attributeGet), TiaPlcSoftware(attributeSet)
+PLC / Blocks	Creating a ProDiag-FB	op	TiaPlcSoftware(create)
+PLC / Blocks	Accessing supervisions and properties of ProDiag-FB	op	TiaPlcSoftware(supervisionExport), TiaPlcSoftware(supervisionImport), TiaPlcSoftware(supervisionWrite)
+PLC / Blocks	Assigning ProDiag FB for DBs & Tag Table	op	TiaPlcSoftware(attributeSet)
+PLC / Blocks	Reading ProDiag-FB blocks and attributes	op	TiaPlcSoftware(attributeGet), TiaPlcSoftware(get)
+PLC / Blocks	Exporting ProDiag alarm message	op	TiaPlcSoftware(alarmTextExport)
+PLC / Blocks	Adding an external file	op	TiaPlcSoftware(sourceImport)
+PLC / Blocks	Generate source from block	op	TiaPlcSoftware(sourceExport)
+PLC / Blocks	Generating blocks from source	op	TiaPlcSoftware(sourceImport)
+PLC / Blocks	Generating from source of known source format	op	TiaPlcSoftware(sourceImport)
+PLC / Blocks	Deleting user data type	op	TiaPlcSoftware(delete)
+PLC / Blocks	Accessing PLC system data types	op	TiaPlcSoftware(list)
+PLC / Blocks	Deleting an external file	internal	TiaPlcSoftware(sourceImport) deletes its external sources unless keepSources
+PLC / Blocks	Starting the block editor	op	TiaPlcSoftware(editorOpen)
+PLC / Blocks	Changing blocks using fingerprints	op	TiaPlcSoftware(fingerprintGet)
+PLC / Blocks	Generating/deleting blocks for user defined pages	gap	user defined web page blocks not offered
+PLC / Blocks	Writing access for OB block priority attribute	op	TiaPlcSoftware(attributeSet)
+PLC / Blocks	Generating block/UDT from external source file in specific user group	op	TiaPlcSoftware(sourceImport)
+PLC / Blocks	Generating loadable file for blocks outside of software units	op	TiaPlcSoftware(loadableGenerate)
+PLC / Technology objects	Upgrading to Openness V21	concept	migration notes
+PLC / Technology objects	Overview of functions for technology objects	concept	overview
+PLC / Technology objects	Overview of technology objects and versions	concept	overview
+PLC / Technology objects	Overview of data types	concept	overview
+PLC / Technology objects	Querying the composition of technology objects	op	TiaPlcSoftware(list)
+PLC / Technology objects	Creating technology object	op	TiaPlcSoftware(create)
+PLC / Technology objects	Deleting technology object	op	TiaPlcSoftware(delete)
+PLC / Technology objects	Creating group for technology objects	op	TiaPlcSoftware(groupCreate)
+PLC / Technology objects	Deleting group for technology objects	op	TiaPlcSoftware(groupDelete)
+PLC / Technology objects	Compiling technology object	op	TiaPlcSoftware(compile)
+PLC / Technology objects	Enumerating technology object	op	TiaPlcSoftware(list)
+PLC / Technology objects	Enumerating groups for technology objects	op	TiaPlcSoftware(groupList)
+PLC / Technology objects	Finding technology object	op	TiaPlcSoftware(get)
+PLC / Technology objects	Enumerating parameters of technology object	op	TiaPlcSoftware(get)
+PLC / Technology objects	Finding parameters of technology object	op	TiaPlcSoftware(get)
+PLC / Technology objects	Reading parameters of technology object	op	TiaPlcSoftware(get)
+PLC / Technology objects	Writing parameters of technology object	op	TiaPlcSoftware(parameterSet)
+PLC / Technology objects	S7-1200 Motion Control	op	TiaPlcSoftware(create), TiaPlcSoftware(parameterSet), TiaPlcSoftware(hardwareConnect)
+PLC / Technology objects	S7-1500 Motion Control	op	TiaPlcSoftware(create), TiaPlcSoftware(parameterSet), TiaPlcSoftware(hardwareConnect)
+PLC / Technology objects	PID control	op	TiaPlcSoftware(create), TiaPlcSoftware(parameterSet)
+PLC / Technology objects	Counting	op	TiaPlcSoftware(create), TiaPlcSoftware(parameterSet), TiaPlcSoftware(hardwareConnect)
+PLC / Technology objects	SIMATIC Ident	op	TiaPlcSoftware(create), TiaPlcSoftware(parameterSet)
+PLC / Technology objects	Easy Motion Control	op	TiaPlcSoftware(create), TiaPlcSoftware(parameterSet)
+PLC / Tags and Tag tables	Starting the PLC Tags editor	op	TiaPlcSoftware(editorOpen)
+PLC / Tags and Tag tables	Querying system groups for PLC tags	op	TiaPlcSoftware(groupList)
+PLC / Tags and Tag tables	Creating PLC tag table	op	TiaPlcSoftware(create)
+PLC / Tags and Tag tables	Enumerating user-defined groups for PLC tags	op	TiaPlcSoftware(groupList)
+PLC / Tags and Tag tables	Creating user-defined groups for PLC tags	op	TiaPlcSoftware(groupCreate)
+PLC / Tags and Tag tables	Deleting user-defined groups for PLC tags	op	TiaPlcSoftware(groupDelete)
+PLC / Tags and Tag tables	Enumerating PLC tag tables in a folder	op	TiaPlcSoftware(list)
+PLC / Tags and Tag tables	Querying information from a PLC tag table	op	TiaPlcSoftware(get)
+PLC / Tags and Tag tables	Reading the time of the last changes of a PLC tag table	op	TiaPlcSoftware(attributeGet)
+PLC / Tags and Tag tables	Deleting a PLC tag table from a group	op	TiaPlcSoftware(delete)
+PLC / Tags and Tag tables	Enumerating PLC tags	op	TiaPlcSoftware(get)
+PLC / Tags and Tag tables	Accessing PLC tags	op	TiaPlcSoftware(tagCreate), TiaPlcSoftware(tagSet), TiaPlcSoftware(tagDelete)
+PLC / Tags and Tag tables	Accessing PLC constants	op	TiaPlcSoftware(constantCreate), TiaPlcSoftware(constantSet), TiaPlcSoftware(constantDelete), TiaPlcSoftware(systemConstantList)
+PLC / Functions for software units	Accessing software unit	op	TiaPlcSoftware(unitList)
+PLC / Functions for software units	Working with software unit	op	TiaPlcSoftware(unitCreate), TiaPlcSoftware(unitDelete)
+PLC / Functions for software units	Accessing software unit underlying objects	limit	content of software units out of scope
+PLC / Functions for software units	Accessing to existing relations of a unit	op	TiaPlcSoftware(unitRelationCreate), TiaPlcSoftware(unitRelationDelete)
+PLC / Functions for software units	Updating software unit properties	limit	content of software units out of scope
+PLC / Functions for software units	Publishing software unit object	limit	content of software units out of scope
+PLC / Functions for software units	Adding external sources in units	limit	content of software units out of scope
+PLC / Functions for software units	Units as mastercopies	limit	content of software units out of scope
+PLC / Functions for software units	Updating existing relations & create/delete relations	op	TiaPlcSoftware(unitRelationCreate), TiaPlcSoftware(unitRelationDelete)
+PLC / Functions for software units	Accessing name value type document	limit	content of software units out of scope
+PLC / Functions for software units	Accessing namespaces for software units	limit	content of software units out of scope
+PLC / Functions for software units	Accessing namespaces for program blocks	limit	content of software units out of scope
+PLC / Functions for software units	Accessing namespaces for UDT	limit	content of software units out of scope
+PLC / Functions for software units	Generating loadable file for software units	limit	content of software units out of scope
+PLC / Functions for fail-safe unit	Generating fail-safe unit	limit	content of software units out of scope
+PLC / Functions for fail-safe unit	Accessing the SafetyUnit	limit	content of software units out of scope
+PLC / Functions for fail-safe unit	Creating/deleting SafetyUnit relations	limit	content of software units out of scope
+PLC / Functions for fail-safe unit	Creating/Accessing SafetyUnit elements/objects	limit	content of software units out of scope
+PLC / Functions for fail-safe unit	Exporting/Importing supervisions under SafetyUnit	limit	content of software units out of scope
+PLC / Functions for fail-safe unit	Publishing blocks under the SafetyUnit	limit	content of software units out of scope
+HMIC / Screens	Creating user-defined screen folders	op	TiaHmiClassic(folderCreate)
+HMIC / Screens	Deleting a screen from a folder	op	TiaHmiClassic(delete)
+HMIC / Screens	Deleting a screen template from a folder	op	TiaHmiClassic(delete)
+HMIC / Screens	Deleting all screens from a folder	op	TiaHmiClassic(folderDelete), TiaHmiClassic(delete)
+HMIC / Cycles	Deleting a cycle	op	TiaHmiClassic(delete)
+HMIC / Text lists	Deleting a text list	op	TiaHmiClassic(delete)
+HMIC / Graphic lists	Deleting a graphic list	op	TiaHmiClassic(delete)
+HMIC / Connections	Deleting a connection	op	TiaHmiClassic(delete)
+HMIC / Tag table	Creating user-defined folders for HMI tags	op	TiaHmiClassic(folderCreate)
+HMIC / Tag table	Enumerating tags of an HMI tag table	op	TiaHmiClassic(get)
+HMIC / Tag table	Deleting an individual tag from an HMI tag table	op	TiaHmiClassic(delete)
+HMIC / Tag table	Deleting a tag table from a folder	op	TiaHmiClassic(delete)
+HMIC / VB scripts	Creating user-defined script folders	op	TiaHmiClassic(folderCreate)
+HMIC / VB scripts	Deleting a VB script from a folder	op	TiaHmiClassic(delete)
+HMIC / VB scripts	Deleting a user-defined folder of an HMI device	op	TiaHmiClassic(folderDelete)
+HMIU	Accessing device name for HMI Panel	op	TiaHmiUnified(get)
+HMIU	Checking license to access Unified Device	internal	the license check guards every TiaHmiUnified call
+HMIU / HMISoftware	HMISoftware object	op	TiaHmiUnified(get)
+HMIU / HMISoftware	Description HMISoftware	concept	object description
+HMIU / HMISoftware	AlarmClasses	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(set)
+HMIU / HMISoftware	AlarmLogs	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(create), TiaHmiUnified(set)
+HMIU / HMISoftware	AnalogAlarms	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(create), TiaHmiUnified(set), TiaHmiUnified(delete)
+HMIU / HMISoftware	AuditTrails	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(set)
+HMIU / HMISoftware	Connections	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(create), TiaHmiUnified(set)
+HMIU / HMISoftware	DataLogs	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(create), TiaHmiUnified(delete)
+HMIU / HMISoftware	DiscreteAlarms	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(create), TiaHmiUnified(set), TiaHmiUnified(delete)
+HMIU / HMISoftware	LoggingTags	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(create), TiaHmiUnified(set)
+HMIU / HMISoftware	RuntimeSettings	op	TiaHmiUnified(get), TiaHmiUnified(set)
+HMIU / HMISoftware	SystemTags	op	TiaHmiUnified(list), TiaHmiUnified(get)
+HMIU / HMISoftware	Screens	op	TiaHmiUnified(list), TiaHmiUnified(create), TiaHmiUnified(itemCreate), TiaHmiUnified(itemSet)
+HMIU / HMISoftware	ScreenGroups	op	TiaHmiUnified(groupList), TiaHmiUnified(groupCreate), TiaHmiUnified(groupDelete)
+HMIU / HMISoftware	Tags	op	TiaHmiUnified(list), TiaHmiUnified(create), TiaHmiUnified(set), TiaHmiUnified(tagCreateFromPlc)
+HMIU / HMISoftware	TagTables	op	TiaHmiUnified(list), TiaHmiUnified(create), TiaHmiUnified(delete)
+HMIU / HMISoftware	TagTableGroups	op	TiaHmiUnified(list), TiaHmiUnified(create)
+HMIU / HMISoftware	Graphic Lists	op	TiaHmiUnified(list), TiaHmiUnified(get), TiaHmiUnified(export), TiaHmiUnified(import)
+HMIU / PlantObjectTags	PlantViews	op	TiaHmiUnified(list), TiaHmiUnified(create), TiaHmiUnified(set)
+HMIU / PlantObjectTags	PlantViewNodes	op	TiaHmiUnified(list), TiaHmiUnified(create)
+HMIU / PlantObjectTags	CPM	op	TiaHmiUnified(get), TiaHmiUnified(set)
+HMIU	Renaming property and data type in V17	concept	migration notes
+Functions for Version Control Interface	Accessing VCI system group in project	op	TiaVersionControl(workspaceList)
+Functions for Version Control Interface	Enumerating user groups in VCI group	op	TiaVersionControl(workspaceList)
+Functions for Version Control Interface	Accessing VCI Workspace with library properties	op	TiaVersionControl(workspaceList), TiaVersionControl(workspaceSet)
+Functions for Version Control Interface	Enumerating VCI mapped objects in VCI workspace	op	TiaVersionControl(mappingList)
+Functions for Version Control Interface	Creating VCI user group in VCI group	op	TiaVersionControl(workspaceCreate)
+Functions for Version Control Interface	Connecting object	op	TiaVersionControl(objectExport)
+Functions for Version Control Interface	Updating VCI group properties	op	TiaVersionControl(groupSet)
+Functions for Version Control Interface	Deleting VCI user group	op	TiaVersionControl(groupDelete)
+Functions for Version Control Interface	Enumerating VCI workspaces in VCI group	op	TiaVersionControl(workspaceList)
+Functions for Version Control Interface	Creating VCI workspace in VCI group	op	TiaVersionControl(workspaceCreate)
+Functions for Version Control Interface	Updating VCI workspace properties	op	TiaVersionControl(workspaceSet)
+Functions for Version Control Interface	Deleting VCI workspace	op	TiaVersionControl(workspaceDelete)
+Functions for Version Control Interface	Exporting individual object to workspace	op	TiaVersionControl(objectExport)
+Functions for Version Control Interface	Getting supported file formats	op	TiaVersionControl(objectExport)
+Functions for Version Control Interface	Getting VCI workspace mapping properties	op	TiaVersionControl(mappingList)
+Functions for Version Control Interface	Deleting mapped object	op	TiaVersionControl(mappingDelete)
+Functions for Version Control Interface	Synchronizing mapped object	op	TiaVersionControl(sync)
+Functions for Version Control Interface	Getting status of mapped object	op	TiaVersionControl(mappingList)
+Functions for Version Control Interface	Getting child status of a mapped hierarchical object	op	TiaVersionControl(mappingList)
+Functions for Version Control Interface	Accessing synchronization status of child objects	op	TiaVersionControl(mappingList)
+Functions for Version Control Interface	Creating VCI workspace with workspace language	op	TiaVersionControl(workspaceCreate)
+Functions for Version Control Interface	Initializing VCI object status	op	TiaVersionControl(statusInit)
+Functions for Version Control Interface	Importing Simatic ML with inactive culture	op	TiaProject(settingSet)
+Functions support for Multiuser	Creating project server connection	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Adding project to server	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Editing project server connection	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Deleting project server connection	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting project server connection from TIA Portal Setting	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting project server group	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Adding a project to server	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting server projects	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting available local sessions	op	TiaProject(list)
+Functions support for Multiuser	Creating a local session	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Saving a local session	op	TiaProject(save)
+Functions support for Multiuser	Deleting local session from server	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Opening local/exclusive session	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Opening server project	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Checking marked objects	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Closing local session	op	TiaProject(close)
+Functions support for Multiuser	Commiting server project changes	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting lockstate provider	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Checking project locked	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting lock owner	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Checking session UptoDate	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Getting markings from local session	limit	Multiuser server functions not offered: no test environment
+UM / Functions for accessing user, roles and function rights	Protecting Project	op	TiaUmacUser(projectProtect)
+UM / Functions for accessing user, roles and function rights	Engineering Function Rights	op	TiaUmacRight(engineeringList), TiaUmacRight(engineeringGet), TiaUmacRight(engineeringSet)
+UM / Functions for accessing user, roles and function rights	Device Function Rights	op	TiaUmacRight(deviceList), TiaUmacRight(deviceGet), TiaUmacRight(deviceSet)
+UM / Functions for accessing user, roles and function rights	System Roles	op	TiaUmacRole(systemRolesList), TiaUmacRole(systemRoleGet)
+UM / Functions for accessing user, roles and function rights	Custom Roles	op	TiaUmacRole(list), TiaUmacRole(create), TiaUmacRole(delete), TiaUmacRole(setName)
+UM / Functions for accessing user, roles and function rights	Project Users	op	TiaUmacUser(usersList), TiaUmacUser(userAdd), TiaUmacUser(userRemove)
+UM / Functions for UMAC Global Users and UMC Server	Authentication to connect to a UMC Server	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Retrieving an UMC User Group from a UMC Server	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Retrieving an UMC User from a UMC Server	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Adding an UMC User Group	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Getting all UMC groups in TIA Portal	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Adding an UMC User to TIA Portal	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Getting all UMC Users in TIA Portal project	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Finding an UMC  User added in TIA Portal	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Finding an UMC User group added in TIA Portal project	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Assigning role to UMC User	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Getting the list of assigned roles of UMC User and UMC User Group.	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Getting status on markable object	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Marking and unmarking objects	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Assigning role to UMC User Group	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Removing role from UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Activating/Deactivating UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Checking state for UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Deleting UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Synchronizing UMC user	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Checking UMC  data consistency	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Setting runtime session timeout	op	TiaUmacUser(userSet)
+UM / Functions for UMAC Global Users and UMC Server	Setting alias for local user	op	TiaUmacUser(userSet)
+UM / Functions for UMAC Global Users and UMC Server	Setting password policies for UMAC	op	TiaProjectSecurity(passwordPolicyGet), TiaProjectSecurity(passwordPolicySet)
+UM / Functions for UMAC Global Users and UMC Server	Accessing Anonymous user in protected project	op	TiaUmacUser(anonymousGet), TiaUmacUser(anonymousActivate), TiaUmacUser(anonymousDeactivate), TiaUmacUser(anonymousRoleAssign)
+UM / Functions for UMAC Global Users and UMC Server	Managing offline UMC User And User Groups	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Complete sample code	concept	example code
+Functions on OPC	Configuring OPC UA server secure communication protocol	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on OPC	Setting OPC UA security policy	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions on OPC	Accessing OPC UA reference namespace	op	TiaPlcSoftware(opcUaInterfaceList), TiaPlcSoftware(opcUaInterfaceCreate), TiaPlcSoftware(opcUaInterfaceImport)
+Functions on OPC	Accessing OPC UA server (SIMATIC) interface	op	TiaPlcSoftware(opcUaInterfaceList), TiaPlcSoftware(opcUaInterfaceSet), TiaPlcSoftware(opcUaInterfaceExport)
+Functions on OPC	Accessing OPC UA server interface	op	TiaPlcSoftware(opcUaInterfaceList), TiaPlcSoftware(opcUaInterfaceCreate), TiaPlcSoftware(opcUaInterfaceSet), TiaPlcSoftware(opcUaInterfaceDelete)
+Functions for SIMATIC Drive Controller	Accessing PLC and X142 channel properties	op	TiaDeviceItem(channelList), TiaDeviceItem(channelGet), TiaDeviceItem(channelSet)
+Functions for SIMATIC Drive Controller	Accessing PROFIdrive Integrated properties	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions for SIMATIC Drive Controller	Creating SINAMICS Integrated	op	TiaDevice(create)
+Functions for SIMATIC Drive Controller	Getting address of central module (X142)	op	TiaDeviceItem(addressList)
+Functions for SIMATIC Drive Controller	Getting address of drive controller telegram	op	TiaDeviceItem(addressList)
+Exceptions	Handling exceptions	internal	exceptions become errorCode, message and hint (McpErrorMapper)
+F-related Openness	F-related Openness	concept	overview
+F-related Openness	SafetyBaseIdProvider	op	TiaProjectSecurity(safetyBaseIdGenerate)
+F-related Openness	SafetyModificationsPossible	op	TiaProjectSecurity(safetySettingsGet)
+F-related Openness	UsernameForFChangeHistory	op	TiaProjectSecurity(safetyGlobalSettingsGet), TiaProjectSecurity(safetyGlobalSettingsSet)
+F-related Openness / F-Signatures	F-signatures	op	TiaProjectSecurity(safetySignatureGet)
+F-related Openness / F-Signatures	SafetySignatureType	op	TiaProjectSecurity(safetySignatureGet)
+F-related Openness	SafetySignatureProvider	op	TiaProjectSecurity(safetySignatureGet)
+F-related Openness / SafetyAdministration	SafetyAdministration	op	TiaProjectSecurity(safetySettingsGet), TiaProjectSecurity(safetySettingsSet)
+F-related Openness / SafetyAdministration	IsSafetyOfflineProgramPasswordSet	op	TiaProjectSecurity(safetyPasswordIsSet)
+F-related Openness / SafetyAdministration	SetSafetyOfflineProgramPassword	op	TiaProjectSecurity(safetyPasswordSet)
+F-related Openness / SafetyAdministration	RevokeSafetyOfflineProgramPassword	op	TiaProjectSecurity(safetyPasswordRevoke)
+F-related Openness / SafetyAdministration	IsLoggedOnToSafetyOfflineProgram	op	TiaProjectSecurity(safetySessionIsLoggedOn)
+F-related Openness / SafetyAdministration	LoginToSafetyOfflineProgram	op	TiaProjectSecurity(safetySessionLogin)
+F-related Openness / SafetyAdministration	LogoffFromSafetyOfflineProgram	op	TiaProjectSecurity(safetySessionLogoff)
+F-related Openness / SafetyAdministration	Runtime Groups	op	TiaProjectSecurity(safetyRuntimeGroupList), TiaProjectSecurity(safetyRuntimeGroupCreate), TiaProjectSecurity(safetyRuntimeGroupDelete), TiaProjectSecurity(safetyRuntimeGroupSet)
+F-related Openness / SafetyAdministration	Safety settings	op	TiaProjectSecurity(safetySettingsGet), TiaProjectSecurity(safetySettingsSet)
+F-related Openness	SafetyPrintout	gap	safety printout not offered
+F-related Openness / Hardware attributes	Hardware attributes	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+F-related Openness / Hardware attributes	Failsafe_FCapabilityActivated	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
+Functions for Safety Validation Assistant	Accessing Safety Validation Assistant	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Querying the Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Querying the Evaluation Devices	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Creating new Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Duplicating Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Copying Activation Tests from a library	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Querying Available Devices of the Activation Test	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Modifying Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Overall state of the Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Validity of the Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Generating Activation Test reports	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Exporting Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Importing Activation Tests	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Querying the Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Creating new Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Duplicating Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Resetting Test Results of Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Modifying Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	State of the Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Validity of the Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Exporting Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Importing Safety Functions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Querying the Conditions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Creating new Conditions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Validity of the Conditions	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Getting the Trace Configuration	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Modifying Trace Configuration	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Validity of the Trace Configuration	limit	Safety Validation Assistant not offered: no test environment
+Overview	Basic principles of importing/exporting	concept	overview
+Overview	Field of application for Import/Export	concept	overview
+Overview	Version Specific Simatic ML Import	internal	imports pass the SimaticML version of the running TIA Portal
+Overview	Editing the XML file	concept	overview
+Overview	Exporting configuration data	op	TiaPlcSoftware(export), TiaHmiClassic(export), TiaHmiUnified(exportXml)
+Overview	Importing configuration data	op	TiaPlcSoftware(import), TiaHmiClassic(import), TiaHmiUnified(importXml)
+Import/export of project data	Project graphics	op	TiaProject(graphicList), TiaProject(graphicExport), TiaProject(graphicImport)
+Import/export of project data	Project texts	op	TiaProject(textsExport), TiaProject(textsImport)
+Importing/exporting data of an HMI device	Importing/exporting data of an HMI device	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of an HMI device	Data structure for import/export	concept	XML structure
+Importing/exporting data of an HMI device	Tag tables	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of an HMI device	VB scripts	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of an HMI device	Text lists	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of an HMI device	Graphic lists	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of an HMI device	Connections	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of an HMI device	Screens	op	TiaHmiClassic(export), TiaHmiClassic(import)
+Importing/exporting data of a PLC device	Blocks	op	TiaPlcSoftware(export), TiaPlcSoftware(import)
+Importing/exporting data of a PLC device	Technology objects	op	TiaPlcSoftware(export), TiaPlcSoftware(import)
+Importing/exporting data of a PLC device	Tag tables	op	TiaPlcSoftware(export), TiaPlcSoftware(import)
+Importing/exporting hardware data	AML file format	concept	file format
+Importing/exporting hardware data	Pruned AML	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Overview of the objects and parameters of the CAx import/export	concept	file format
+Importing/exporting hardware data	Structure of the CAx data for importing/exporting	op	TiaCax(inspect)
+Importing/exporting hardware data	AML type identifiers	concept	file format
+Importing/exporting hardware data	Export/Import of base unit Information via AML	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML with extension rack connection	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/import AML file with GSD/GSDML custom attributes	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML file with non-GSD/GSDML custom attributes	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/import AML file with pluggable port configuration	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML file with IO Link	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Connection handling for extension racks	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML file with complex tag configuration	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export of CAx data	op	TiaCax(export)
+Importing/exporting hardware data	Import of CAx data	op	TiaCax(import)
+Importing/exporting hardware data	Export/Import of sub modules	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML file in UMAC environment	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML file with normalized type identifier	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Import CAx data without logical address	op	TiaCax(import)
+Importing/exporting hardware data	Exceptions during import and export of CAx data	internal	CAx errors are reported with the log of TiaCax(import) and TiaCax(export)
+Importing/exporting hardware data	Round trip exchange of devices and modules	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import topology	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Import of device with library references	op	TiaCax(import)
+Importing/exporting hardware data	Export of a device object	op	TiaCax(export)
+Importing/exporting hardware data	Import of a device object	op	TiaCax(import)
+Importing/exporting hardware data	Export/Import of device with set address	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of device with channels	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export of device item objects	op	TiaCax(export)
+Importing/exporting hardware data	Import of device item objects	op	TiaCax(import)
+Importing/exporting hardware data	Export/Import of GSD/GSDML based devices and device items	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import device configuration with virtual interface	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of subnets	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of IO-systems	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of multilingual comments	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import ET200 SP/ET200 AL devices with extension rack connections	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of PLC tags	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of RH/PLC	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import AML with customized tag and deviceitems	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of FailSafe PLC	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import of Failsafe IO	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	Export/Import vendor specific attribute	op	TiaCax(export), TiaCax(import)
+Importing/exporting hardware data	AML attributes versus TIA Portal Openness attributes	concept	file format

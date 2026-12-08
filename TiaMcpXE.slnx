@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="TiaMcpXE.Bridge/TiaMcpXE.Bridge.csproj" />
+  <Project Path="TiaMcpXE.OfflineReader/TiaMcpXE.OfflineReader.csproj" />
+  <Project Path="TiaMcpXE.Tests/TiaMcpXE.Tests.csproj" />
+  <Project Path="TiaMcpXE.UI/TiaMcpXE.UI.csproj" />
+  <Project Path="TiaMcpXE.Worker/TiaMcpXE.Worker.csproj" />
+</Solution>
