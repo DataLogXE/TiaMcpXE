@@ -1,0 +1,376 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TiaMcpXE.Bridge
+{
+    /// <summary>The answer of one OfflineReader call: <c>file</c>, <c>readState</c> and <c>data</c> of the response.</summary>
+    public sealed class OfflineReaderResponse
+    {
+        /// <summary>What the path is (path, kind, version, isArchive, warnings).</summary>
+        public JsonElement File { get; set; }
+
+        /// <summary>Which saved state was read; JSON null when the project was not loaded (probe).</summary>
+        public JsonElement ReadState { get; set; }
+
+        /// <summary>Result of the operation; JSON null when the operation has none (readState).</summary>
+        public JsonElement Data { get; set; }
+
+        public long ElapsedMs { get; set; }
+
+        public long PeakMemoryBytes { get; set; }
+
+        public int ProcessId { get; set; }
+    }
+
+    /// <summary>
+    /// Calls TiaMcpXE.OfflineReader.exe (net10.0, reads TIA project files with the NuGet package OpenPEData): one process
+    /// per call through <see cref="OfflineReaderProcessHost"/>, request and response as JSON. Faults of the process and
+    /// errors of the reader become <see cref="TiaMcpException"/> with errorCode, message and hint.
+    /// </summary>
+    public sealed class OfflineReaderClient : IDisposable
+    {
+        public const string ExecutableFileName = "TiaMcpXE.OfflineReader.exe";
+
+        /// <summary>Folder of the reader next to the host executable (its own folder: it brings its own .NET runtime).</summary>
+        public const string ExecutableFolderName = "OfflineReader";
+
+        /// <summary>Optional full path of the reader executable (development and tests).</summary>
+        public const string ExecutablePathVariable = "TIAMCPXE_OFFLINE_READER_EXE";
+
+        public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMilliseconds(OfflineReaderRunOptions.DefaultTimeoutMs);
+        public static readonly TimeSpan MaxTimeout = TimeSpan.FromMinutes(10);
+
+        /// <summary>The JSON of a project nests deeper than the default of 64 (screen items, structured members).</summary>
+        private const int MaxJsonDepth = 512;
+
+        private readonly string _executablePath;
+        private readonly bool _ownsHost;
+
+        public OfflineReaderClient(string executablePath = null, OfflineReaderProcessHost host = null)
+        {
+            _executablePath = executablePath;
+            _ownsHost = host == null;
+            Host = host ?? new OfflineReaderProcessHost();
+        }
+
+        public OfflineReaderProcessHost Host { get; }
+
+        public long MemoryLimitBytes { get; set; } = OfflineReaderRunOptions.DefaultMemoryLimitBytes;
+
+        /// <summary>Environment variables for the reader process (tests).</summary>
+        public IDictionary<string, string> Environment { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The reader executable: explicit path, <see cref="ExecutablePathVariable"/>, or the folder next to this host.</summary>
+        public string ExecutablePath
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(_executablePath))
+                {
+                    return _executablePath;
+                }
+
+                var fromEnvironment = System.Environment.GetEnvironmentVariable(ExecutablePathVariable);
+                return !string.IsNullOrWhiteSpace(fromEnvironment)
+                    ? fromEnvironment.Trim()
+                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ExecutableFolderName, ExecutableFileName);
+            }
+        }
+
+        /// <summary>Runs one read operation in its own process and returns its response.</summary>
+        public async Task<OfflineReaderResponse> InvokeAsync(
+            string operation,
+            string path,
+            IDictionary<string, string> arguments,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            var executable = ExecutablePath;
+            if (!File.Exists(executable))
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OfflineReaderFailed,
+                    "The offline reader is not installed: " + executable + " is missing.",
+                    "Install TiaMcpXE again (the setup contains the folder " + ExecutableFolderName + "), or build the solution in a development checkout.");
+            }
+
+            var options = new OfflineReaderRunOptions
+            {
+                ExecutablePath = executable,
+                TimeoutMs = (int)Math.Min(Math.Max(1, timeout.TotalMilliseconds), MaxTimeout.TotalMilliseconds),
+                MemoryLimitBytes = MemoryLimitBytes
+            };
+            foreach (var pair in Environment)
+            {
+                options.Environment[pair.Key] = pair.Value;
+            }
+
+            OfflineReaderRunResult run;
+            try
+            {
+                run = await Host.RunAsync(options, BuildRequest(operation, path, arguments, options.TimeoutMs), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Win32Exception ex)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OfflineReaderFailed,
+                    "The offline reader could not be started (" + executable + "): " + ex.Message,
+                    "Check that the file is complete and not blocked by security software; install TiaMcpXE again when it stays.",
+                    ex);
+            }
+            catch (ObjectDisposedException)
+            {
+                throw new TiaMcpException(McpErrorCodes.Cancelled, "The server is stopping; the offline reader was not started.");
+            }
+
+            return Interpret(run, operation, options, cancellationToken);
+        }
+
+        internal static string BuildRequest(string operation, string path, IDictionary<string, string> arguments, int timeoutMs)
+        {
+            var request = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["operation"] = operation,
+                ["path"] = path ?? string.Empty,
+                ["parentProcessId"] = System.Diagnostics.Process.GetCurrentProcess().Id,
+                ["timeoutMs"] = timeoutMs,
+                ["arguments"] = arguments ?? new Dictionary<string, string>()
+            };
+            return JsonSerializer.Serialize(request);
+        }
+
+        private static OfflineReaderResponse Interpret(OfflineReaderRunResult run, string operation, OfflineReaderRunOptions options, CancellationToken cancellationToken)
+        {
+            var seconds = (options.TimeoutMs / 1000.0).ToString("0.#", CultureInfo.InvariantCulture);
+            if (!run.ProcessEnded)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.InternalError,
+                    "Windows did not end the offline reader process " + run.ProcessId + " within the wait time.",
+                    "TiaServer(diagnosticsPackage) collects the logs; the process ends at the latest with the server.");
+            }
+
+            switch (run.Outcome)
+            {
+                case OfflineReaderOutcome.Cancelled:
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new TiaMcpException(McpErrorCodes.Cancelled, "The server is stopping; the offline reader was ended.");
+                case OfflineReaderOutcome.TimedOut:
+                    throw TimeoutError(operation, seconds);
+                case OfflineReaderOutcome.OutputTooLarge:
+                    throw new TiaMcpException(
+                        McpErrorCodes.OfflineReaderFailed,
+                        "The result of " + operation + " is larger than " + (options.MaxOutputBytes / (1024 * 1024)) + " MB; the offline reader was ended.",
+                        "Narrow the call: TiaProjectFile(structure) for the overview, TiaProjectFile(content) with device and one of block, tagTable, dataType or screen.");
+            }
+
+            JsonElement root;
+            if (!TryParseResponse(run.StandardOutput, out root))
+            {
+                throw ProcessFault(run, operation, options, seconds);
+            }
+
+            if (root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
+            {
+                return new OfflineReaderResponse
+                {
+                    File = Property(root, "file"),
+                    ReadState = Property(root, "readState"),
+                    Data = Property(root, "data"),
+                    ElapsedMs = run.ElapsedMs,
+                    PeakMemoryBytes = run.PeakMemoryBytes,
+                    ProcessId = run.ProcessId
+                };
+            }
+
+            if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+            {
+                throw ReaderError(error, operation, seconds);
+            }
+
+            throw ProcessFault(run, operation, options, seconds);
+        }
+
+        private static bool TryParseResponse(byte[] output, out JsonElement root)
+        {
+            root = default(JsonElement);
+            if (output == null || output.Length == 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                using (var document = JsonDocument.Parse(new ReadOnlyMemory<byte>(output), new JsonDocumentOptions { MaxDepth = MaxJsonDepth }))
+                {
+                    if (document.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        return false;
+                    }
+
+                    root = document.RootElement.Clone();
+                    return true;
+                }
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        private static JsonElement Property(JsonElement root, string name)
+        {
+            return root.TryGetProperty(name, out var value) ? value : default(JsonElement);
+        }
+
+        private static TiaMcpException TimeoutError(string operation, string seconds)
+        {
+            return new TiaMcpException(
+                McpErrorCodes.OfflineReaderTimeout,
+                "The offline reader did not finish " + operation + " within " + seconds + " s and was ended.",
+                "Pass a higher timeoutSeconds (max " + (int)MaxTimeout.TotalSeconds + "), or narrow the call: TiaProjectFile(structure) "
+                + "is faster than TiaProjectFile(content) without a selector.");
+        }
+
+        private static TiaMcpException MemoryError(string operation, long limitBytes)
+        {
+            return new TiaMcpException(
+                McpErrorCodes.OfflineReaderMemoryLimit,
+                "The offline reader needed more than its memory limit of " + (limitBytes / (1024 * 1024)) + " MB for " + operation + " and was ended.",
+                "Narrow the call (TiaProjectFile(structure), or TiaProjectFile(content) with a selector); a very large project "
+                + "is better read in TIA Portal.");
+        }
+
+        /// <summary>The process ended without a usable response: exit code and the end of stderr go to the details.</summary>
+        private static TiaMcpException ProcessFault(OfflineReaderRunResult run, string operation, OfflineReaderRunOptions options, string seconds)
+        {
+            // Exit code 4: the reader ended itself at its own time limit (the host normally ends it before).
+            if (run.ExitCode == 4)
+            {
+                return TimeoutError(operation, seconds);
+            }
+
+            if (options.MemoryLimitBytes > 0 && run.PeakMemoryBytes >= options.MemoryLimitBytes * 0.9)
+            {
+                return MemoryError(operation, options.MemoryLimitBytes);
+            }
+
+            var exitCode = run.ExitCode.HasValue
+                ? run.ExitCode.Value + " (0x" + unchecked((uint)run.ExitCode.Value).ToString("X8", CultureInfo.InvariantCulture) + ")"
+                : "unknown";
+            return new TiaMcpException(
+                McpErrorCodes.OfflineReaderFailed,
+                "The offline reader ended without a result for " + operation + " (exit code " + exitCode + ").",
+                "Repeat the call once; TiaProjectFile(verify) checks the project files. When it stays, send the details with "
+                + "TiaServer(diagnosticsPackage).",
+                details: new
+                {
+                    exitCode = run.ExitCode,
+                    standardError = string.IsNullOrEmpty(run.StandardError) ? null : run.StandardError,
+                    outputBytes = run.StandardOutput?.Length ?? 0,
+                    elapsedMs = run.ElapsedMs
+                });
+        }
+
+        /// <summary>Maps the error the reader reported (OpenPEData exception or argument fault) to a tool error.</summary>
+        internal static TiaMcpException ReaderError(JsonElement error, string operation, string seconds)
+        {
+            var code = Text(error, "code");
+            var message = Text(error, "message") ?? "The offline reader reported an error.";
+            var inner = Text(error, "inner");
+            var details = new
+            {
+                readerCode = code,
+                exception = Text(error, "exception"),
+                inner,
+                path = Text(error, "path"),
+                version = Text(error, "version"),
+                supportedVersions = error.TryGetProperty("supportedVersions", out var supported) ? (object)supported : null
+            };
+            switch (code)
+            {
+                case "PROJECT_LOCKED":
+                    return new TiaMcpException(
+                        McpErrorCodes.ProjectFileLocked,
+                        message,
+                        "Another program holds a file of the project. Repeat the call; when TIA Portal is saving the project, wait "
+                        + "until the save ends. TiaInstance(list) shows which instance has the project open.",
+                        details: details);
+                case "CORRUPT_PROJECT":
+                    return new TiaMcpException(
+                        McpErrorCodes.ProjectFileCorrupt,
+                        message,
+                        "The project files cannot be read as a whole. TiaProjectFile(verify) names the damaged part; open the "
+                        + "project in TIA Portal or use a backup or archive.",
+                        details: details);
+                case "UNSUPPORTED_VERSION":
+                case "UNSUPPORTED_FORMAT":
+                    return new TiaMcpException(
+                        McpErrorCodes.ProjectFileVersionUnsupported,
+                        message,
+                        "The offline reader is tested with the versions in details.supportedVersions. Pass allowUnknownVersion true "
+                        + "to read the project anyway (the result can be incomplete), or open it in TIA Portal.",
+                        details: details);
+                case "NOT_A_TIA_PROJECT":
+                    return new TiaMcpException(
+                        McpErrorCodes.NotATiaProject,
+                        message,
+                        "Pass a project folder, its .apNN file, a .zapNN archive, a library folder, its .alNN file or a .zalNN "
+                        + "archive. TiaProjectFile(probe) tells what a path is.",
+                        details: details);
+                case "TIME_LIMIT":
+                    return TimeoutError(operation, seconds);
+                case "OUT_OF_MEMORY":
+                    return new TiaMcpException(
+                        McpErrorCodes.OfflineReaderMemoryLimit,
+                        "The offline reader ran out of memory for " + operation + ": " + message,
+                        "Narrow the call (TiaProjectFile(structure), or TiaProjectFile(content) with a selector).",
+                        details: details);
+                case "INVALID_ARGUMENT":
+                    return new TiaMcpException(
+                        McpErrorCodes.InvalidArgument,
+                        message,
+                        "Call TiaProjectFile with operation help and topic=" + operation + " for the arguments.");
+                case "NOT_FOUND":
+                    return new TiaMcpException(
+                        McpErrorCodes.NotFound,
+                        message,
+                        "TiaProjectFile(structure) lists the devices, blocks, tag tables, data types and screens of the file.");
+                case "IO_ERROR":
+                    return new TiaMcpException(
+                        McpErrorCodes.OfflineReaderFailed,
+                        message + (inner == null ? string.Empty : " | " + inner),
+                        "A file or folder could not be read or written; check the path and its access rights.",
+                        details: details);
+                default:
+                    return new TiaMcpException(
+                        McpErrorCodes.OfflineReaderFailed,
+                        "The offline reader failed in " + operation + ": " + message,
+                        "TiaProjectFile(verify) checks the project files. When it stays, send the details with TiaServer(diagnosticsPackage).",
+                        details: details);
+            }
+        }
+
+        private static string Text(JsonElement element, string name)
+        {
+            return element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+
+        public void Dispose()
+        {
+            if (_ownsHost)
+            {
+                Host.Dispose();
+            }
+        }
+    }
+}

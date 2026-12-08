@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TiaMcpXE.Bridge\TiaMcpXE.Bridge.csproj" />
+    <!-- Build order only: the worker executable is copied by the None items below. -->
+    <ProjectReference Include="..\TiaMcpXE.Worker\TiaMcpXE.Worker.csproj" ReferenceOutputAssembly="false" />
+    <!-- Build order only: TiaMcpXE.OfflineReader is net10.0 and self-contained; its folder is copied by the target below. -->
+    <ProjectReference Include="..\TiaMcpXE.OfflineReader\TiaMcpXE.OfflineReader.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework;RuntimeIdentifier;SelfContained" Private="false" />
+  </ItemGroup>
+
+  <!-- TiaMcpXE.OfflineReader.exe (TiaProjectFile) brings its own .NET runtime, so it sits in its own folder OfflineReader
+       next to the UI. The setup gets the folder from scripts\Pack-TiaMcpUI.ps1 (dotnet publish of the reader). -->
+  <Target Name="CopyOfflineReader" AfterTargets="Build">
+    <ItemGroup>
+      <OfflineReaderFile Include="..\TiaMcpXE.OfflineReader\bin\$(Configuration)\net10.0\win-x64\**\*" Exclude="..\TiaMcpXE.OfflineReader\bin\$(Configuration)\net10.0\win-x64\publish\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(OfflineReaderFile)" DestinationFiles="@(OfflineReaderFile->'$(OutDir)OfflineReader\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CleanOfflineReader" AfterTargets="Clean">
+    <RemoveDir Directories="$(OutDir)OfflineReader" />
+  </Target>
+
+  <!-- TiaMcpXE.Worker.exe and its binding redirects (.config) must sit next to the UI, also in the published setup:
+       the UI starts one worker per TIA session from its own folder. -->
+  <ItemGroup>
+    <None Include="..\TiaMcpXE.Worker\bin\$(Configuration)\net48\TiaMcpXE.Worker.exe" Link="TiaMcpXE.Worker.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\TiaMcpXE.Worker\bin\$(Configuration)\net48\TiaMcpXE.Worker.exe.config" Link="TiaMcpXE.Worker.exe.config" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <StartupObject>TiaMcpXE.UI.Program</StartupObject>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <!-- GitHub repository whose releases the update dialog lists and installs (Velopack feed per release);
+         scripts\Pack-TiaMcpUI.ps1 -PublishGitHub uploads new releases there. -->
+    <RepositoryUrl>https://github.com/DataLogXE/TiaMcpXE</RepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="RepositoryUrl" Value="$(RepositoryUrl)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app_icon.png" />
+  </ItemGroup>
+
+  <!-- License texts: shown in the License dialog and shipped next to the executable. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\LICENSE" LogicalName="TiaMcpXE.LICENSE.txt" Link="LICENSE.txt" />
+    <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.txt" LogicalName="TiaMcpXE.THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" />
+    <None Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Velopack" Version="1.2.0" />
+  </ItemGroup>
+
+  <!-- Release builds in Visual Studio also create the Velopack setup via scripts\Pack-TiaMcpUI.ps1.
+       Command-line builds skip it unless -p:PackSetup=true is passed; the pack script publishes with PackSetup=false. -->
+  <PropertyGroup>
+    <PackSetup Condition="'$(PackSetup)' == '' And '$(Configuration)' == 'Release' And '$(BuildingInsideVisualStudio)' == 'true'">true</PackSetup>
+  </PropertyGroup>
+
+  <Target Name="PackVelopackSetup" AfterTargets="Build" Condition="'$(PackSetup)' == 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\Pack-TiaMcpUI.ps1&quot; -Configuration $(Configuration)" />
+  </Target>
+
+</Project>

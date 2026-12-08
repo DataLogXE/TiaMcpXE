@@ -1,0 +1,98 @@
+# Builds the TiaMcpXE setup and publishes it as a GitHub release.
+#
+# Release:  push a tag v<Version> whose version equals <Version> in TiaMcpXE.UI\TiaMcpXE.UI.csproj, e.g.
+#             git tag v0.1.0
+#             git push origin v0.1.0
+#           A tag with a suffix (v0.2.0-beta1) becomes a pre-release.
+# Test run: Actions > Release > Run workflow builds the setup and keeps it as a workflow artifact only.
+#
+# The build needs no Siemens Openness assemblies (TIA Portal is loaded at runtime on the user's machine),
+# so a GitHub-hosted Windows runner is enough.
+#
+# Optional code signing: repository secrets SIGN_CERT_PFX_BASE64 (the .pfx as Base64) and SIGN_CERT_PASSWORD.
+# Without them the setup is unsigned.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Read version
+        id: version
+        run: |
+          [xml]$proj = Get-Content -LiteralPath 'TiaMcpXE.UI\TiaMcpXE.UI.csproj'
+          $version = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $tagVersion = '${{ github.ref_name }}' -replace '^v', ''
+            if ($tagVersion -ne $version) {
+              throw "Tag ${{ github.ref_name }} does not match <Version>$version</Version> in TiaMcpXE.UI.csproj."
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$([bool]($version -match '-'))".ToLowerInvariant() >> $env:GITHUB_OUTPUT
+          Write-Output "Version: $version"
+
+      - name: Import signing certificate
+        env:
+          SIGN_CERT_PFX_BASE64: ${{ secrets.SIGN_CERT_PFX_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_CERT_PFX_BASE64)) {
+            Write-Output 'No signing certificate configured: the setup stays unsigned.'
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERT_PFX_BASE64))
+          $password = ConvertTo-SecureString -String $env:SIGN_CERT_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item -LiteralPath $pfx -Force
+          "TIAMCP_SIGN_PARAMS=/sha1 $($cert.Thumbprint) /fd sha256 /tr http://timestamp.digicert.com /td sha256" >> $env:GITHUB_ENV
+
+      - name: Build setup and publish release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Windows PowerShell 5.1, as for a local pack run.
+          $packArgs = @('-Configuration', 'Release', '-Version', '${{ steps.version.outputs.version }}')
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $packArgs += '-PublishGitHub'
+            if ('${{ steps.version.outputs.prerelease }}' -eq 'true') {
+              $packArgs += '-Prerelease'
+            }
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Pack-TiaMcpUI.ps1 @packArgs
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Keep setup as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TiaMcpXE-Setup-${{ steps.version.outputs.version }}
+          path: artifacts/Releases/TiaMcpXE-Setup-V*.exe
+          if-no-files-found: error

@@ -1,0 +1,311 @@
+<#
+.SYNOPSIS
+    Publishes TiaMcpXE.UI, creates a silent Velopack Setup.exe and optionally publishes the release on GitHub.
+
+.DESCRIPTION
+    1) dotnet publish TiaMcpXE.UI to a staging folder.
+    2) vpk pack -> embedded Velopack payload.
+    3) TiaMcpXE.SetupLauncher wraps the payload and always runs Setup with --silent
+       (reinstall over existing install without repair/already-installed dialogs).
+    4) Optional (-PublishGitHub): vpk upload github creates the GitHub release v<Version> with the Velopack feed
+       (releases.win.json, full .nupkg) and the script adds TiaMcpXE-Setup-V*.exe to it. The update dialog of
+       TiaMcpXE installs any such release, newer or older.
+
+.PARAMETER Configuration
+    Debug or Release (default: Release).
+
+.PARAMETER Version
+    Velopack pack version (default: <Version> of TiaMcpXE.UI.csproj).
+
+.PARAMETER SignParams
+    Optional signtool.exe arguments without the file name, e.g.
+    '/sha1 <certificate thumbprint> /fd sha256 /tr <timestamp URL> /td sha256'.
+    Velopack signs the application binaries and its setup with them, and the script signs the final
+    TiaMcpXE-Setup-V*.exe. Default: environment variable TIAMCP_SIGN_PARAMS; without both the setup stays unsigned
+    (Windows SmartScreen then shows "unknown publisher").
+
+.PARAMETER SignToolPath
+    Optional path to signtool.exe for the final setup; default signtool on PATH or the newest Windows SDK copy.
+
+.PARAMETER PublishGitHub
+    Uploads the release to the GitHub repository from <RepositoryUrl> in TiaMcpXE.UI.csproj (tag v<Version>).
+
+.PARAMETER GitHubToken
+    Token with write access to the repository's releases (contents: write). Default: environment variable GITHUB_TOKEN.
+
+.PARAMETER Prerelease
+    Marks the GitHub release as pre-release (TiaMcpXE lists it only with "Pre-releases" ticked).
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Pack-TiaMcpUI.ps1
+
+.EXAMPLE
+    $env:GITHUB_TOKEN = '<token>'; .\scripts\Pack-TiaMcpUI.ps1 -Version 0.2.0 -PublishGitHub
+#>
+
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+param(
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Release',
+    [string]$Version = '',
+    [string]$SignParams = $env:TIAMCP_SIGN_PARAMS,
+    [string]$SignToolPath = '',
+    [switch]$PublishGitHub,
+    [string]$GitHubToken = $env:GITHUB_TOKEN,
+    [switch]$Prerelease
+)
+
+$ErrorActionPreference = 'Stop'
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = (Resolve-Path (Join-Path $ScriptDir '..')).Path
+$UiProject = Join-Path $RepoRoot 'TiaMcpXE.UI\TiaMcpXE.UI.csproj'
+$LauncherProject = Join-Path $RepoRoot 'TiaMcpXE.SetupLauncher\TiaMcpXE.SetupLauncher.csproj'
+$PublishDir = Join-Path $RepoRoot "artifacts\publish\$Configuration"
+$VpkStagingDir = Join-Path $RepoRoot 'artifacts\_vpk-staging'
+$ReleasesDir = Join-Path $RepoRoot 'artifacts\Releases'
+$PayloadPath = Join-Path $RepoRoot 'TiaMcpXE.SetupLauncher\Embedded\SetupPayload.exe'
+$IconPath = Join-Path $RepoRoot 'TiaMcpXE.UI\Assets\app.ico'
+$VpkVersion = '1.2.0'
+
+function Ensure-VpkTool {
+    param([string]$ExpectedVersion)
+    $installed = dotnet tool list -g 2>$null | Select-String -Pattern '^\s*vpk\s+' -CaseSensitive:$false
+    if ($installed -match "vpk\s+$([regex]::Escape($ExpectedVersion))") {
+        return
+    }
+    Write-Output "==> Installing vpk global tool $ExpectedVersion ..."
+    dotnet tool install -g vpk --version $ExpectedVersion
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to install vpk $ExpectedVersion"
+    }
+}
+
+function Find-SignTool {
+    param([string]$ExplicitPath)
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
+        if (-not (Test-Path -LiteralPath $ExplicitPath)) {
+            throw "signtool.exe not found: $ExplicitPath"
+        }
+        return $ExplicitPath
+    }
+    $onPath = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($onPath) {
+        return $onPath.Source
+    }
+    $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    $found = Get-ChildItem -Path $kits -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\x64\\' } |
+        Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending |
+        Select-Object -First 1
+    if (-not $found) {
+        throw 'signtool.exe not found; install the Windows SDK or pass -SignToolPath.'
+    }
+    return $found.FullName
+}
+
+function Get-UiProjectVersion {
+    param([string]$ProjectPath)
+    [xml]$proj = Get-Content -LiteralPath $ProjectPath -ErrorAction Stop
+    $version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($version)) {
+        throw "No <Version> found in $ProjectPath"
+    }
+    return $version.Trim()
+}
+
+function Get-UiProjectProperty {
+    param([string]$ProjectPath, [string]$Name)
+    [xml]$proj = Get-Content -LiteralPath $ProjectPath -ErrorAction Stop
+    $value = $proj.Project.PropertyGroup | ForEach-Object { $_.$Name } | Where-Object { $_ } | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        throw "No <$Name> found in $ProjectPath"
+    }
+    return $value.Trim()
+}
+
+function Publish-GitHubRelease {
+    param([string]$RepoUrl, [string]$Token, [string]$Tag, [string]$ReleaseName, [string]$FeedDir, [string]$SetupFile, [bool]$Pre)
+
+    Write-Output "==> Publishing GitHub release $Tag -> $RepoUrl"
+    $uploadArgs = @(
+        'upload', 'github',
+        '-o', $FeedDir,
+        '--repoUrl', $RepoUrl,
+        '--token', $Token,
+        '--publish',
+        '--merge',
+        '--tag', $Tag,
+        '--releaseName', $ReleaseName
+    )
+    if ($Pre) {
+        $uploadArgs += '--pre'
+    }
+    & vpk @uploadArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "vpk upload github failed with exit code $LASTEXITCODE"
+    }
+
+    # The silent setup launcher is not part of the Velopack feed: attach it to the release as the download for new users.
+    if ($RepoUrl -notmatch '^https://github\.com/([^/]+)/([^/]+?)(\.git)?/?$') {
+        throw "RepositoryUrl is not a GitHub repository URL: $RepoUrl"
+    }
+    $apiRepo = "https://api.github.com/repos/$($Matches[1])/$($Matches[2])"
+    $headers = @{
+        Authorization = "Bearer $Token"
+        Accept = 'application/vnd.github+json'
+        'User-Agent' = 'TiaMcpXE-Pack'
+    }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $release = Invoke-RestMethod -Method Get -Uri "$apiRepo/releases/tags/$Tag" -Headers $headers
+    $setupName = Split-Path -Leaf $SetupFile
+    foreach ($existing in @($release.assets | Where-Object { $_.name -eq $setupName })) {
+        Invoke-RestMethod -Method Delete -Uri "$apiRepo/releases/assets/$($existing.id)" -Headers $headers | Out-Null
+    }
+    $uploadUrl = ($release.upload_url -replace '\{.*\}$', '') + '?name=' + [Uri]::EscapeDataString($setupName)
+    Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $headers -ContentType 'application/octet-stream' -InFile $SetupFile | Out-Null
+    Write-Output "    Release: $($release.html_url)"
+}
+
+if (-not (Test-Path -LiteralPath $UiProject)) {
+    throw "UI project not found: $UiProject"
+}
+if (-not (Test-Path -LiteralPath $LauncherProject)) {
+    throw "Setup launcher project not found: $LauncherProject"
+}
+if (-not (Test-Path -LiteralPath $IconPath)) {
+    throw "Icon not found: $IconPath"
+}
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = Get-UiProjectVersion -ProjectPath $UiProject
+}
+
+$VersionLabel = 'V' + ($Version -replace '\.', '-')
+if ($PublishGitHub) {
+    if ([string]::IsNullOrWhiteSpace($GitHubToken)) {
+        throw 'PublishGitHub needs a token: pass -GitHubToken or set GITHUB_TOKEN.'
+    }
+    $RepositoryUrl = Get-UiProjectProperty -ProjectPath $UiProject -Name 'RepositoryUrl'
+}
+$Sign = -not [string]::IsNullOrWhiteSpace($SignParams)
+if ($Sign) {
+    $SignTool = Find-SignTool -ExplicitPath $SignToolPath
+    Write-Output "==> Code signing on (signtool: $SignTool)"
+}
+else {
+    Write-Warning 'Code signing off: pass -SignParams or set TIAMCP_SIGN_PARAMS to sign the setup.'
+}
+
+Ensure-VpkTool -ExpectedVersion $VpkVersion
+
+Write-Output "==> Publishing TiaMcpXE.UI ($Configuration) -> $PublishDir"
+if (Test-Path -LiteralPath $PublishDir) {
+    Remove-Item -LiteralPath $PublishDir -Recurse -Force
+}
+dotnet publish $UiProject -c $Configuration -o $PublishDir --nologo -p:PackSetup=false
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+$mainExe = Join-Path $PublishDir 'TiaMcpXE.UI.exe'
+if (-not (Test-Path -LiteralPath $mainExe)) {
+    throw "Publish did not produce: $mainExe"
+}
+
+Write-Output "==> Creating Velopack payload $Version -> $VpkStagingDir"
+if (Test-Path -LiteralPath $VpkStagingDir) {
+    Remove-Item -LiteralPath $VpkStagingDir -Recurse -Force
+}
+New-Item -ItemType Directory -Path $VpkStagingDir -Force | Out-Null
+
+$vpkArgs = @(
+    'pack',
+    '-u', 'TiaMcpXE',
+    '-v', $Version,
+    '-p', $PublishDir,
+    '-e', 'TiaMcpXE.UI.exe',
+    '--packTitle', 'TiaMcpXE',
+    '--icon', $IconPath,
+    '--delta', 'none',
+    '--noPortable',
+    '-o', $VpkStagingDir
+)
+if ($Sign) {
+    $vpkArgs += @('--signParams', $SignParams)
+}
+& vpk @vpkArgs
+
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+$vpkSetupExe = Join-Path $VpkStagingDir 'TiaMcpXE-win-Setup.exe'
+if (-not (Test-Path -LiteralPath $vpkSetupExe)) {
+    $found = Get-ChildItem -LiteralPath $VpkStagingDir -Filter '*-Setup.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) {
+        $vpkSetupExe = $found.FullName
+    }
+}
+if (-not (Test-Path -LiteralPath $vpkSetupExe)) {
+    throw "Velopack did not produce a *-Setup.exe in $VpkStagingDir"
+}
+
+$payloadDir = Split-Path -Parent $PayloadPath
+if (-not (Test-Path -LiteralPath $payloadDir)) {
+    New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
+}
+Copy-Item -LiteralPath $vpkSetupExe -Destination $PayloadPath -Force
+
+Write-Output "==> Building silent setup launcher -> $ReleasesDir"
+if (Test-Path -LiteralPath $ReleasesDir) {
+    Remove-Item -LiteralPath $ReleasesDir -Recurse -Force
+}
+New-Item -ItemType Directory -Path $ReleasesDir -Force | Out-Null
+
+dotnet publish $LauncherProject -c $Configuration -o $ReleasesDir --nologo
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+$builtSetup = Join-Path $ReleasesDir 'TiaMcpXE-Setup.exe'
+if (-not (Test-Path -LiteralPath $builtSetup)) {
+    throw "Setup launcher did not produce: $builtSetup"
+}
+
+$setupExe = Join-Path $ReleasesDir "TiaMcpXE-Setup-$VersionLabel.exe"
+if (Test-Path -LiteralPath $setupExe) {
+    Remove-Item -LiteralPath $setupExe -Force
+}
+Rename-Item -LiteralPath $builtSetup -NewName (Split-Path -Leaf $setupExe)
+
+if ($Sign) {
+    Write-Output "==> Signing $setupExe"
+    $signArgs = @('sign') + @($SignParams -split '\s+' | Where-Object { $_ }) + @($setupExe)
+    & $SignTool @signArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool failed with exit code $LASTEXITCODE"
+    }
+    $signature = Get-AuthenticodeSignature -LiteralPath $setupExe
+    if ($signature.Status -ne 'Valid') {
+        throw "Setup signature is $($signature.Status): $($signature.StatusMessage)"
+    }
+}
+
+if ($PublishGitHub) {
+    Publish-GitHubRelease -RepoUrl $RepositoryUrl -Token $GitHubToken -Tag "v$Version" -ReleaseName "TiaMcpXE V$Version" `
+        -FeedDir $VpkStagingDir -SetupFile $setupExe -Pre:$Prerelease.IsPresent
+}
+
+Write-Output ""
+Write-Output "==> Done."
+Write-Output "    Setup:  $setupExe"
+Write-Output "    Version: $VersionLabel"
+Write-Output ("    Signed:  " + $(if ($Sign) { 'yes' } else { 'no' }))
+Write-Output "    Behavior: silent reinstall (no already-installed dialog)"
+Write-Output ("    GitHub:  " + $(if ($PublishGitHub) { "released as v$Version" } else { 'not published (use -PublishGitHub)' }))
+Write-Output "    Install: per-user under %LocalAppData%\TiaMcpXE\"
+Write-Output "    Uninstall: Windows Apps & features, or Update.exe uninstall"
+exit 0

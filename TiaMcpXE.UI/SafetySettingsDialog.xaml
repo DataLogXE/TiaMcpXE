@@ -1,0 +1,205 @@
+<Window x:Class="TiaMcpXE.UI.SafetySettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Safety settings"
+        Width="660"
+        MinWidth="500"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="{DynamicResource Brush.WindowBgSolid}"
+        Icon="pack://application:,,,/Assets/app_icon.png">
+    <Window.Resources>
+        <Style x:Key="AddressHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderSubtle}" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AddressCellStyle" TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="6,4">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CellTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="22,20,22,22">
+            <!-- Allowed addresses (allow list). Automatic answers to TIA Portal dialogs are no UI settings. -->
+            <TextBlock Text="Allowed PLC addresses" FontSize="15" FontWeight="SemiBold" />
+            <TextBlock Margin="0,4,0,12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       FontSize="12"
+                       Text="Online access (go online, download, upload, compare) only to ticked addresses. Ticks reset when TiaMcpXE restarts." />
+            <Border BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <Grid>
+                <DataGrid x:Name="AddressGrid"
+                          SelectionChanged="AddressGrid_OnSelectionChanged"
+                          AutomationProperties.Name="Allowed PLC addresses"
+                          AutoGenerateColumns="False"
+                          HeadersVisibility="Column"
+                          SelectionMode="Single"
+                          SelectionUnit="FullRow"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserReorderColumns="False"
+                          CanUserResizeColumns="True"
+                          CanUserSortColumns="False"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="{DynamicResource Brush.BorderSubtle}"
+                          Background="Transparent"
+                          RowBackground="Transparent"
+                          Foreground="{DynamicResource Brush.Text}"
+                          BorderThickness="0"
+                          FontSize="12"
+                          MinHeight="150"
+                          MaxHeight="320"
+                          ColumnHeaderStyle="{StaticResource AddressHeaderStyle}"
+                          CellStyle="{StaticResource AddressCellStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Allow" Width="64">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Not saved: valid until TiaMcpXE closes." />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Allow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="Allow" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Address" Width="190">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="IPv4 address or network, e.g. 192.0.2.10 or 192.0.2.0/24" />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource CellTextBoxStyle}"
+                                             FontFamily="{StaticResource Font.Mono}"
+                                             AutomationProperties.Name="IPv4 address or network" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Description" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource CellTextBoxStyle}"
+                                             AutomationProperties.Name="Description" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyHint"
+                           Text="No addresses yet, e.g. 192.0.2.10 or 192.0.2.0/24"
+                           FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="0,30,0,0"
+                           IsHitTestVisible="False" />
+                </Grid>
+            </Border>
+            <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                <Button Content="Add"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        MinWidth="90"
+                        Click="AddRow_OnClick" />
+                <Button x:Name="RemoveButton"
+                        Content="Remove"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        MinWidth="90"
+                        IsEnabled="False"
+                        Click="RemoveRow_OnClick" />
+            </StackPanel>
+            <TextBlock x:Name="ValidationText"
+                       Margin="0,8,0,0"
+                       TextWrapping="Wrap"
+                       FontSize="12"
+                       Foreground="{DynamicResource Brush.Error}"
+                       Visibility="Collapsed" />
+        </StackPanel>
+
+        <!-- Footer -->
+        <Border Grid.Row="1"
+                Padding="22,12"
+                Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                BorderThickness="0,1,0,0">
+            <Grid>
+            <TextBlock VerticalAlignment="Center" FontSize="12">
+                <Hyperlink x:Name="OpenFileLink"
+                           Foreground="{DynamicResource Brush.Link}"
+                           Click="OpenFile_OnClick">Show file</Hyperlink>
+            </TextBlock>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsCancel="True"
+                        MinWidth="90" />
+                <Button Content="Save"
+                        Style="{StaticResource AccentButtonStyle}"
+                        IsDefault="True"
+                        Margin="8,0,0,0"
+                        MinWidth="90"
+                        Click="Save_OnClick" />
+            </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

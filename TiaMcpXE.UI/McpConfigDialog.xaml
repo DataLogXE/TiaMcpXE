@@ -1,0 +1,83 @@
+<Window x:Class="TiaMcpXE.UI.McpConfigDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MCP client configuration"
+        Width="660"
+        MinWidth="480"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="{DynamicResource Brush.WindowBgSolid}"
+        Icon="pack://application:,,,/Assets/app_icon.png">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="22,20,22,22">
+            <!-- Cursor -->
+            <TextBlock Text="Cursor" FontSize="15" FontWeight="SemiBold" />
+            <TextBlock Margin="0,4,0,10"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       FontSize="12"
+                       Text="Add this to .cursor/mcp.json in your project (recommended) or to %USERPROFILE%\.cursor\mcp.json for all projects, then reload Cursor." />
+            <TextBox x:Name="ConfigTextBox"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     VerticalContentAlignment="Top"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     Padding="10,8"
+                     FontFamily="{StaticResource Font.Mono}"
+                     FontSize="12"
+                     MinHeight="130"
+                     AutomationProperties.Name="Cursor MCP configuration" />
+            <Button Content="Copy Cursor JSON"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="CopyButton_OnClick"
+                    HorizontalAlignment="Right"
+                    MinWidth="190"
+                    Margin="0,10,0,0" />
+
+            <Rectangle Height="1" Fill="{DynamicResource Brush.BorderSubtle}" Margin="0,20,0,18" />
+
+            <!-- Claude Code -->
+            <TextBlock Text="Claude Code" FontSize="15" FontWeight="SemiBold" />
+            <TextBlock Margin="0,4,0,10"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       FontSize="12"
+                       Text="Run in your project folder. --scope local registers it only for you in this project; nothing is written to the repository. Use --scope user for all your projects, or --scope project to share it with your team through .mcp.json (Claude Code asks you to approve it on the next start). Check the connection with /mcp in Claude Code." />
+            <TextBox x:Name="ClaudeCommandTextBox"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     Padding="10,8"
+                     FontFamily="{StaticResource Font.Mono}"
+                     FontSize="12"
+                     AutomationProperties.Name="Claude Code command" />
+            <Button Content="Copy Claude Code command"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="CopyClaudeButton_OnClick"
+                    HorizontalAlignment="Right"
+                    MinWidth="190"
+                    Margin="0,10,0,0" />
+        </StackPanel>
+
+        <!-- Footer -->
+        <Border Grid.Row="1"
+                Padding="22,12"
+                Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                BorderThickness="0,1,0,0">
+            <Button Content="Close"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsCancel="True"
+                    HorizontalAlignment="Right"
+                    MinWidth="90" />
+        </Border>
+    </Grid>
+</Window>

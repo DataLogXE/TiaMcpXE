@@ -1,0 +1,61 @@
+TiaMcpXE uses the following third-party components. Except for OpenPEData, each is distributed under the MIT License
+(https://opensource.org/licenses/MIT); the license text is reproduced at the end of this file and applies to each
+component with the copyright line given for it.
+
+Velopack (installer and update framework)
+  Copyright (c) Velopack Ltd.
+  https://github.com/velopack/velopack
+  The setup and update programs of Velopack (Setup.exe, Update.exe) are part of Velopack; the open-source components
+  compiled into them are listed in the Velopack repository.
+
+Newtonsoft.Json (used by Velopack)
+  Copyright (c) 2007 James Newton-King
+  https://github.com/JamesNK/Newtonsoft.Json
+
+System.Text.Json, System.Text.Encodings.Web, System.Memory, System.Buffers, System.Numerics.Vectors,
+System.Runtime.CompilerServices.Unsafe, System.Threading.Tasks.Extensions, System.ValueTuple,
+Microsoft.Bcl.AsyncInterfaces
+  Copyright (c) .NET Foundation and Contributors
+  https://github.com/dotnet/runtime
+
+.NET runtime (shipped with TiaMcpXE.OfflineReader.exe in the folder OfflineReader)
+  Copyright (c) .NET Foundation and Contributors
+  https://github.com/dotnet/runtime
+  The components that the .NET runtime itself includes are listed in
+  https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+
+OpenPEData (reads TIA Portal project files; used by TiaMcpXE.OfflineReader.exe)
+  Copyright (c) 2026 factorybyte64
+  https://github.com/factorybyte64/OpenPEData
+  Not under the MIT License: distributed unchanged under the Mozilla Public License 2.0
+  (https://www.mozilla.org/MPL/2.0/); its source code is available at the address above.
+
+Siemens TIA Portal Openness and S7-PLCSIM
+  TiaMcpXE does not include any Siemens software. The TIA Portal Openness assemblies and the S7-PLCSIM simulation
+  runtime are proprietary Siemens software and are not covered by the license of TiaMcpXE (MPL-2.0). TiaMcpXE loads
+  them from the installed and licensed Siemens products on the user's computer, and their use is subject to the
+  Siemens license terms of that installation.
+  Siemens, SIMATIC, TIA Portal and WinCC are trademarks of Siemens AG. TiaMcpXE is not affiliated with or endorsed by
+  Siemens AG.
+
+----------------------------------------------------------------------
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
