@@ -1,0 +1,920 @@
+<Window x:Class="TiaMcpXE.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:TiaMcpXE.UI"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Height="700"
+        Width="1150"
+        MinHeight="600"
+        MinWidth="1000"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Brush.WindowBgSolid}"
+        Icon="pack://application:,,,/Assets/app_icon.png"
+        Loaded="MainWindow_OnLoaded"
+        PreviewKeyDown="MainWindow_OnPreviewKeyDown">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header bar: name, server status with ports, actions, settings -->
+        <Border Grid.Row="0"
+                Padding="18,10"
+                Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="TIA MCP Bridge"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="VersionText"
+                               Margin="8,1,0,0"
+                               FontFamily="{StaticResource Font.Mono}"
+                               FontSize="11"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Server status badge and ports; badge colors are set in SetServerStatus -->
+                <StackPanel Grid.Column="1"
+                            Margin="16,0,0,0"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            ToolTip="State of the local MCP TCP and MCP HTTP servers">
+                    <Border x:Name="ServerChip"
+                            Padding="7,2"
+                            CornerRadius="3"
+                            BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusText"
+                                   Text="STOPPED"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock x:Name="ServerPortsText"
+                               Margin="10,0,0,0"
+                               FontFamily="{StaticResource Font.Mono}"
+                               FontSize="11"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Button x:Name="TestConnectionButton"
+                        Grid.Column="3"
+                        Content="Test TIA connection"
+                        Style="{StaticResource AccentButtonStyle}"
+                        VerticalAlignment="Center"
+                        Click="TestConnection_OnClick"
+                        ToolTipService.ShowOnDisabled="True"
+                        ToolTip="Connects to the running TIA Portal (or starts one) so you can answer the Openness access dialog yourself. Choose &#x201C;Yes to all&#x201D; and TIA Portal stops asking on later connections." />
+                <!-- Updates from the GitHub releases (Velopack); turns into the accent style when a newer release exists -->
+                <Button x:Name="UpdateButton"
+                        Grid.Column="4"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        Click="ShowUpdates_OnClick"
+                        ToolTip="Update TiaMcpXE or go back to an older version (releases on GitHub)"
+                        AutomationProperties.Name="Updates">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE896;"
+                                   FontFamily="{StaticResource Font.Icons}"
+                                   FontSize="13"
+                                   Margin="0,0,7,0"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="UpdateButtonText" Text="Updates" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <ToggleButton x:Name="SettingsToggle"
+                              Grid.Column="5"
+                              Margin="8,0,0,0"
+                              VerticalAlignment="Center"
+                              Content="&#xE713;"
+                              ToolTip="Settings"
+                              AutomationProperties.Name="Settings">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggleButtonStyle}">
+                            <Style.Triggers>
+                                <!-- While the popup is open a click on the toggle only closes it (StaysOpen=False) -->
+                                <DataTrigger Binding="{Binding IsOpen, ElementName=SettingsPopup}" Value="True">
+                                    <Setter Property="IsHitTestVisible" Value="False" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+                <Popup x:Name="SettingsPopup"
+                       IsOpen="{Binding IsChecked, ElementName=SettingsToggle, Mode=TwoWay}"
+                       PlacementTarget="{Binding ElementName=SettingsToggle}"
+                       Placement="Bottom"
+                       HorizontalOffset="-286"
+                       VerticalOffset="8"
+                       StaysOpen="False"
+                       AllowsTransparency="True"
+                       PopupAnimation="Fade">
+                    <Border Width="320"
+                            Margin="0,0,8,8"
+                            Padding="14,4,14,14"
+                            CornerRadius="10"
+                            Background="{DynamicResource Brush.SurfaceRaised}"
+                            BorderBrush="{DynamicResource Brush.Border}"
+                            BorderThickness="1">
+                        <StackPanel>
+                            <!-- Server: read-only; the ports come from the start arguments (App.xaml.cs) -->
+                            <TextBlock Text="SERVER" Style="{StaticResource SectionHeaderStyle}" Margin="0,10,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="HTTP"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" />
+                                <TextBox x:Name="HttpEndpointText"
+                                         Grid.Column="1"
+                                         Style="{StaticResource SelectableTextStyle}"
+                                         TextWrapping="NoWrap"
+                                         FontFamily="{StaticResource Font.Mono}"
+                                         FontSize="12"
+                                         ToolTip="MCP URL for Cursor, Claude Code and other HTTP clients"
+                                         AutomationProperties.Name="MCP HTTP URL" />
+                                <Button Grid.Column="2"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26"
+                                        Height="26"
+                                        FontSize="12"
+                                        Content="&#xE8C8;"
+                                        Click="CopyHttpEndpoint_OnClick"
+                                        ToolTip="Copy the MCP URL"
+                                        AutomationProperties.Name="Copy the MCP URL" />
+                                <TextBlock Grid.Row="1"
+                                           Text="TCP"
+                                           Margin="0,6,0,0"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" />
+                                <TextBox x:Name="TcpEndpointText"
+                                         Grid.Row="1"
+                                         Grid.Column="1"
+                                         Margin="0,6,0,0"
+                                         Style="{StaticResource SelectableTextStyle}"
+                                         TextWrapping="NoWrap"
+                                         FontFamily="{StaticResource Font.Mono}"
+                                         FontSize="12"
+                                         ToolTip="Loopback endpoint of the stdio adapter (--port)"
+                                         AutomationProperties.Name="MCP TCP endpoint" />
+                            </Grid>
+                            <TextBlock Margin="0,8,0,0"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       TextWrapping="Wrap">
+                                <Run Text="Other ports: start TiaMcpXE with" /><LineBreak />
+                                <Run Text="--http-port &lt;port&gt; --tcp-port &lt;port&gt;" FontFamily="{StaticResource Font.Mono}" />
+                            </TextBlock>
+
+                            <TextBlock Text="CLIENTS" Style="{StaticResource SectionHeaderStyle}" />
+                            <Button Content="Connect client&#x2026;"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    HorizontalAlignment="Stretch"
+                                    Click="ShowCursorMcpConfig_OnClick"
+                                    ToolTip="Show the MCP configuration for Cursor and the Claude Code command (uses the MCP HTTP port)." />
+
+                            <TextBlock Text="SAFETY" Style="{StaticResource SectionHeaderStyle}" />
+                            <Button Content="Safety settings&#x2026;"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    HorizontalAlignment="Stretch"
+                                    Click="ShowSafetySettings_OnClick"
+                                    ToolTip="PLC addresses that go online and download may reach (allow list)" />
+
+                            <TextBlock Text="APPEARANCE" Style="{StaticResource SectionHeaderStyle}" />
+                            <!-- Filled with UiThemes.All in BuildThemeOptions -->
+                            <ComboBox x:Name="ThemeComboBox"
+                                      Style="{StaticResource ThemedComboBoxStyle}"
+                                      SelectionChanged="ThemeComboBox_OnSelectionChanged"
+                                      AutomationProperties.Name="Color scheme">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <Border Width="14" Height="14" CornerRadius="3" BorderThickness="1" Margin="0,0,2,0">
+                                                    <Border.Background><SolidColorBrush Color="{Binding Colors[WindowBgSolid]}" /></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="{Binding Colors[Border]}" /></Border.BorderBrush>
+                                                </Border>
+                                                <Border Width="14" Height="14" CornerRadius="3" BorderThickness="1" Margin="0,0,2,0">
+                                                    <Border.Background><SolidColorBrush Color="{Binding Colors[SurfaceRaised]}" /></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="{Binding Colors[Border]}" /></Border.BorderBrush>
+                                                </Border>
+                                                <Border Width="14" Height="14" CornerRadius="3" BorderThickness="1">
+                                                    <Border.Background><SolidColorBrush Color="{Binding Colors[Accent]}" /></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="{Binding Colors[Border]}" /></Border.BorderBrush>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                            <TextBlock Text="DIAGNOSTICS" Style="{StaticResource SectionHeaderStyle}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="OpenLogFolderButton"
+                                        Content="Log folder"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        HorizontalAlignment="Stretch"
+                                        Click="OpenLogFolder_OnClick"
+                                        ToolTip="Open the folder with the MCP call log files" />
+                                <Button Grid.Column="2"
+                                        Content="Operations&#x2026;"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        HorizontalAlignment="Stretch"
+                                        Click="ShowCapabilities_OnClick"
+                                        ToolTip="Which tool operation works in which installed TIA Portal version" />
+                            </Grid>
+
+                            <TextBlock Text="ABOUT" Style="{StaticResource SectionHeaderStyle}" />
+                            <TextBlock x:Name="LicenseSummaryText"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       TextWrapping="Wrap" />
+                            <Button Content="Show license&#x2026;"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="0,8,0,0"
+                                    HorizontalAlignment="Stretch"
+                                    Click="ShowLicense_OnClick"
+                                    ToolTip="Mozilla Public License 2.0, third-party components and the Siemens notice" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+        </Border>
+
+        <!-- Openness access test: what to do in TIA Portal, then the outcome -->
+        <Border x:Name="AccessTestBanner"
+                Grid.Row="1"
+                CornerRadius="8"
+                BorderThickness="1"
+                Padding="12,9"
+                Margin="18,12,18,0"
+                Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="AccessTestGlyph"
+                           FontFamily="{StaticResource Font.Icons}"
+                           FontSize="16"
+                           Margin="0,1,12,0"
+                           VerticalAlignment="Top"
+                           RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform>
+                        <RotateTransform x:Name="AccessTestGlyphRotation" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+                <StackPanel x:Name="AccessTestTextPanel" Grid.Column="1">
+                    <TextBlock x:Name="AccessTestTitle"
+                               FontWeight="SemiBold"
+                               FontSize="13"
+                               TextWrapping="Wrap" />
+                    <TextBlock x:Name="AccessTestText"
+                               Margin="0,3,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+                <Button x:Name="AccessTestCloseButton"
+                        Grid.Column="2"
+                        Style="{StaticResource IconButtonStyle}"
+                        Content="&#xE711;"
+                        FontSize="11"
+                        Width="26"
+                        Height="26"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Top"
+                        Click="AccessTestClose_OnClick"
+                        ToolTip="Close"
+                        AutomationProperties.Name="Close connection test message" />
+            </Grid>
+        </Border>
+
+        <!-- Activity log (left) and detail aside (right, hidden until an entry is opened) -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="440" />
+                <ColumnDefinition x:Name="DetailSplitterColumn" Width="0" />
+                <ColumnDefinition x:Name="DetailColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Activity log: filterable list, newest first; click / Enter opens the detail aside -->
+            <Grid x:Name="ActivityRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Instance tabs: "All" plus one tab per TIA instance, each with a status dot; filled by SyncInstanceTabs.
+                     Tabs of ended sessions close with their x button or after a grace period and move into the "Ended" menu. -->
+                <Border Margin="18,8,18,0"
+                        BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                        BorderThickness="0,0,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="EndedTabsButton"
+                                Grid.Column="1"
+                                Visibility="Collapsed"
+                                Margin="6,0,0,2"
+                                Padding="10,4"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="{DynamicResource Brush.TextMuted}"
+                                Cursor="Hand"
+                                Click="EndedTabsButton_OnClick"
+                                ToolTip="Ended TIA sessions moved out of the tab strip; pick one to show its entries again">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Hover}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="Transparent" Stroke="{DynamicResource Brush.Info}" StrokeThickness="1.5" />
+                                <TextBlock Margin="8,0,0,0"
+                                           FontFamily="Segoe UI Variable, Segoe UI, system-ui"
+                                           FontSize="12.5"
+                                           VerticalAlignment="Center"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                    <Run Text="Ended" />
+                                    <Run x:Name="EndedTabsCountText" FontFamily="{StaticResource Font.Mono}" FontSize="11" />
+                                    <Run Text="&#xE70D;" FontFamily="{StaticResource Font.Icons}" FontSize="9" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Button>
+                        <ListBox x:Name="InstanceTabsListBox"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 SelectionMode="Single"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                 SelectionChanged="InstanceTabs_OnSelectionChanged"
+                                 ContextMenuOpening="InstanceTabsListBox_OnContextMenuOpening"
+                                 AutomationProperties.Name="Activity log per TIA instance (Ctrl+Tab switches)">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem x:Name="CloseEndedTabsMenuItem" Header="Close ended tabs" Click="CloseEndedTabs_OnClick" />
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                    <Setter Property="ToolTip" Value="{Binding ToolTipText}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Grid>
+                                                    <Border x:Name="TabBd"
+                                                            Background="Transparent"
+                                                            BorderBrush="Transparent"
+                                                            BorderThickness="1"
+                                                            CornerRadius="6,6,0,0"
+                                                            Padding="12,6,12,7">
+                                                        <ContentPresenter VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <Border x:Name="TabBar"
+                                                            Height="2"
+                                                            Margin="6,0"
+                                                            VerticalAlignment="Bottom"
+                                                            CornerRadius="1"
+                                                            Background="{DynamicResource Brush.Accent}"
+                                                            Visibility="Hidden" />
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Brush.Hover}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="TabBar" Property="Visibility" Value="Visible" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                                        <Setter TargetName="TabBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding State}" Value="idle">
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding State}" Value="busy">
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding State}" Value="starting">
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding State}" Value="notResponding">
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Error}" />
+                                                        </DataTrigger>
+                                                        <!-- Solid link color: the translucent InfoBorder is too faint at tab size -->
+                                                        <DataTrigger Binding="{Binding State}" Value="released">
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Link}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding State}" Value="ended">
+                                                            <Setter Property="Fill" Value="Transparent" />
+                                                            <Setter Property="Stroke" Value="{DynamicResource Brush.Info}" />
+                                                            <Setter Property="StrokeThickness" Value="1.5" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <TextBlock Margin="8,0,0,0"
+                                                   FontFamily="Segoe UI Variable, Segoe UI, system-ui"
+                                                   FontSize="12.5"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+                                            <Run Text="{Binding Header, Mode=OneWay}" />
+                                            <Run Text="{Binding TotalCount, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="11" />
+                                        </TextBlock>
+                                        <Button Style="{StaticResource IconButtonStyle}"
+                                                Width="18"
+                                                Height="18"
+                                                Margin="6,0,-6,0"
+                                                FontSize="9"
+                                                Content="&#xE711;"
+                                                Focusable="False"
+                                                Click="CloseInstanceTab_OnClick"
+                                                ToolTip="Close this ended tab (it stays reachable in the Ended menu)"
+                                                Visibility="{Binding IsEnded, Converter={StaticResource BoolToVisibility}}"
+                                                AutomationProperties.Name="Close ended tab" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- Toolbar: filter segments, running count, search, export, clear (counts of the selected tab) -->
+                <Grid Grid.Row="1" Margin="18,10,18,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Padding="2"
+                            CornerRadius="8"
+                            Background="{DynamicResource Brush.SurfaceInset}"
+                            BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                            BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="FilterAll"
+                                         GroupName="ActivityFilter"
+                                         Style="{StaticResource FilterChipStyle}"
+                                         IsChecked="True"
+                                         Checked="Filter_OnChecked"
+                                         ToolTip="Show all entries (Alt+1)"
+                                         AutomationProperties.Name="Filter: all entries">
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}">
+                                    <Run Text="All" />
+                                    <Run Text="{Binding TotalCount, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="11" />
+                                </TextBlock>
+                            </RadioButton>
+                            <RadioButton x:Name="FilterCalls"
+                                         GroupName="ActivityFilter"
+                                         Style="{StaticResource FilterChipStyle}"
+                                         Checked="Filter_OnChecked"
+                                         ToolTip="Only MCP tool calls (Alt+2)"
+                                         AutomationProperties.Name="Filter: tool calls">
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}">
+                                    <Run Text="Calls" />
+                                    <Run Text="{Binding CallCount, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="11" />
+                                </TextBlock>
+                            </RadioButton>
+                            <RadioButton x:Name="FilterProblems"
+                                         GroupName="ActivityFilter"
+                                         Style="{StaticResource FilterChipStyle}"
+                                         Checked="Filter_OnChecked"
+                                         ToolTip="Only warnings and errors (Alt+3)"
+                                         AutomationProperties.Name="Filter: warnings and errors">
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}">
+                                    <Run Text="Problems" />
+                                    <Run Text="{Binding ProblemCount, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="11" />
+                                </TextBlock>
+                            </RadioButton>
+                            <RadioButton x:Name="FilterSystem"
+                                         GroupName="ActivityFilter"
+                                         Style="{StaticResource FilterChipStyle}"
+                                         Checked="Filter_OnChecked"
+                                         ToolTip="Only TIA session and server messages (Alt+4)"
+                                         AutomationProperties.Name="Filter: TIA and system messages">
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}">
+                                    <Run Text="TIA &amp; system" />
+                                    <Run Text="{Binding SystemCount, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="11" />
+                                </TextBlock>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="RunningBadge"
+                            Grid.Column="1"
+                            Margin="10,0,0,0"
+                            Padding="7,2"
+                            CornerRadius="3"
+                            Background="{DynamicResource Brush.AccentSurface}"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed"
+                            ToolTip="Tool calls that are still running">
+                        <TextBlock FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.Accent}">
+                            <Run Text="{Binding RunningCount, Mode=OneWay}" />
+                            <Run Text="running" />
+                        </TextBlock>
+                    </Border>
+
+                    <!-- Search box with placeholder and clear button -->
+                    <Grid Grid.Column="3" Width="240" VerticalAlignment="Center">
+                        <TextBox x:Name="SearchTextBox"
+                                 MinHeight="32"
+                                 Padding="22,5,26,5"
+                                 FontSize="12"
+                                 TextChanged="SearchTextBox_OnTextChanged"
+                                 PreviewKeyDown="SearchTextBox_OnPreviewKeyDown"
+                                 ToolTip="Search tool, operation, arguments, messages and error codes (Ctrl+F)"
+                                 AutomationProperties.Name="Search activity log" />
+                        <TextBlock Text="&#xE721;"
+                                   FontFamily="{StaticResource Font.Icons}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   Margin="11,0,0,0"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left"
+                                   IsHitTestVisible="False" />
+                        <TextBlock x:Name="SearchPlaceholder"
+                                   Text="Search  (Ctrl+F)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   Opacity="0.7"
+                                   Margin="34,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False" />
+                        <Button x:Name="ClearSearchButton"
+                                Style="{StaticResource IconButtonStyle}"
+                                Content="&#xE711;"
+                                FontSize="10"
+                                Width="24"
+                                Height="24"
+                                Margin="0,0,4,0"
+                                HorizontalAlignment="Right"
+                                Visibility="Collapsed"
+                                Click="ClearSearch_OnClick"
+                                ToolTip="Clear search (Esc)"
+                                AutomationProperties.Name="Clear search" />
+                    </Grid>
+
+                    <!-- Sessions: one row per MCP client and TIA instance (client, process, project, state, call, queue, lease) -->
+                    <ToggleButton x:Name="SessionsToggle"
+                                  Grid.Column="4"
+                                  Width="32"
+                                  Height="32"
+                                  Margin="6,0,0,0"
+                                  Content="&#xE716;"
+                                  ToolTip="MCP sessions: clients, TIA instances, running calls and write leases"
+                                  AutomationProperties.Name="Show MCP sessions"
+                                  Checked="SessionsToggle_OnChecked">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggleButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsOpen, ElementName=SessionsPopup}" Value="True">
+                                        <Setter Property="IsHitTestVisible" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <Popup x:Name="SessionsPopup"
+                           IsOpen="{Binding IsChecked, ElementName=SessionsToggle, Mode=TwoWay}"
+                           PlacementTarget="{Binding ElementName=SessionsToggle}"
+                           Placement="Bottom"
+                           HorizontalOffset="-560"
+                           VerticalOffset="8"
+                           StaysOpen="False"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade">
+                        <Border MinWidth="600"
+                                Margin="0,0,8,8"
+                                Padding="14,12"
+                                CornerRadius="10"
+                                Background="{DynamicResource Brush.SurfaceRaised}"
+                                BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="MCP sessions" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <TextBlock x:Name="SessionsEmptyText"
+                                           Text="No MCP client is bound to a TIA instance."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                <ItemsControl x:Name="SessionsItems" Grid.IsSharedSizeScope="True">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,2" Background="Transparent" ToolTip="Right-click for actions on this TIA instance">
+                                                <Grid.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Restart worker (TIA Portal stays open)" Click="SessionRestartWorker_OnClick" />
+                                                        <MenuItem Header="Release the client bindings of this instance" Click="SessionReleaseClients_OnClick" />
+                                                    </ContextMenu>
+                                                </Grid.ContextMenu>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Client" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Pid" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Version" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Worker" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Project" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="State" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Call" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Queue" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Lease" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Client}" FontSize="12" FontWeight="{Binding Weight}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Pid}" FontSize="12" FontWeight="{Binding Weight}" FontFamily="{StaticResource Font.Mono}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Version}" FontSize="12" FontWeight="{Binding Weight}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Worker}" FontSize="12" FontWeight="{Binding Weight}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Project}" FontSize="12" FontWeight="{Binding Weight}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="5" Text="{Binding State}" FontSize="12" FontWeight="{Binding Weight}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="6" Text="{Binding Call}" FontSize="12" FontWeight="{Binding Weight}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="7" Text="{Binding Queue}" FontSize="12" FontWeight="{Binding Weight}" FontFamily="{StaticResource Font.Mono}" Margin="0,0,16,0" />
+                                                <TextBlock Grid.Column="8" Text="{Binding Lease}" FontSize="12" FontWeight="{Binding Weight}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+
+                    <Button x:Name="ExportActivityButton"
+                            Grid.Column="5"
+                            Style="{StaticResource IconButtonStyle}"
+                            Content="&#xEDE1;"
+                            Width="32"
+                            Height="32"
+                            Margin="6,0,0,0"
+                            Click="ExportActivity_OnClick"
+                            ToolTip="Export the activity list or the complete conversation of a client with a TIA instance"
+                            AutomationProperties.Name="Export activity list" />
+
+                    <Button Grid.Column="6"
+                            Style="{StaticResource IconButtonStyle}"
+                            Content="&#xE74D;"
+                            Width="32"
+                            Height="32"
+                            Margin="6,0,0,0"
+                            Click="ClearLog_OnClick"
+                            ToolTip="Clear the list (the log files are kept)"
+                            AutomationProperties.Name="Clear activity list" />
+                </Grid>
+
+                <ListBox x:Name="LogListBox"
+                         Grid.Row="2"
+                         Margin="8,0,8,8"
+                         Padding="0"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         Foreground="{DynamicResource Brush.Text}"
+                         FontFamily="Segoe UI Variable, Segoe UI, system-ui"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         SelectionMode="Single"
+                         SelectionChanged="LogListBox_OnSelectionChanged"
+                         PreviewKeyDown="LogListBox_OnPreviewKeyDown"
+                         AutomationProperties.Name="Activity log entries (newest first; Enter opens details, Ctrl+C copies)">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="LogItem_OnPreviewMouseLeftButtonUp" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Grid>
+                                            <Border x:Name="ItemBd"
+                                                    Background="Transparent"
+                                                    BorderBrush="Transparent"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <Border x:Name="SelectionBar"
+                                                    Width="2"
+                                                    Margin="1,7"
+                                                    HorizontalAlignment="Left"
+                                                    CornerRadius="1"
+                                                    Background="{DynamicResource Brush.Accent}"
+                                                    Visibility="Collapsed" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Hover}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Selection}" />
+                                                <Setter TargetName="SelectionBar" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsSelected" Value="True" />
+                                                    <Condition Property="IsKeyboardFocused" Value="True" />
+                                                </MultiTrigger.Conditions>
+                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{DynamicResource Brush.AccentBorder}" />
+                                            </MultiTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <!-- One line per entry: time, status glyph, title with the message after it, duration -->
+                        <DataTemplate>
+                            <Grid Margin="10,0,10,0" Height="32" Background="Transparent">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="66" />
+                                    <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="74" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Text="{Binding TimeText}"
+                                           FontFamily="{StaticResource Font.Mono}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" />
+
+                                <Grid Grid.Column="1"
+                                      Width="18"
+                                      Height="18"
+                                      HorizontalAlignment="Left"
+                                      Background="Transparent"
+                                      ToolTip="{Binding StatusText}">
+                                    <TextBlock Style="{StaticResource SeverityGlyphStyle}" FontSize="13" />
+                                </Grid>
+
+                                <TextBlock Grid.Column="2"
+                                           Margin="0,0,10,0"
+                                           FontSize="13"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Title, Mode=OneWay}">
+                                        <Run.Style>
+                                            <Style TargetType="Run">
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                <Style.Triggers>
+                                                    <!-- TIA and server messages read quieter than tool calls -->
+                                                    <DataTrigger Binding="{Binding IsCall}" Value="False">
+                                                        <Setter Property="FontWeight" Value="Normal" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Run.Style>
+                                    </Run>
+                                    <Run Text="   " />
+                                    <Run Text="{Binding Message, Mode=OneWay}"
+                                         FontSize="12"
+                                         Foreground="{DynamicResource Brush.TextMuted}" />
+                                </TextBlock>
+
+                                <TextBlock Grid.Column="3"
+                                           Text="{Binding DurationText}"
+                                           FontFamily="{StaticResource Font.Mono}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Empty state (no entries at all, or nothing matches the filter) -->
+                <StackPanel x:Name="EmptyState"
+                            Grid.Row="2"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                    <TextBlock Text="&#xE9D9;"
+                               FontFamily="{StaticResource Font.Icons}"
+                               FontSize="28"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               Opacity="0.5"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyStateText"
+                               Margin="0,10,0,0"
+                               FontSize="13"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="380" />
+                    <Button x:Name="ResetFilterButton"
+                            Content="Show all entries"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,12,0,0"
+                            HorizontalAlignment="Center"
+                            Click="ResetFilter_OnClick" />
+                </StackPanel>
+            </Grid>
+
+            <GridSplitter x:Name="DetailSplitter"
+                          Grid.Column="1"
+                          Width="10"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          ResizeBehavior="PreviousAndNext"
+                          ResizeDirection="Columns"
+                          Background="Transparent"
+                          Cursor="SizeWE"
+                          Focusable="False"
+                          Visibility="Collapsed"
+                          ToolTip="Drag to resize the details" />
+
+            <local:ActivityDetailPanel x:Name="DetailPanel"
+                                       Grid.Column="2"
+                                       Margin="0,12,14,14"
+                                       Visibility="Collapsed" />
+        </Grid>
+    </Grid>
+</Window>
