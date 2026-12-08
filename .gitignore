@@ -399,3 +399,7 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# TiaMcpXE build output (created by scripts/Pack-TiaMcpUI.ps1)
+artifacts/
+TiaMcpXE.SetupLauncher/Embedded/SetupPayload.exe
