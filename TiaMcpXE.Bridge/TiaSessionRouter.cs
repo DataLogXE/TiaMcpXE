@@ -3130,28 +3130,43 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>
-        /// Capability table of the server window: for every installed version (oldest first) the features its Openness
-        /// lacks, or why it could not be checked.
+        /// Capability table of the server window, oldest version first: every installed version probed against its
+        /// Openness, plus V19, V20 and V21 from the stored measurement when they are not installed or cannot be probed.
         /// </summary>
         public async Task<IReadOnlyList<TiaVersionCapabilityColumn>> GetCapabilityMatrixAsync(CancellationToken cancellationToken = default)
         {
-            var columns = new List<TiaVersionCapabilityColumn>();
+            var columns = new List<(int Major, TiaVersionCapabilityColumn Column)>();
             foreach (var installation in TiaOpennessInstallPaths.GetInstalledInstallations().OrderBy(i => i.MajorVersion))
             {
                 try
                 {
-                    columns.Add(new TiaVersionCapabilityColumn(
+                    columns.Add((installation.MajorVersion, new TiaVersionCapabilityColumn(
                         installation.VersionLabel,
                         await MissingFeaturesAsync(installation.MajorVersion, cancellationToken).ConfigureAwait(false),
-                        null));
+                        null,
+                        probed: true)));
                 }
                 catch (TiaMcpException ex)
                 {
-                    columns.Add(new TiaVersionCapabilityColumn(installation.VersionLabel, null, ex.Message));
+                    columns.Add((installation.MajorVersion, new TiaVersionCapabilityColumn(
+                        installation.VersionLabel,
+                        TiaVersionCapabilities.ReferenceMissing(installation.MajorVersion),
+                        ex.Message,
+                        probed: false)));
                 }
             }
 
-            return columns;
+            foreach (var major in TiaVersionCapabilities.MeasuredMajorVersions.Where(m => columns.All(c => c.Major != m)))
+            {
+                columns.Add((major, new TiaVersionCapabilityColumn(
+                    "V" + major.ToString(CultureInfo.InvariantCulture),
+                    TiaVersionCapabilities.ReferenceMissing(major),
+                    null,
+                    probed: false,
+                    installed: false)));
+            }
+
+            return columns.OrderBy(c => c.Major).Select(c => c.Column).ToList();
         }
 
         /// <summary>Feature ids the Openness of <paramref name="majorVersion"/> lacks, probed once per server run.</summary>

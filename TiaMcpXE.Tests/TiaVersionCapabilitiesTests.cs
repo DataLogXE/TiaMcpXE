@@ -93,6 +93,40 @@ namespace TiaMcpXE.Tests
             StringAssert.Contains(JsonSerializer.Serialize(help), "V20 or newer");
         }
 
+        [TestMethod]
+        public void ReferenceCoversV19ToV21FromTheMeasuredVersions()
+        {
+            CollectionAssert.AreEqual(new[] { 19, 20, 21 }, TiaVersionCapabilities.MeasuredMajorVersions.ToArray());
+            Assert.AreEqual(0, TiaVersionCapabilities.ReferenceMissing(21).Count, "V21 has every feature.");
+            CollectionAssert.Contains(TiaVersionCapabilities.ReferenceMissing(20).ToList(), "dataBlockSnapshots");
+            CollectionAssert.DoesNotContain(TiaVersionCapabilities.ReferenceMissing(20).ToList(), "simaticSdDocuments");
+            CollectionAssert.Contains(TiaVersionCapabilities.ReferenceMissing(19).ToList(), "simaticSdDocuments");
+            Assert.IsNull(TiaVersionCapabilities.ReferenceMissing(18), "Versions that were not measured have no reference.");
+
+            var reference = new TiaVersionCapabilityColumn("V20", TiaVersionCapabilities.ReferenceMissing(20), null, probed: false, installed: false);
+            Assert.IsFalse(reference.Probed);
+            Assert.IsFalse(reference.Installed);
+            Assert.IsTrue(new TiaVersionCapabilityColumn("V21", Array.Empty<string>(), null).Probed);
+            Assert.IsFalse(new TiaVersionCapabilityColumn("V22", null, "no worker").Probed);
+        }
+
+        [TestMethod]
+        public void EveryOperationNamesItsEngine()
+        {
+            var operations = McpToolRegistry.Tools.SelectMany(t => t.Operations.Select(o => (Tool: t.Name, Op: o))).ToList();
+            Assert.IsTrue(operations.Where(o => o.Tool == "TiaProjectFile").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.OpenPEData));
+            Assert.IsTrue(operations.Where(o => o.Tool != "TiaProjectFile").All(o => McpToolRegistry.EngineOf(o.Op) != McpOperationEngine.OpenPEData));
+            Assert.IsTrue(operations.Where(o => o.Tool == "TiaPlcSoftware").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.Openness));
+            Assert.IsTrue(operations.Where(o => o.Tool == "TiaJob" || o.Tool == "TiaPlcSim").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.Server));
+            Assert.AreEqual(
+                McpOperationEngine.Server,
+                McpToolRegistry.EngineOf(operations.Single(o => o.Tool == "TiaInstance" && o.Op.Operation == "versions").Op),
+                "TiaInstance(versions) makes no Openness call.");
+            var featureMethods = TiaVersionCapabilities.Features.SelectMany(f => f.Methods);
+            Assert.IsTrue(operations.Where(o => featureMethods.Contains(o.Op.BridgeMethod)).All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.Openness),
+                "Only Openness operations depend on the TIA Portal version.");
+        }
+
         private sealed class TypeWithTitle
         {
             public string Title { get; set; }
