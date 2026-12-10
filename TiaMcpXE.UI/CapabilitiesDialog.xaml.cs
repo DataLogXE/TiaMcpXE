@@ -490,6 +490,7 @@ public partial class CapabilitiesDialog : Window
             }
 
             _kindView.Refresh();
+            ScrollToTop(KindGrid);
             UpdateKindStatus();
             return;
         }
@@ -500,7 +501,17 @@ public partial class CapabilitiesDialog : Window
         }
 
         _view.Refresh();
+        ScrollToTop(MatrixGrid);
         UpdateStatus();
+    }
+
+    /// <summary>A new filter starts at the first row instead of somewhere in the middle.</summary>
+    private static void ScrollToTop(DataGrid grid)
+    {
+        if (grid.Items.Count > 0)
+        {
+            grid.ScrollIntoView(grid.Items[0]);
+        }
     }
 
     private void UpdateStatus()

@@ -32,7 +32,7 @@ public partial class CapabilitiesDialog
         /// <summary>Area key for the quick views, e.g. PLC.</summary>
         public string Area { get; set; }
 
-        /// <summary>Group header, e.g. "PLC · 11 kinds".</summary>
+        /// <summary>Group header, e.g. "PLC".</summary>
         public string AreaTitle { get; set; }
 
         public string Name { get; set; }
@@ -103,7 +103,7 @@ public partial class CapabilitiesDialog
         _kindRows = TiaObjectKindCatalog.Kinds.Select(k => BuildKindRow(k, columns)).ToList();
         foreach (var group in _kindRows.GroupBy(r => r.Area).ToList())
         {
-            var title = group.Key + " · " + group.Count().ToString(CultureInfo.InvariantCulture) + (group.Count() == 1 ? " kind" : " kinds");
+            var title = group.Key;
             foreach (var row in group)
             {
                 row.AreaTitle = title;
@@ -117,7 +117,7 @@ public partial class CapabilitiesDialog
             CellTemplate = (DataTemplate)FindResource("KindCellTemplate"),
             SortMemberPath = nameof(KindRow.Label),
             ClipboardContentBinding = new Binding(nameof(KindRow.Label)),
-            Width = new DataGridLength(210),
+            Width = new DataGridLength(200),
             MinWidth = 160
         });
 
