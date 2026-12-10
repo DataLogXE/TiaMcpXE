@@ -141,6 +141,24 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
         </Style>
 
+        <!-- Object kind view: number of Openness operations per action, muted dot when there is none. -->
+        <Style x:Key="CountTextStyle" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="·">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                    <Setter Property="FontWeight" Value="Normal" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="OfflineMarkTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CountTextStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+        </Style>
+
         <Style x:Key="WrapTextStyle" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="FontSize" Value="12" />
@@ -188,6 +206,29 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
         </Style>
 
+        <!-- Object kind cell: name, objectKind and an "only offline" chip; hover shows the operations of both engines. -->
+        <DataTemplate x:Key="KindCellTemplate">
+            <StackPanel ToolTip="{Binding Details}"
+                        ToolTipService.ShowDuration="60000"
+                        ToolTipService.InitialShowDelay="350"
+                        Cursor="Help"
+                        Background="Transparent">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Label}" FontSize="12" />
+                    <Border Margin="6,0,0,0"
+                            Padding="5,0,5,1"
+                            CornerRadius="4"
+                            VerticalAlignment="Center"
+                            BorderThickness="1"
+                            BorderBrush="{DynamicResource Brush.AccentBorder}"
+                            Visibility="{Binding OnlyOffline, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="only offline" FontSize="10" Foreground="{DynamicResource Brush.Accent}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock Text="{Binding Name}" FontSize="11" FontFamily="Cascadia Mono, Consolas, Courier New" Foreground="{DynamicResource Brush.TextMuted}" />
+            </StackPanel>
+        </DataTemplate>
+
         <Style x:Key="TileStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderSubtle}" />
@@ -220,14 +261,45 @@
         </Grid.RowDefinitions>
 
         <!-- Title -->
-        <StackPanel Margin="24,20,24,14">
-            <TextBlock Text="What runs where" FontSize="18" FontWeight="SemiBold" />
-            <TextBlock Margin="0,4,0,0"
-                       TextWrapping="Wrap"
-                       FontSize="12"
-                       Foreground="{DynamicResource Brush.TextMuted}"
-                       Text="Every MCP operation, the engine behind it and the TIA Portal versions it supports. Probed against each installed Openness API, never assumed." />
-        </StackPanel>
+        <DockPanel Margin="24,20,24,14">
+            <Border DockPanel.Dock="Right"
+                    Margin="16,0,0,0"
+                    Padding="3"
+                    VerticalAlignment="Top"
+                    CornerRadius="8"
+                    Background="{DynamicResource Brush.SurfaceInset}"
+                    BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                    BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="ByKind"
+                                 GroupName="MainView"
+                                 Style="{StaticResource FilterChipStyle}"
+                                 IsChecked="True"
+                                 Checked="OnMainViewChanged"
+                                 ToolTip="One row per object kind of a TIA project: what Openness does live and what OpenPEData reads offline"
+                                 AutomationProperties.Name="View by object kind">
+                        <TextBlock Text="By object kind" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="ByOperation"
+                                 GroupName="MainView"
+                                 Style="{StaticResource FilterChipStyle}"
+                                 Checked="OnMainViewChanged"
+                                 ToolTip="One row per MCP operation, as AI clients call them"
+                                 AutomationProperties.Name="View by operation">
+                        <TextBlock Text="By operation" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+            <StackPanel>
+                <TextBlock Text="What runs where" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock x:Name="SubtitleText"
+                           Margin="0,4,0,0"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           Text="Every object kind of a TIA project: what Openness does live in TIA Portal, what OpenPEData reads offline from the file, and in which version." />
+            </StackPanel>
+        </DockPanel>
 
         <!-- Summary tiles: engines first, then one tile per TIA Portal version -->
         <ItemsControl x:Name="TileStrip"
@@ -300,14 +372,14 @@
             </Grid.ColumnDefinitions>
             <TextBox x:Name="FilterBox"
                      TextChanged="OnFilterChanged"
-                     ToolTip="Searches tool, operation, object kind, summary and note. Several words must all match."
+                     ToolTip="Several words must all match."
                      AutomationProperties.Name="Filter operations" />
             <TextBlock Margin="11,0,0,0"
                        IsHitTestVisible="False"
                        VerticalAlignment="Center"
                        FontSize="13"
                        Foreground="{DynamicResource Brush.TextMuted}"
-                       Text="Search operations, e.g. snapshot or PROFINET">
+                       Text="Search, e.g. faceplate, alarm or PROFINET">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -320,7 +392,45 @@
                 </TextBlock.Style>
             </TextBlock>
 
-            <Border Grid.Column="1"
+            <Border x:Name="KindChips"
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    Padding="3"
+                    VerticalAlignment="Center"
+                    CornerRadius="8"
+                    Background="{DynamicResource Brush.SurfaceInset}"
+                    BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                    BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="AreaAll" GroupName="KindView" Style="{StaticResource FilterChipStyle}" IsChecked="True" Checked="OnViewChanged" AutomationProperties.Name="All object kinds">
+                        <TextBlock Text="All" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="AreaPlc" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged" AutomationProperties.Name="PLC object kinds">
+                        <TextBlock Text="PLC" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="AreaHmi" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged" AutomationProperties.Name="HMI object kinds">
+                        <TextBlock Text="HMI" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="AreaLibrary" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged" AutomationProperties.Name="Library and project object kinds">
+                        <TextBlock Text="Library" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="AreaHardware" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged" AutomationProperties.Name="Hardware and network object kinds">
+                        <TextBlock Text="Hardware &amp; network" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="AreaUmac" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged" AutomationProperties.Name="User management object kinds">
+                        <TextBlock Text="UMAC" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="AreaOffline" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged"
+                                 ToolTip="Object kinds that only OpenPEData reads: Openness has no API for them"
+                                 AutomationProperties.Name="Object kinds only offline">
+                        <TextBlock Text="Only offline" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="OperationChips"
+                    Grid.Column="1"
+                    Visibility="Collapsed"
                     Margin="12,0,0,0"
                     Padding="3"
                     VerticalAlignment="Center"
@@ -393,6 +503,7 @@
                 ClipToBounds="True">
             <Grid>
                 <DataGrid x:Name="MatrixGrid"
+                          Visibility="Collapsed"
                           AutomationProperties.Name="Operations by TIA Portal version"
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
@@ -417,6 +528,58 @@
                           ColumnHeaderStyle="{StaticResource MatrixHeaderStyle}"
                           CellStyle="{StaticResource MatrixCellStyle}"
                           RowStyle="{StaticResource MatrixRowStyle}">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Copy" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" />
+                            <MenuItem Header="Select all" Command="ApplicationCommands.SelectAll" InputGestureText="Ctrl+A" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                </DataGrid>
+                <DataGrid x:Name="KindGrid"
+                          AutomationProperties.Name="Object kinds by engine and TIA Portal version"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          SelectionMode="Extended"
+                          SelectionUnit="FullRow"
+                          ClipboardCopyMode="IncludeHeader"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserReorderColumns="False"
+                          CanUserResizeColumns="True"
+                          CanUserSortColumns="True"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="{DynamicResource Brush.BorderSubtle}"
+                          Background="Transparent"
+                          RowBackground="Transparent"
+                          Foreground="{DynamicResource Brush.Text}"
+                          BorderThickness="0"
+                          FontSize="12"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                          VirtualizingPanel.ScrollUnit="Pixel"
+                          ColumnHeaderStyle="{StaticResource MatrixHeaderStyle}"
+                          CellStyle="{StaticResource MatrixCellStyle}"
+                          RowStyle="{StaticResource MatrixRowStyle}">
+                    <DataGrid.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Brush.Surface}"
+                                            BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="10,6">
+                                        <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}">
+                                            <Run Text="{Binding Name, Mode=OneWay}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding ItemCount, Mode=OneWay}" />
+                                            <Run Text="kinds" />
+                                        </TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </DataGrid.GroupStyle>
                     <DataGrid.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Copy" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" />
@@ -451,6 +614,10 @@
                         MinWidth="90" />
                 <StackPanel VerticalAlignment="Center">
                     <WrapPanel>
+                        <TextBlock x:Name="LegendCountGlyph" Text="12" Style="{StaticResource LegendGlyphStyle}" Foreground="{DynamicResource Brush.Success}" />
+                        <TextBlock x:Name="LegendCountText" Text="Openness operations" Style="{StaticResource LegendTextStyle}" />
+                        <TextBlock x:Name="LegendOfflineGlyph" Text="✓" Style="{StaticResource LegendGlyphStyle}" Foreground="{DynamicResource Brush.Accent}" />
+                        <TextBlock x:Name="LegendOfflineText" Text="OpenPEData reads it" Style="{StaticResource LegendTextStyle}" />
                         <TextBlock Text="✓" Style="{StaticResource LegendGlyphStyle}" Foreground="{DynamicResource Brush.Success}" />
                         <TextBlock Text="works" Style="{StaticResource LegendTextStyle}" />
                         <TextBlock Text="(✓)" Style="{StaticResource LegendGlyphStyle}" Foreground="{DynamicResource Brush.Warning}" />
@@ -458,12 +625,13 @@
                         <TextBlock Text="–" Style="{StaticResource LegendGlyphStyle}" Foreground="{DynamicResource Brush.Error}" />
                         <TextBlock Text="needs a newer version" Style="{StaticResource LegendTextStyle}" />
                         <TextBlock Text="✓" Style="{StaticResource LegendGlyphStyle}" Foreground="{DynamicResource Brush.Success}" Opacity="0.55" />
-                        <TextBlock Text="dimmed: stored measurement, not probed on this PC" Style="{StaticResource LegendTextStyle}" />
+                        <TextBlock Text="dimmed: not probed on this PC" Style="{StaticResource LegendTextStyle}" />
                     </WrapPanel>
-                    <TextBlock Margin="0,3,0,0"
+                    <TextBlock x:Name="HintText"
+                               Margin="0,3,0,0"
                                FontSize="11"
                                Foreground="{DynamicResource Brush.TextMuted}"
-                               Text="Ctrl+C copies the selected rows as a table. AI clients get the same data with TiaInstance(capabilities)." />
+                               Text="Hover an object kind for its operations. Ctrl+C copies the selected rows as a table." />
                 </StackPanel>
             </DockPanel>
         </Border>

@@ -32,6 +32,7 @@ public partial class CapabilitiesDialog : Window
     private readonly TiaSessionRouter _router;
     private ICollectionView _view;
     private List<OperationRow> _rows = new List<OperationRow>();
+    private IReadOnlyList<Tile> _operationTiles = Array.Empty<Tile>();
     private string[] _filterTokens = Array.Empty<string>();
 
     public CapabilitiesDialog(TiaSessionRouter router)
@@ -201,8 +202,9 @@ public partial class CapabilitiesDialog : Window
         _view.Filter = item => Matches((OperationRow)item);
         MatrixGrid.ItemsSource = _view;
 
-        TileStrip.ItemsSource = BuildTiles(columns);
-        UpdateStatus();
+        _operationTiles = BuildTiles(columns);
+        FillKinds(columns);
+        ApplyMainView();
     }
 
     private static IEnumerable<OperationRow> BuildRows(IReadOnlyList<TiaVersionCapabilityColumn> columns)
@@ -437,8 +439,55 @@ public partial class CapabilitiesDialog : Window
         Refresh();
     }
 
+    private void OnMainViewChanged(object sender, RoutedEventArgs e)
+    {
+        ApplyMainView();
+    }
+
+    private bool KindViewActive => ByKind?.IsChecked == true;
+
+    /// <summary>Shows the object kind view or the operation view: grid, quick views, tiles, legend and hint.</summary>
+    private void ApplyMainView()
+    {
+        if (KindGrid == null || OperationChips == null)
+        {
+            return;
+        }
+
+        var kinds = KindViewActive;
+        KindGrid.Visibility = kinds ? Visibility.Visible : Visibility.Collapsed;
+        MatrixGrid.Visibility = kinds ? Visibility.Collapsed : Visibility.Visible;
+        KindChips.Visibility = kinds ? Visibility.Visible : Visibility.Collapsed;
+        OperationChips.Visibility = kinds ? Visibility.Collapsed : Visibility.Visible;
+        TileStrip.ItemsSource = kinds ? _kindTiles : _operationTiles;
+        SubtitleText.Text = kinds
+            ? "Every object kind of a TIA project: what Openness does live in TIA Portal, what OpenPEData reads offline from the file, and in which version."
+            : "Every MCP operation as AI clients call it, the engine behind it and the TIA Portal versions it supports.";
+        HintText.Text = kinds
+            ? "Hover an object kind for its operations. Ctrl+C copies the selected rows as a table."
+            : "Hover a summary for the full description. Ctrl+C copies the selected rows. AI clients get the same data with TiaInstance(capabilities).";
+        var legend = kinds ? Visibility.Visible : Visibility.Collapsed;
+        LegendCountGlyph.Visibility = legend;
+        LegendCountText.Visibility = legend;
+        LegendOfflineGlyph.Visibility = legend;
+        LegendOfflineText.Visibility = legend;
+        Refresh();
+    }
+
     private void Refresh()
     {
+        if (KindViewActive)
+        {
+            if (_kindView == null)
+            {
+                return;
+            }
+
+            _kindView.Refresh();
+            UpdateKindStatus();
+            return;
+        }
+
         if (_view == null)
         {
             return;
