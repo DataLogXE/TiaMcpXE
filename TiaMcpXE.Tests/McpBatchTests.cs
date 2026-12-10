@@ -149,6 +149,43 @@ namespace TiaMcpXE.Tests
             Assert.IsFalse(tool.Operations.Where(o => o.ObjectKind == "technologyObject").Any(o => o.Parameters.Any(p => p.Name == "expectedContentHash")));
         }
 
+        /// <summary>
+        /// Bug report: TiaProjectFile(list) and (get) rejected every call because the dispatcher took objectKind as routing
+        /// key. objectKind is their own argument and must reach the bridge, directly and inside TiaBatch.
+        /// </summary>
+        [TestMethod]
+        public async Task ProjectFileListAndGetReceiveTheirObjectKind()
+        {
+            var seen = new ConcurrentQueue<string>();
+            var dispatcher = new McpJsonRpcDispatcher(
+                (call, ct) =>
+                {
+                    call.Arguments.TryGetValue("objectKind", out var kind);
+                    seen.Enqueue(call.BridgeMethod + ":" + kind);
+                    call.OnStarted();
+                    call.OnCompleted();
+                    return Task.FromResult<object>(new { method = call.BridgeMethod });
+                },
+                "TiaMcpXE-Test",
+                Options());
+
+            var (list, listError) = await CallAsync(dispatcher, "TiaProjectFile", new { operation = "list", objectKind = "faceplate", path = "C:\\P" }).ConfigureAwait(false);
+            Assert.IsFalse(listError, list);
+            var (get, getError) = await CallAsync(dispatcher, "TiaProjectFile", new { operation = "get", objectKind = "faceplate", name = "FP_A", path = "C:\\P" }).ConfigureAwait(false);
+            Assert.IsFalse(getError, get);
+            var calls = "[{\"tool\":\"TiaProjectFile\",\"operation\":\"get\",\"objectKind\":\"faceplate\",\"name\":\"FP_A\",\"path\":\"C:\\\\P\"}]";
+            var (batch, batchError) = await CallAsync(dispatcher, "TiaBatch", new { operation = "run", calls }).ConfigureAwait(false);
+            Assert.IsFalse(batchError, batch);
+
+            CollectionAssert.AreEqual(
+                new[] { "projectfile.list:faceplate", "projectfile.get:faceplate", "projectfile.get:faceplate" },
+                seen.ToArray());
+
+            var (missing, missingError) = await CallAsync(dispatcher, "TiaProjectFile", new { operation = "list", path = "C:\\P" }).ConfigureAwait(false);
+            Assert.IsTrue(missingError);
+            StringAssert.Contains(missing, "(see kinds)", "the error quotes the whole parameter description");
+        }
+
         private static McpDispatcherOptions Options()
         {
             return new McpDispatcherOptions { SyncWait = TimeSpan.FromSeconds(10) };

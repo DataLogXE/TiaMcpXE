@@ -40,7 +40,7 @@ namespace TiaMcpXE.Bridge
         private const string PProjectFileCursor = "Optional nextCursor of the last result.";
 
         private const string PProjectFileObjectKind =
-            "Object kind, e.g. faceplate, block, screen, hmiTag, discreteAlarm (see kinds).";
+            "Object kind such as faceplate, block, screen, hmiTag or discreteAlarm (see kinds).";
 
         /// <summary>Kinds of objects that TiaProjectFile reads and Openness does not offer, for the tool description.</summary>
         private const string ProjectFileOnlyFromFile =
