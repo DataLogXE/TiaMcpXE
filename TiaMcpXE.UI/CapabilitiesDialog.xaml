@@ -257,6 +257,16 @@
                         Visibility="{Binding OnlyOffline, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="only offline" FontSize="10" Foreground="{DynamicResource Brush.Accent}" />
                 </Border>
+                <Border Margin="6,0,0,0"
+                        Padding="5,0,5,1"
+                        CornerRadius="4"
+                        VerticalAlignment="Center"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource Brush.Warning}"
+                        ToolTip="Openness exports and imports this kind only as a whole file; OpenPEData reads each object."
+                        Visibility="{Binding BulkOnly, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="export/import" FontSize="10" Foreground="{DynamicResource Brush.Warning}" />
+                </Border>
             </StackPanel>
         </DataTemplate>
 
@@ -459,7 +469,7 @@
                         <TextBlock Text="UMAC" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                     </RadioButton>
                     <RadioButton x:Name="AreaOffline" GroupName="KindView" Style="{StaticResource FilterChipStyle}" Checked="OnViewChanged"
-                                 ToolTip="Object kinds that only OpenPEData reads: Openness has no API for them"
+                                 ToolTip="Object kinds that only OpenPEData reads object by object: Openness has no API for them, or only exports and imports them as a whole"
                                  AutomationProperties.Name="Object kinds only offline">
                         <TextBlock Text="Only offline" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                     </RadioButton>

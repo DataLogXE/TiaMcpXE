@@ -41,6 +41,9 @@ public partial class CapabilitiesDialog
 
         public bool OnlyOffline { get; set; }
 
+        /// <summary>Openness only exports and imports the kind as a whole; OpenPEData reads each object.</summary>
+        public bool BulkOnly { get; set; }
+
         public string Read { get; set; }
 
         public string Create { get; set; }
@@ -183,6 +186,10 @@ public partial class CapabilitiesDialog
         {
             details.Add(new DetailLine { Caption = "Openness", Text = "No API for this kind." });
         }
+        else if (kind.BulkOnly)
+        {
+            details.Add(new DetailLine { Caption = "Openness", Text = "Export and import of the whole set as a file only; no list or read per object." });
+        }
         else
         {
             foreach (var group in tools.GroupBy(x => TiaObjectKindCatalog.ActionOf(x.Op)).OrderBy(g => g.Key))
@@ -211,6 +218,7 @@ public partial class CapabilitiesDialog
             Name = kind.Name,
             Label = kind.Label,
             OnlyOffline = kind.OnlyOffline,
+            BulkOnly = kind.BulkOnly,
             Read = Number(ObjectKindAction.Read),
             Create = Number(ObjectKindAction.Create),
             Change = Number(ObjectKindAction.Change),
@@ -227,7 +235,7 @@ public partial class CapabilitiesDialog
         };
         row.SearchText = string.Join(
             "\n",
-            new[] { row.Area, row.Name, row.Label, kind.Description, row.Limit, kind.OnlyOffline ? "only offline" : string.Empty }
+            new[] { row.Area, row.Name, row.Label, kind.Description, row.Limit, kind.OnlyOffline ? "only offline" : string.Empty, kind.BulkOnly ? "export import only" : string.Empty }
                 .Concat(details.Select(d => d.Text)));
         return row;
     }
@@ -298,7 +306,8 @@ public partial class CapabilitiesDialog
     private IReadOnlyList<Tile> BuildKindTiles(IReadOnlyList<TiaVersionCapabilityColumn> columns)
     {
         var total = _kindRows.Count;
-        var live = _kindRows.Count(r => !r.OnlyOffline);
+        var live = _kindRows.Count(r => !r.OnlyOffline && !r.BulkOnly);
+        var bulk = _kindRows.Count(r => r.BulkOnly);
         var offlineOnly = _kindRows.Where(r => r.OnlyOffline).Select(r => r.Label).ToList();
         var opennessOps = McpToolRegistry.Tools.SelectMany(t => t.Operations).Count(o => McpToolRegistry.EngineOf(o) == McpOperationEngine.Openness);
         var offlineOps = McpToolRegistry.Tools.SelectMany(t => t.Operations).Count(o => McpToolRegistry.EngineOf(o) == McpOperationEngine.OpenPEData);
@@ -310,8 +319,10 @@ public partial class CapabilitiesDialog
                 Badge = "LIVE",
                 Value = Count(live),
                 ValueSuffix = "/ " + Count(total) + " kinds",
-                Caption = Count(opennessOps) + " ops, read to delete",
-                Tip = "Openness reads and changes these object kinds in the open TIA Portal: create, change and delete included."
+                Caption = "+" + Count(bulk) + " via export/import only",
+                Tip = "Openness reads and changes " + Count(live) + " object kinds object by object in the open TIA Portal, with "
+                      + Count(opennessOps) + " operations from read to delete. " + Count(bulk)
+                      + " more kinds (PLC alarm classes, PLC text lists, ProDiag supervisions) it only exports and imports as a whole file."
             },
             new Tile
             {
@@ -330,7 +341,8 @@ public partial class CapabilitiesDialog
                 Value = Count(offlineOnly.Count),
                 ValueSuffix = "kinds",
                 Caption = string.Join(", ", _kindRows.Where(r => r.OnlyOffline).Select(r => r.Name)),
-                Tip = "Openness has no API for these kinds; OpenPEData reads them from the file: " + string.Join(", ", offlineOnly) + "."
+                Tip = "Openness has no API for these kinds; OpenPEData reads them from the file: " + string.Join(", ", offlineOnly)
+                      + ". Kinds that Openness only exports and imports as a whole are marked “export/import” in the table."
             }
         };
 
@@ -393,7 +405,7 @@ public partial class CapabilitiesDialog
             return false;
         }
 
-        if (AreaOffline.IsChecked == true && !row.OnlyOffline)
+        if (AreaOffline.IsChecked == true && !row.OnlyOffline && !row.BulkOnly)
         {
             return false;
         }

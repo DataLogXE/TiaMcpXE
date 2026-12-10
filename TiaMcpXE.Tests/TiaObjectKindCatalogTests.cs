@@ -32,6 +32,7 @@ namespace TiaMcpXE.Tests
             }
 
             CollectionAssert.AreEquivalent(new[] { "style", "recipe", "faceplate" }, kinds.Where(k => k.OnlyOffline).Select(k => k.Name).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "plcAlarmClass", "plcTextList", "supervision" }, kinds.Where(k => k.BulkOnly).Select(k => k.Name).ToArray());
         }
 
         [TestMethod]
@@ -48,6 +49,13 @@ namespace TiaMcpXE.Tests
                 .Select(m => m.Groups[1].Value)
                 .ToArray();
             CollectionAssert.AreEqual(readerKinds, TiaObjectKindCatalog.Kinds.Select(k => k.Name).ToArray(), "Same kinds in the same order as TiaProjectFile.");
+
+            // The reader names no Openness equivalent exactly for the kinds Openness cannot read object by object.
+            var readerNone = Regex.Matches(File.ReadAllText(source), @"new\(""(\w+)"", ""\w+"", ""none""")
+                .Cast<Match>()
+                .Select(m => m.Groups[1].Value)
+                .ToArray();
+            CollectionAssert.AreEquivalent(readerNone, TiaObjectKindCatalog.Kinds.Where(k => k.OnlyOffline || k.BulkOnly).Select(k => k.Name).ToArray());
         }
 
         [TestMethod]

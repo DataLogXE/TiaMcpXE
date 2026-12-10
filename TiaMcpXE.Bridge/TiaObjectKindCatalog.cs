@@ -22,8 +22,9 @@ namespace TiaMcpXE.Bridge
     /// </summary>
     public sealed class TiaObjectKind
     {
-        public TiaObjectKind(string name, string area, string label, string description, string[] opennessPrefixes, bool xref = false, bool compare = false)
+        public TiaObjectKind(string name, string area, string label, string description, string[] opennessPrefixes, bool xref = false, bool compare = false, bool bulkOnly = false)
         {
+            BulkOnly = bulkOnly;
             Name = name;
             Area = area;
             Label = label;
@@ -52,6 +53,12 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>TiaProjectFile(compare) compares objects of this kind between two project files.</summary>
         public bool Compare { get; }
+
+        /// <summary>
+        /// True when Openness reaches the kind only as a whole file (export, import), not object by object; OpenPEData
+        /// lists and reads each object (the OfflineReader catalog names no Openness equivalent for it).
+        /// </summary>
+        public bool BulkOnly { get; }
 
         /// <summary>True when only OpenPEData reads the kind (no Openness operation).</summary>
         public bool OnlyOffline => OpennessPrefixes.Count == 0;
@@ -112,15 +119,15 @@ namespace TiaMcpXE.Bridge
             new TiaObjectKind("plcAlarm", "PLC", "PLC alarm", "program alarms, ProDiag and system diagnostics alarms with texts",
                 P(Feature + "alarm_text.")),
             new TiaObjectKind("plcAlarmClass", "PLC", "PLC alarm class", "alarm classes of the PLC alarms",
-                P(Feature + "alarm_class.")),
+                P(Feature + "alarm_class."), bulkOnly: true),
             new TiaObjectKind("plcTextList", "PLC", "PLC text list", "PLC text lists, user and system",
-                P(Feature + "alarm_text_list.")),
+                P(Feature + "alarm_text_list."), bulkOnly: true),
             new TiaObjectKind("softwareUnit", "PLC", "Software unit", "software units and their relations",
                 P(Plc + "block.unit.", Feature + "unit_relation.")),
             new TiaObjectKind("opcUaInterface", "PLC", "OPC UA interface", "OPC UA server interfaces and companion specifications",
                 P(Feature + "opc_ua.")),
             new TiaObjectKind("supervision", "PLC", "ProDiag supervision", "ProDiag supervisions",
-                P(Feature + "supervision.")),
+                P(Feature + "supervision."), bulkOnly: true),
 
             // HMI (WinCC Unified, and Classic where the kind exists there too)
             new TiaObjectKind("screen", "HMI", "Screen", "screens with items, dynamizations and events; Classic also templates, pop-ups and slide-ins",
