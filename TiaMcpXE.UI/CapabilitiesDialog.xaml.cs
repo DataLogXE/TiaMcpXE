@@ -78,6 +78,12 @@ public partial class CapabilitiesDialog : Window
 
         public string Summary { get; set; }
 
+        /// <summary>Full documentation of the operation (tooltip of the summary).</summary>
+        public string Description { get; set; }
+
+        /// <summary>Engine and bridge method in one line (tooltip of the summary).</summary>
+        public string EngineText { get; set; }
+
         /// <summary>What older versions cannot do, with the version that can; empty when every version can.</summary>
         public string Limit { get; set; }
 
@@ -187,7 +193,7 @@ public partial class CapabilitiesDialog : Window
         var note = TextColumn("Version note", nameof(OperationRow.Limit), -120, "NoteTextStyle");
         note.Width = new DataGridLength(0.7, DataGridLengthUnitType.Star);
         MatrixGrid.Columns.Add(note);
-        var summary = TextColumn("Summary", nameof(OperationRow.Summary), -160, "MutedWrapTextStyle");
+        var summary = TextColumn("Summary", nameof(OperationRow.Summary), -160, "SummaryTextStyle");
         summary.Width = new DataGridLength(1.3, DataGridLengthUnitType.Star);
         MatrixGrid.Columns.Add(summary);
 
@@ -218,6 +224,8 @@ public partial class CapabilitiesDialog : Window
                     Operation = op.Operation,
                     ObjectKind = op.ObjectKind ?? string.Empty,
                     Summary = op.Summary,
+                    Description = op.Description.Trim() + (op.Destructive ? " Destructive operation." : string.Empty),
+                    EngineText = EngineLabel(engine) + " · " + op.BridgeMethod,
                     Limit = limit,
                     Engine = engine,
                     Openness = engine == McpOperationEngine.Openness ? Runs : string.Empty,
@@ -233,6 +241,19 @@ public partial class CapabilitiesDialog : Window
                         .Concat(marks));
                 yield return row;
             }
+        }
+    }
+
+    private static string EngineLabel(McpOperationEngine engine)
+    {
+        switch (engine)
+        {
+            case McpOperationEngine.Openness:
+                return "Openness, live in TIA Portal";
+            case McpOperationEngine.OpenPEData:
+                return "OpenPEData, offline from project files";
+            default:
+                return "Built-in, answered by the server";
         }
     }
 

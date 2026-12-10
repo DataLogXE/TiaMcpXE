@@ -154,6 +154,36 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
         </Style>
 
+        <!-- Summary cells: hover shows the full documentation of the operation, as AI clients get it with help. -->
+        <ToolTip x:Key="OperationToolTip"
+                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+            <StackPanel MaxWidth="440">
+                <TextBlock FontWeight="SemiBold" FontSize="13">
+                    <Run Text="{Binding Tool, Mode=OneWay}" /><Run Text="(" Foreground="{DynamicResource Brush.TextMuted}" /><Run Text="{Binding Operation, Mode=OneWay}" /><Run Text=")" Foreground="{DynamicResource Brush.TextMuted}" />
+                </TextBlock>
+                <TextBlock Margin="0,6,0,0" Text="{Binding Description}" TextWrapping="Wrap" LineHeight="18" />
+                <TextBlock Margin="0,8,0,0" Text="{Binding Limit}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Limit}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" Text="{Binding EngineText}" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" />
+            </StackPanel>
+        </ToolTip>
+
+        <Style x:Key="SummaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MutedWrapTextStyle}">
+            <Setter Property="ToolTip" Value="{StaticResource OperationToolTip}" />
+            <Setter Property="ToolTipService.ShowDuration" Value="60000" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="350" />
+            <Setter Property="Cursor" Value="Help" />
+        </Style>
+
         <Style x:Key="NoteTextStyle" TargetType="TextBlock" BasedOn="{StaticResource WrapTextStyle}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
         </Style>
