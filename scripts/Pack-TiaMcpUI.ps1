@@ -3,7 +3,8 @@
     Publishes TiaMcpXE.UI, creates a silent Velopack Setup.exe and optionally publishes the release on GitHub.
 
 .DESCRIPTION
-    1) dotnet publish TiaMcpXE.UI to a staging folder.
+    1) dotnet publish TiaMcpXE.UI to a staging folder, and TiaMcpXE.OfflineReader (self-contained, with OpenPEData)
+       into its subfolder OfflineReader, where TiaProjectFile starts it.
     2) vpk pack -> embedded Velopack payload.
     3) TiaMcpXE.SetupLauncher wraps the payload and always runs Setup with --silent
        (reinstall over existing install without repair/already-installed dialogs).
@@ -62,6 +63,7 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir '..')).Path
 $UiProject = Join-Path $RepoRoot 'TiaMcpXE.UI\TiaMcpXE.UI.csproj'
+$ReaderProject = Join-Path $RepoRoot 'TiaMcpXE.OfflineReader\TiaMcpXE.OfflineReader.csproj'
 $LauncherProject = Join-Path $RepoRoot 'TiaMcpXE.SetupLauncher\TiaMcpXE.SetupLauncher.csproj'
 $PublishDir = Join-Path $RepoRoot "artifacts\publish\$Configuration"
 $VpkStagingDir = Join-Path $RepoRoot 'artifacts\_vpk-staging'
@@ -213,6 +215,25 @@ if ($LASTEXITCODE -ne 0) {
 $mainExe = Join-Path $PublishDir 'TiaMcpXE.UI.exe'
 if (-not (Test-Path -LiteralPath $mainExe)) {
     throw "Publish did not produce: $mainExe"
+}
+
+# TiaProjectFile runs TiaMcpXE.OfflineReader.exe from the folder OfflineReader next to the UI. The CopyOfflineReader
+# target of the UI project only fills the build output (bin), not the publish folder, so the reader is published here.
+$ReaderPublishDir = Join-Path $PublishDir 'OfflineReader'
+Write-Output "==> Publishing TiaMcpXE.OfflineReader ($Configuration) -> $ReaderPublishDir"
+if (Test-Path -LiteralPath $ReaderPublishDir) {
+    Remove-Item -LiteralPath $ReaderPublishDir -Recurse -Force
+}
+dotnet publish $ReaderProject -c $Configuration -o $ReaderPublishDir --nologo
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+foreach ($required in @('TiaMcpXE.OfflineReader.exe', 'OpenPEData.dll')) {
+    $requiredPath = Join-Path $ReaderPublishDir $required
+    if (-not (Test-Path -LiteralPath $requiredPath)) {
+        throw "OfflineReader publish did not produce: $requiredPath"
+    }
 }
 
 Write-Output "==> Creating Velopack payload $Version -> $VpkStagingDir"
