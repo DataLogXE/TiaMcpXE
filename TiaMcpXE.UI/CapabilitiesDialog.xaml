@@ -324,6 +324,14 @@
                                  AutomationProperties.Name="Show OpenPEData operations">
                         <TextBlock Text="OpenPEData" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                     </RadioButton>
+                    <RadioButton x:Name="ViewBuiltIn"
+                                 GroupName="OperationView"
+                                 Style="{StaticResource FilterChipStyle}"
+                                 Checked="OnViewChanged"
+                                 ToolTip="Answered by the server itself: status, docs, jobs, batch, S7-PLCSIM"
+                                 AutomationProperties.Name="Show built-in operations">
+                        <TextBlock Text="Built-in" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
                     <RadioButton x:Name="ViewDifferences"
                                  GroupName="OperationView"
                                  Style="{StaticResource FilterChipStyle}"

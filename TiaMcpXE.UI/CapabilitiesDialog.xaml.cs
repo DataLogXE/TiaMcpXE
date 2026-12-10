@@ -38,6 +38,7 @@ public partial class CapabilitiesDialog : Window
     {
         _router = router;
         InitializeComponent();
+        FitToWorkArea();
         SourceInitialized += (s, e) => MainWindow.ApplyCaptionColors(new WindowInteropHelper(this).Handle);
         Loaded += async (s, e) =>
         {
@@ -54,6 +55,16 @@ public partial class CapabilitiesDialog : Window
                 ShowEmpty("The versions could not be checked: " + ex.Message);
             }
         };
+    }
+
+    /// <summary>Keeps the window inside the screen's work area (small screens, taskbar), with a small margin.</summary>
+    private void FitToWorkArea()
+    {
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(Width, Math.Max(480, area.Width - 32));
+        Height = Math.Min(Height, Math.Max(360, area.Height - 32));
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
     }
 
     /// <summary>One operation with its engine and its mark per version, in the order of the version columns.</summary>
@@ -77,6 +88,9 @@ public partial class CapabilitiesDialog : Window
 
         /// <summary>● when the operation reads project files offline through OpenPEData.</summary>
         public string OpenPEData { get; set; }
+
+        /// <summary>● when the server answers the operation itself (status, docs, jobs, batch, S7-PLCSIM).</summary>
+        public string BuiltIn { get; set; }
 
         public string[] Marks { get; set; }
 
@@ -124,11 +138,11 @@ public partial class CapabilitiesDialog : Window
         _rows = BuildRows(columns).ToList();
 
         MatrixGrid.Columns.Clear();
-        MatrixGrid.Columns.Add(TextColumn("Tool", nameof(OperationRow.Tool), 150, "WrapTextStyle"));
-        MatrixGrid.Columns.Add(TextColumn("Operation", nameof(OperationRow.Operation), 190, "MonoTextStyle"));
+        MatrixGrid.Columns.Add(TextColumn("Tool", nameof(OperationRow.Tool), 130, "WrapTextStyle"));
+        MatrixGrid.Columns.Add(TextColumn("Operation", nameof(OperationRow.Operation), 175, "MonoTextStyle"));
         if (_rows.Any(r => !string.IsNullOrEmpty(r.ObjectKind)))
         {
-            MatrixGrid.Columns.Add(TextColumn("Object kind", nameof(OperationRow.ObjectKind), 92, "MutedWrapTextStyle"));
+            MatrixGrid.Columns.Add(TextColumn("Object kind", nameof(OperationRow.ObjectKind), 100, "MutedWrapTextStyle"));
         }
 
         MatrixGrid.Columns.Add(MarkColumn(
@@ -139,7 +153,7 @@ public partial class CapabilitiesDialog : Window
                 Tip = "Runs in an open TIA Portal through its Openness API: reads and changes the project directly."
             },
             nameof(OperationRow.Openness),
-            84,
+            80,
             "EngineTextStyle"));
         MatrixGrid.Columns.Add(MarkColumn(
             new ColumnHeader
@@ -149,18 +163,29 @@ public partial class CapabilitiesDialog : Window
                 Tip = "Reads saved project and library files without TIA Portal, in seconds, even while the project is open elsewhere (TiaProjectFile)."
             },
             nameof(OperationRow.OpenPEData),
-            92,
+            88,
+            "EngineTextStyle"));
+
+        MatrixGrid.Columns.Add(MarkColumn(
+            new ColumnHeader
+            {
+                Label = "Built-in",
+                Sub = "server",
+                Tip = "Answered by TiaMcpXE itself: status, docs, jobs, batch and S7-PLCSIM. Needs neither Openness nor a project file."
+            },
+            nameof(OperationRow.BuiltIn),
+            70,
             "EngineTextStyle"));
 
         for (var i = 0; i < columns.Count; i++)
         {
             var column = columns[i];
             var path = nameof(OperationRow.Marks) + "[" + i.ToString(CultureInfo.InvariantCulture) + "]";
-            MatrixGrid.Columns.Add(MarkColumn(VersionHeader(column), path, 64, column.Probed ? "MarkTextStyle" : "ReferenceMarkTextStyle"));
+            MatrixGrid.Columns.Add(MarkColumn(VersionHeader(column), path, 60, column.Probed ? "MarkTextStyle" : "ReferenceMarkTextStyle"));
         }
 
-        MatrixGrid.Columns.Add(TextColumn("Version note", nameof(OperationRow.Limit), 240, "NoteTextStyle"));
-        MatrixGrid.Columns.Add(TextColumn("Summary", nameof(OperationRow.Summary), 0, "MutedWrapTextStyle"));
+        MatrixGrid.Columns.Add(TextColumn("Version note", nameof(OperationRow.Limit), -150, "NoteTextStyle"));
+        MatrixGrid.Columns.Add(TextColumn("Summary", nameof(OperationRow.Summary), -140, "MutedWrapTextStyle"));
 
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = item => Matches((OperationRow)item);
@@ -193,6 +218,7 @@ public partial class CapabilitiesDialog : Window
                     Engine = engine,
                     Openness = engine == McpOperationEngine.Openness ? Runs : string.Empty,
                     OpenPEData = engine == McpOperationEngine.OpenPEData ? Runs : string.Empty,
+                    BuiltIn = engine == McpOperationEngine.Server ? Runs : string.Empty,
                     Marks = marks,
                     VersionDependent = features.Count > 0
                 };
@@ -279,6 +305,15 @@ public partial class CapabilitiesDialog : Window
                 ValueSuffix = "operations",
                 Caption = "Project files in seconds, no TIA needed",
                 Tip = "TiaProjectFile reads saved V19 to V21 projects, libraries and archives without TIA Portal and never changes them."
+            },
+            new Tile
+            {
+                Title = "BUILT-IN",
+                Badge = "SERVER",
+                Value = Count(rows.Count(o => McpToolRegistry.EngineOf(o) == McpOperationEngine.Server)),
+                ValueSuffix = "operations",
+                Caption = "Status, docs, jobs, batch, PLCSIM",
+                Tip = "Answered by TiaMcpXE itself, without Openness or a project file."
             }
         };
 
@@ -323,8 +358,9 @@ public partial class CapabilitiesDialog : Window
             Header = header,
             Binding = new Binding(path),
             SortMemberPath = path,
+            // A negative width is a star column that shares the rest of the row, with that minimum width.
             Width = width > 0 ? new DataGridLength(width) : new DataGridLength(1, DataGridLengthUnitType.Star),
-            MinWidth = width > 0 ? Math.Min(width, 60) : 160,
+            MinWidth = width > 0 ? Math.Min(width, 60) : -width,
             ElementStyle = (Style)FindResource(elementStyle)
         };
     }
@@ -348,6 +384,11 @@ public partial class CapabilitiesDialog : Window
         }
 
         if (ViewOpenPEData.IsChecked == true && row.Engine != McpOperationEngine.OpenPEData)
+        {
+            return false;
+        }
+
+        if (ViewBuiltIn.IsChecked == true && row.Engine != McpOperationEngine.Server)
         {
             return false;
         }
