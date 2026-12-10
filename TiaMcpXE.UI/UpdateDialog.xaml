@@ -10,6 +10,7 @@
         ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="False"
         Background="{DynamicResource Brush.WindowBgSolid}"
+        PreviewKeyDown="Window_OnPreviewKeyDown"
         Icon="pack://application:,,,/Assets/app_icon.png">
     <Grid>
         <Grid.RowDefinitions>
@@ -51,34 +52,63 @@
                           ToolTip="Also list releases marked as pre-release on GitHub" />
                 <TextBlock Text="RELEASES" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
             </DockPanel>
-            <ListBox x:Name="ReleaseList"
-                     Grid.Row="1"
-                     SelectionChanged="ReleaseList_OnSelectionChanged"
-                     AutomationProperties.Name="Releases">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" />
-                                <TextBlock Text="{Binding Badge}" Margin="8,0,0,0" Foreground="{DynamicResource Brush.Accent}" />
+            <Grid Grid.Row="1">
+                <ListBox x:Name="ReleaseList"
+                         SelectionChanged="ReleaseList_OnSelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Releases">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <DockPanel LastChildFill="False">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" />
+                                    <Border x:Name="BadgeChip"
+                                            Margin="8,0,0,0"
+                                            Padding="6,0,6,1"
+                                            VerticalAlignment="Center"
+                                            CornerRadius="4"
+                                            Background="{DynamicResource Brush.AccentSurface}"
+                                            Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock x:Name="BadgeText"
+                                                   Text="{Binding Badge}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource Brush.Accent}" />
+                                    </Border>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Subtitle}"
+                                           FontSize="11"
+                                           Margin="0,3,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Subtitle}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsNewer}" Value="True">
+                                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                    <Setter TargetName="BadgeChip" Property="Background" Value="{DynamicResource Brush.SurfaceRaised}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <!-- Shown while the list is empty: loading, no releases or the load failed -->
+                <TextBlock x:Name="EmptyListText"
+                           Margin="16"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           IsHitTestVisible="False" />
+            </Grid>
 
             <TextBlock Grid.Column="2" Text="RELEASE NOTES" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6" VerticalAlignment="Center" />
-            <TextBox x:Name="NotesTextBox"
-                     Grid.Row="1"
-                     Grid.Column="2"
-                     IsReadOnly="True"
-                     TextWrapping="Wrap"
-                     VerticalContentAlignment="Top"
-                     VerticalScrollBarVisibility="Auto"
-                     Padding="10,8"
-                     FontSize="12"
-                     AutomationProperties.Name="Release notes" />
+            <FlowDocumentScrollViewer x:Name="NotesViewer"
+                                      Grid.Row="1"
+                                      Grid.Column="2"
+                                      Style="{StaticResource DocumentViewerStyle}"
+                                      AutomationProperties.Name="Release notes" />
         </Grid>
 
         <!-- Footer: status, progress, actions -->
@@ -98,19 +128,25 @@
                     <TextBlock x:Name="StatusText"
                                FontSize="12"
                                Foreground="{DynamicResource Brush.TextMuted}"
-                               TextWrapping="Wrap" />
-                    <ProgressBar x:Name="DownloadProgress"
-                                 Height="4"
-                                 Margin="0,6,0,0"
+                               TextWrapping="Wrap"
+                               MaxHeight="48"
+                               TextTrimming="CharacterEllipsis"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar x:Name="BusyProgress"
+                                 Margin="0,7,0,0"
+                                 MaxWidth="320"
+                                 HorizontalAlignment="Stretch"
                                  Minimum="0"
                                  Maximum="100"
-                                 Visibility="Collapsed" />
+                                 Visibility="Collapsed"
+                                 AutomationProperties.Name="Progress" />
                 </StackPanel>
                 <Button x:Name="RefreshButton"
                         Grid.Column="1"
                         Content="Refresh"
                         Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="90"
+                        ToolTip="Load the release list from GitHub again (F5)"
                         Click="RefreshButton_OnClick" />
                 <Button x:Name="InstallButton"
                         Grid.Column="2"
@@ -119,14 +155,15 @@
                         Margin="8,0,0,0"
                         MinWidth="150"
                         IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
                         Click="InstallButton_OnClick" />
                 <Button x:Name="CloseButton"
                         Grid.Column="3"
                         Content="Close"
                         Style="{StaticResource SecondaryButtonStyle}"
-                        IsCancel="True"
                         Margin="8,0,0,0"
-                        MinWidth="90" />
+                        MinWidth="90"
+                        Click="CloseButton_OnClick" />
             </Grid>
         </Border>
     </Grid>
