@@ -352,7 +352,15 @@ namespace TiaMcpXE.Bridge
             }
 
             arguments.Remove(OperationKey);
-            arguments.Remove(ObjectKindKey);
+
+            // objectKind routes operations that exist per object family. An operation without a family that declares
+            // objectKind itself (TiaProjectFile list and get) keeps it as its own argument.
+            if (match.ObjectKind != null
+                || !match.Parameters.Any(p => string.Equals(p.Name, ObjectKindKey, StringComparison.Ordinal)))
+            {
+                arguments.Remove(ObjectKindKey);
+            }
+
             resolvedTool = tool;
             resolvedOperation = match;
             return true;

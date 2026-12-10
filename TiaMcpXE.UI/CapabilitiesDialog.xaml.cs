@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Interop;
+using System.Windows.Media;
 using TiaMcpXE.Bridge;
 
 namespace TiaMcpXE.UI;
@@ -32,6 +33,7 @@ public partial class CapabilitiesDialog : Window
     private readonly TiaSessionRouter _router;
     private ICollectionView _view;
     private List<OperationRow> _rows = new List<OperationRow>();
+    private IReadOnlyList<Tile> _operationTiles = Array.Empty<Tile>();
     private string[] _filterTokens = Array.Empty<string>();
 
     public CapabilitiesDialog(TiaSessionRouter router)
@@ -201,8 +203,9 @@ public partial class CapabilitiesDialog : Window
         _view.Filter = item => Matches((OperationRow)item);
         MatrixGrid.ItemsSource = _view;
 
-        TileStrip.ItemsSource = BuildTiles(columns);
-        UpdateStatus();
+        _operationTiles = BuildTiles(columns);
+        FillKinds(columns);
+        ApplyMainView();
     }
 
     private static IEnumerable<OperationRow> BuildRows(IReadOnlyList<TiaVersionCapabilityColumn> columns)
@@ -437,15 +440,97 @@ public partial class CapabilitiesDialog : Window
         Refresh();
     }
 
+    private void OnMainViewChanged(object sender, RoutedEventArgs e)
+    {
+        if (FilterBox != null && FilterBox.Text.Length > 0)
+        {
+            // Each view searches its own rows: a search of one view would only empty the other.
+            FilterBox.Text = string.Empty;
+        }
+
+        ApplyMainView();
+    }
+
+    private bool KindViewActive => ByKind?.IsChecked == true;
+
+    /// <summary>Shows the object kind view or the operation view: grid, quick views, tiles, legend and hint.</summary>
+    private void ApplyMainView()
+    {
+        if (KindGrid == null || OperationChips == null)
+        {
+            return;
+        }
+
+        var kinds = KindViewActive;
+        KindGrid.Visibility = kinds ? Visibility.Visible : Visibility.Collapsed;
+        MatrixGrid.Visibility = kinds ? Visibility.Collapsed : Visibility.Visible;
+        KindChips.Visibility = kinds ? Visibility.Visible : Visibility.Collapsed;
+        OperationChips.Visibility = kinds ? Visibility.Collapsed : Visibility.Visible;
+        TileStrip.ItemsSource = kinds ? _kindTiles : _operationTiles;
+        SubtitleText.Text = kinds
+            ? "Every object kind of a TIA project: what Openness does live in TIA Portal, what OpenPEData reads offline from the file, and in which version."
+            : "Every MCP operation as AI clients call it, the engine behind it and the TIA Portal versions it supports.";
+        HintText.Text = kinds
+            ? "Hover an object kind for its operations. Ctrl+C copies the selected rows as a table."
+            : "Hover a summary for the full description. Ctrl+C copies the selected rows. AI clients get the same data with TiaInstance(capabilities).";
+        var legend = kinds ? Visibility.Visible : Visibility.Collapsed;
+        LegendCountGlyph.Visibility = legend;
+        LegendCountText.Visibility = legend;
+        LegendOfflineGlyph.Visibility = legend;
+        LegendOfflineText.Visibility = legend;
+        Refresh();
+    }
+
     private void Refresh()
     {
+        if (KindViewActive)
+        {
+            if (_kindView == null)
+            {
+                return;
+            }
+
+            _kindView.Refresh();
+            ScrollToTop(KindGrid);
+            UpdateKindStatus();
+            return;
+        }
+
         if (_view == null)
         {
             return;
         }
 
         _view.Refresh();
+        ScrollToTop(MatrixGrid);
         UpdateStatus();
+    }
+
+    /// <summary>A new filter starts at the first row instead of somewhere in the middle.</summary>
+    private static void ScrollToTop(DataGrid grid)
+    {
+        // Offset 0 rather than the first row: with groups, the first group header sits above the first row.
+        FindScrollViewer(grid)?.ScrollToTop();
+    }
+
+    private static ScrollViewer FindScrollViewer(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ScrollViewer viewer)
+            {
+                return viewer;
+            }
+
+            var nested = FindScrollViewer(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private void UpdateStatus()

@@ -104,7 +104,7 @@ internal static class ReaderObjects
         if (elsewhere.Count > 0)
         {
             message += " Found as: " + string.Join("; ", elsewhere.Select(e => e.Kind + " '" + e.Name + "'" + (e.Owner == null ? string.Empty : " (" + e.Owner + ")")))
-                + ". Use objectKind=" + elsewhere[0].Kind + ".";
+                + ". Read it with TiaProjectFile(get) with objectKind=" + elsewhere[0].Kind + " and name=" + elsewhere[0].Name + ".";
         }
         else
         {

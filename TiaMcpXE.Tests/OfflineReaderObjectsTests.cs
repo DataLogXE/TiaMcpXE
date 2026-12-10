@@ -131,6 +131,45 @@ namespace TiaMcpXE.Tests
             Assert.AreEqual(1, counts["subnet"]);
         }
 
+        /// <summary>The Openness calls the kinds name exist in the tool registry (the operations dialog shows them).</summary>
+        [TestMethod]
+        public async Task OpennessEquivalentsAreRealRegistryOperations()
+        {
+            var data = await ObjectsAsync("kinds");
+            var wrong = new List<string>();
+            foreach (var kind in data.GetProperty("kinds").EnumerateArray())
+            {
+                var openness = kind.GetProperty("openness").GetString();
+                if (openness == "none")
+                {
+                    continue;
+                }
+
+                foreach (var call in openness.Split(new[] { "; " }, StringSplitOptions.None))
+                {
+                    var match = System.Text.RegularExpressions.Regex.Match(call, @"^(\w+)\((\w+)(?:, objectKind=(\w+))?\)$");
+                    if (!match.Success)
+                    {
+                        wrong.Add(kind.GetProperty("objectKind").GetString() + ": '" + call + "' has not the form Tool(operation[, objectKind=kind])");
+                        continue;
+                    }
+
+                    var arguments = new Dictionary<string, string> { [McpToolRegistry.OperationKey] = match.Groups[2].Value };
+                    if (match.Groups[3].Success)
+                    {
+                        arguments[McpToolRegistry.ObjectKindKey] = match.Groups[3].Value;
+                    }
+
+                    if (!McpToolRegistry.TryResolveOperation(match.Groups[1].Value, arguments, out _, out _, out var error))
+                    {
+                        wrong.Add(kind.GetProperty("objectKind").GetString() + ": " + call + ": " + error);
+                    }
+                }
+            }
+
+            Assert.AreEqual(0, wrong.Count, string.Join(Environment.NewLine, wrong));
+        }
+
         [TestMethod]
         public async Task ListGivesSummariesWithTypeKindAndFields()
         {
@@ -189,7 +228,7 @@ namespace TiaMcpXE.Tests
 
             Assert.AreEqual(McpErrorCodes.NotFound, ex.Code);
             StringAssert.Contains(ex.Message, "faceplate 'FP_Motor'");
-            StringAssert.Contains(ex.Message, "objectKind=faceplate");
+            StringAssert.Contains(ex.Message, "TiaProjectFile(get) with objectKind=faceplate and name=FP_Motor");
         }
 
         [TestMethod]
