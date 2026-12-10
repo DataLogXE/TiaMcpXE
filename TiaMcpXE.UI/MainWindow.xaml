@@ -256,7 +256,7 @@
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         HorizontalAlignment="Stretch"
                                         Click="ShowCapabilities_OnClick"
-                                        ToolTip="Which tool operation works in which installed TIA Portal version" />
+                                        ToolTip="Where every operation runs (Openness or OpenPEData) and which TIA Portal version supports it" />
                             </Grid>
 
                             <TextBlock Text="ABOUT" Style="{StaticResource SectionHeaderStyle}" />

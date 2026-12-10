@@ -105,6 +105,33 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "device", args.Get("device", null));
                     Pass(readerArguments, "nameFilter", args.Get("nameFilter", null));
                     Pass(readerArguments, "maxItems", args.Get("maxItems", null));
+                    Pass(readerArguments, "cursor", args.Get("cursor", null));
+                    break;
+                case "projectfile.kinds":
+                    operation = "kinds";
+                    Pass(readerArguments, "device", args.Get("device", null));
+                    break;
+                case "projectfile.list":
+                    operation = "list";
+                    Pass(readerArguments, "objectKind", Required(args.Get("objectKind", null), "objectKind", "the object kind, e.g. faceplate, block, screen, discreteAlarm (TiaProjectFile(kinds) lists all)"));
+                    Pass(readerArguments, "name", args.Get("name", null));
+                    Pass(readerArguments, "device", args.Get("device", null));
+                    Pass(readerArguments, "fields", args.Get("fields", null));
+                    Pass(readerArguments, "maxItems", args.Get("maxItems", null));
+                    Pass(readerArguments, "cursor", args.Get("cursor", null));
+                    break;
+                case "projectfile.get":
+                    operation = "get";
+                    Pass(readerArguments, "objectKind", Required(args.Get("objectKind", null), "objectKind", "the object kind, e.g. faceplate, block, screen, discreteAlarm (TiaProjectFile(kinds) lists all)"));
+                    Pass(readerArguments, "name", Required(args.Get("name", null), "name", "one name, a JSON array of names or a wildcard (TiaProjectFile(list) shows the names)"));
+                    Pass(readerArguments, "device", args.Get("device", null));
+                    Pass(readerArguments, "detail", args.Get("detail", null));
+                    Pass(readerArguments, "fields", args.Get("fields", null));
+                    Pass(readerArguments, "include", args.Get("include", null));
+                    Pass(readerArguments, "version", args.Get("version", null));
+                    Pass(readerArguments, "maxItems", args.Get("maxItems", null));
+                    Pass(readerArguments, "maxInstances", args.Get("maxInstances", null));
+                    Pass(readerArguments, "cursor", args.Get("cursor", null));
                     break;
                 case "projectfile.search":
                     operation = "search";
@@ -113,6 +140,7 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "kinds", args.Get("kinds", null));
                     Pass(readerArguments, "device", args.Get("device", null));
                     Pass(readerArguments, "maxItems", args.Get("maxItems", null));
+                    Pass(readerArguments, "cursor", args.Get("cursor", null));
                     break;
                 case "projectfile.compare":
                     operation = "compare";
@@ -305,6 +333,7 @@ namespace TiaMcpXE.Bridge
             result["reader"] = new
             {
                 durationMs = response.ElapsedMs,
+                cached = response.Cached,
                 peakMemoryMb = response.PeakMemoryBytes <= 0 ? (long?)null : response.PeakMemoryBytes / (1024 * 1024)
             };
 

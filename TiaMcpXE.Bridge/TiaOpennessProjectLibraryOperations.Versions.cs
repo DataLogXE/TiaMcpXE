@@ -67,7 +67,17 @@ namespace TiaMcpXE.Bridge
             }
 
             Walk(GetProperty(pl, "TypeFolder"), string.Empty);
-            return new { count = items.Count, items };
+            var generic = items.Count(i => string.Equals((string)i.GetType().GetProperty("kind")?.GetValue(i), "LibraryType", StringComparison.Ordinal));
+            return new
+            {
+                count = items.Count,
+                items,
+                note = generic == 0
+                    ? null
+                    : generic + " types have kind LibraryType: Openness does not tell Unified faceplates, graphics, text lists and "
+                        + "script modules apart. TiaProjectFile(list, objectKind=libraryType, fields=typeKind,folder) names the kind "
+                        + "of each; TiaProjectFile(get, objectKind=faceplate) reads a faceplate's content."
+            };
         }
 
         public static object ReleaseProjectLibraryTypeVersion(

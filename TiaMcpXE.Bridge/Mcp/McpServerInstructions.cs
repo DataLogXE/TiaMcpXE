@@ -23,7 +23,7 @@ namespace TiaMcpXE.Bridge
         /// <see cref="McpToolRegistry.MaxToolDescriptionLength"/> characters (clients truncate longer text).
         /// </summary>
         public const string ServerConnectionGuideShort =
-            "TIA MCP: Every tool takes an 'operation' argument; its "
+            "TIA MCP: " + ProjectFileRuleShort + " Every tool takes an 'operation' argument; its "
             + "schema description lists all operations with summaries and required args. Operation 'help' with "
             + "topic=<operation> returns full docs without a TIA session. Results above ~40k chars go to a "
             + "local JSON file (fullResultPath). Calls running longer than ~25 s return a jobId: fetch the "
@@ -36,8 +36,7 @@ namespace TiaMcpXE.Bridge
             + ConnectionResourceUri + ". End-to-end: " + GettingStartedResourceUri + ". Recipes: " + RecipesResourceUri
             + ". Dialogs: " + DialogsResourceUri + ". Without resources/read use TiaServer(docs) with uri. "
             + HmiUnifiedDirectAccessRuleShort + " "
-            + TiaArchivePolicyShort + " "
-            + ProjectFileRuleShort;
+            + TiaArchivePolicyShort;
 
         /// <summary>
         /// Rule of the feature request "direct access before XML" for the handshake: WinCC Unified objects are
@@ -1062,10 +1061,13 @@ namespace TiaMcpXE.Bridge
             + "differences directly), and runs only on a saved project (**saveFirst**). Measured (V21 Upd. 3, 192 items): export "
             + "2.5 min, import 9.5 min; a direct itemSet about 1 s per item.\r\n\r\n"
             + "### Limits (check before planning a task)\r\n"
+            + "- **Reading** objects that Openness lacks (cycles, popup and slide-in screens, faceplate types, styles): "
+            + "**TiaProjectFile(list | get)** with objectKind reads them from the saved project.\r\n"
             + "- **Not offered by Openness V21 for WinCC Unified** (do not try, ask the user to do it in TIA): recipes, cycles, "
             + "scheduled tasks, alarm groups, popup / slide-in screens, creating text and graphic lists (import only), creating or "
             + "deleting thresholds, creating languages, the runtime settings password and encrypted transfer, faceplate and "
-            + "custom control types, alarm audit classes beyond their names, the OPC UA alarm service of a connection (crashes TIA), "
+            + "custom control types (read faceplate types with **TiaProjectFile(get)** and objectKind faceplate: items, interface, "
+            + "scripts, instances; TiaProjectLibrary(typeExport) exports only their header), alarm audit classes beyond their names, the OPC UA alarm service of a connection (crashes TIA), "
             + "the screen items HmiLabel (Create answers \"Not supported\"; itemCreate creates HmiText instead) and HmiComboBox (no Openness class), groups of screen items; "
             + "HmiProcessControl only on devices that support it (MTP700: \"not supported for this device\").\r\n"
             + "- **Flashing, expression, resource list and tag parameter dynamizations:** **partCreate** on partPath **Dynamizations** "

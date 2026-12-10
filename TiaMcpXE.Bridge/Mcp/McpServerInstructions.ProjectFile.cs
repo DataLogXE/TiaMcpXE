@@ -10,7 +10,8 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>One sentence for the handshake: when to read the file instead of asking TIA Portal.</summary>
         public const string ProjectFileRuleShort =
-            "Only reading a project or .zap* archive: TiaProjectFile needs no TIA and no retrieve; guide " + ProjectFileResourceUri + ".";
+            "Read via TiaProjectFile first (no TIA; .zap*; all kinds, faceplates); write via Openness. Guide "
+            + ProjectFileResourceUri + ".";
 
         /// <summary>Markdown for <c>resources/read</c> on <see cref="ProjectFileResourceUri"/>.</summary>
         public const string ProjectFileGuideMarkdown =
@@ -25,6 +26,9 @@ namespace TiaMcpXE.Bridge
             + "| Read a project that is not open, or an archive | **TiaProjectFile** | no instance, no retrieve, seconds instead of minutes |\r\n"
             + "| Overview of a project (devices, blocks, screens) | **TiaProjectFile(structure)** | one call for the whole project |\r\n"
             + "| Read several blocks, tag tables or screens | **TiaProjectFile(content)** with a name list or wildcard | no export per object |\r\n"
+            + "| Any other object: HMI tags, alarms, text lists, script modules, library types, master copies, subnets, roles ... | **TiaProjectFile(list, get)** with **objectKind** | same kinds as the Openness tools; **kinds** lists them with counts |\r\n"
+            + "| Unified faceplate types: items, interface, scripts, instances | **TiaProjectFile(get, objectKind faceplate)** | Openness does not offer faceplate types; typeExport has no content |\r\n"
+            + "| What kind a library type is (faceplate, graphic, text list) | **TiaProjectFile(list, objectKind libraryType)** | typeKind; Openness says LibraryType for all of them |\r\n"
             + "| Find a text in code, comments, addresses, screens | **TiaProjectFile(search)** | whole project in one call, no compile |\r\n"
             + "| Who uses a tag, DB member or block | **TiaProjectFile(xref)** | TIA Portal's own cross references, also STL and GRAPH |\r\n"
             + "| Load and work memory, call and dependency structure, assignment list | **TiaProjectFile(programInfo)** | Openness has no memory figures |\r\n"
@@ -55,11 +59,15 @@ namespace TiaMcpXE.Bridge
             + "|---|---|\r\n"
             + "| probe | what a path is: project or library, version, archive; nothing is loaded |\r\n"
             + "| readState | which save the files hold, and whether TIA Portal has newer changes |\r\n"
-            + "| structure | devices, PLCs with blocks, tag tables and data types, HMIs with screens, libraries; names and counts |\r\n"
+            + "| structure | devices, PLCs with blocks, tag tables and data types, HMIs with screens and counts per kind, libraries with typeKind, faceplates, objectCounts |\r\n"
+            + "| kinds | every objectKind with its count, area and the Openness operation for it |\r\n"
+            + "| list | the objects of one **objectKind** as summaries; **name**, **device**, **fields**, **maxItems**, **cursor** |\r\n"
+            + "| get | objects of one **objectKind** in detail (**detail**, **fields**); faceplate: whole type with scripts and instances (**version**, **include**) |\r\n"
             + "| content | objects in detail: **block**, **tagTable**, **dataType** or **screen** as one name, a JSON array of names or a "
             + "wildcard (FB_*, *); **detail** summary, interface or full |\r\n"
-            + "| search | **pattern** (text, or regular expression with **regex** true) in names, comments, code, addresses, "
-            + "screen texts and scripts; hits with object, path and code line |\r\n"
+            + "| search | **pattern** (text, or regular expression with **regex** true) in every object kind (faceplates and library "
+            + "types included): names, comments, code, addresses, texts and scripts; hits with object, path and code line; "
+            + "searchedKinds and notSearchedKinds |\r\n"
             + "| xref | cross references and used addresses from XRef.db; **nameFilter**, **device**, **maxItems** |\r\n"
             + "| programInfo | memory per block, call structure, dependency structure, assignment list |\r\n"
             + "| communication | interfaces, IP addresses, access level, PUT/GET, OPC UA; with **includeSymbols** the readable symbols |\r\n"
@@ -72,6 +80,9 @@ namespace TiaMcpXE.Bridge
             + "1. **TiaProjectFile(structure)** - devices, blocks, screens.\r\n"
             + "2. **TiaProjectFile(content)** with **block** \"*\" and **detail** summary - every block with its sections and network titles.\r\n"
             + "3. **TiaProjectFile(content)** with the names you need, **detail** full.\r\n\r\n"
+            + "**Explain a faceplate**\r\n"
+            + "1. **TiaProjectFile(list)** with **objectKind** faceplate - the faceplate types.\r\n"
+            + "2. **TiaProjectFile(get)** with **objectKind** faceplate and **name** - interface, items, all scripts (codeResolved), instances.\r\n\r\n"
             + "**Find where something is used**\r\n"
             + "1. **TiaProjectFile(search)** with the tag, address or text - hits in code, tag tables and screens.\r\n"
             + "2. **TiaProjectFile(xref)** with **nameFilter** - the references TIA Portal computed (check readState.xrefCurrent).\r\n\r\n"
@@ -90,6 +101,8 @@ namespace TiaMcpXE.Bridge
             + "- TIA Portal V19, V20 and V21. Another version is refused with PROJECT_FILE_VERSION_UNSUPPORTED; "
             + "**allowUnknownVersion** tries anyway.\r\n"
             + "- Know-how protected blocks: their code is not readable; sources lists them in skipped[].\r\n"
+            + "- Faceplate types: scripts on the faceplate itself (not on an item) are not decoded yet; **scriptCount** says how "
+            + "many are missing. HMI script references to members of structured tags show the member name only.\r\n"
             + "- A call ends after **timeoutSeconds** (default 60, up to 600; OFFLINE_READER_TIMEOUT) and at 4 GB of memory "
             + "(OFFLINE_READER_MEMORY_LIMIT). Large results arrive through **fullResultPath**.\r\n"
             + "- The read runs in its own process (TiaMcpXE.OfflineReader) that ends with every call; at most four run at once.\r\n";

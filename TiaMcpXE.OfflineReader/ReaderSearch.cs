@@ -24,7 +24,20 @@ internal static class ReaderSearch
     /// <summary>Identifiers of the file format: no text a person wrote, so no hit is reported in them.</summary>
     private static readonly HashSet<string> SkippedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "guid", "uid", "refId", "memberId", "id"
+        "guid", "uid", "refId", "memberId", "id", "typeGuid", "versionGuid", "data", "raw", "key"
+    };
+
+    /// <summary>Kinds that search leaves out unless kinds names them, with the reason.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> NotSearchedByDefault = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["plcTag"] = "covered by tagTable",
+        ["hmiTag"] = "covered by hmiTagTable",
+        ["libraryTypeVersion"] = "covered by libraryType and faceplate",
+        ["typeInstance"] = "covered by block and screen",
+        ["libraryFolder"] = "folder names only",
+        ["graphic"] = "image data; name it in kinds to search graphic names",
+        ["style"] = "style values and render templates; name it in kinds to search them",
+        ["device"] = "covered by deviceItem; name it in kinds to search device parameters"
     };
 
     public static JsonObject Run(TiaProject project, ReaderRequest request, CancellationToken cancellationToken)
@@ -33,23 +46,19 @@ internal static class ReaderSearch
             ?? throw new ReaderArgumentException("search needs pattern: the text or regular expression to find.");
         var isRegex = request.Flag("regex");
         var matcher = BuildMatcher(pattern, isRegex);
-        var kinds = ParseKinds(request.Text("kinds"));
         var maxHits = (int)request.Number("maxItems", DefaultMaxHits, 1, 100000);
         var device = request.Text("device");
+        var root = ReaderOperations.Root(project, cancellationToken);
+        var (kinds, notSearched) = ParseKinds(request.Text("kinds"));
 
-        var content = project.GetContent(cancellationToken);
-        var devices = content.Devices
-            .Where(d => device == null
-                || ReaderOperations.Same(d.Name, device)
-                || d.Plcs.Any(p => ReaderOperations.Same(p.Name, device))
-                || d.Hmis.Any(h => ReaderOperations.Same(h.Name, device)))
-            .ToList();
-        if (devices.Count == 0)
+        if (device != null && !ObjectCatalog.Kinds.Any(k => ObjectCatalog.Objects(root, k, device).Any(e => e.Owner != null)))
         {
             throw new ReaderNotFoundException(
-                "No device, PLC or HMI '" + device + "'. Devices: " + ReaderOperations.Join(content.Devices.Select(d => d.Name)) + ".");
+                "No device, PLC, HMI or library '" + device + "'. Devices: "
+                + ReaderOperations.Join(ObjectCatalog.Array(root, "project.devices").Select(d => ObjectCatalog.Text(d, "name") ?? string.Empty)) + ".");
         }
 
+        var offset = ReaderObjects.Cursor(request.Text("cursor"), int.MaxValue);
         var hits = new JsonArray();
         var hitCount = 0;
         var objectCount = 0;
@@ -58,24 +67,23 @@ internal static class ReaderSearch
         foreach (var kind in kinds)
         {
             var kindHits = 0;
-            foreach (var (owner, name, item) in ReaderOperations.ContentObjects(devices, kind))
+            foreach (var entry in ObjectCatalog.Objects(root, kind, device))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 searched++;
                 var before = hitCount;
-                var group = (item.Json as JsonObject)?["group"] is JsonValue g && g.TryGetValue<string>(out var groupText) ? groupText : null;
-                Walk(item.Json, string.Empty, matcher, (path, line, text) =>
+                void Report(string path, int line, string text)
                 {
                     hitCount++;
-                    if (hits.Count >= maxHits)
+                    if (hitCount <= offset || hits.Count >= maxHits)
                     {
                         return;
                     }
 
-                    var hit = new JsonObject { ["device"] = owner, ["kind"] = kind, ["object"] = name };
-                    if (!string.IsNullOrEmpty(group))
+                    var hit = new JsonObject { ["device"] = entry.Owner, ["kind"] = kind.Name, ["object"] = entry.Name };
+                    if (!string.IsNullOrEmpty(entry.Folder))
                     {
-                        hit["group"] = group;
+                        hit["group"] = entry.Folder;
                     }
 
                     hit["path"] = path;
@@ -86,6 +94,20 @@ internal static class ReaderSearch
 
                     hit["text"] = text.Length > MaxTextLength ? text.Substring(0, MaxTextLength) + "..." : text;
                     hits.Add(hit);
+                }
+
+                // The name itself counts as a hit (a faceplate, alarm or role found by its name).
+                if (matcher(entry.Name))
+                {
+                    Report("name", 0, entry.Name);
+                }
+
+                Walk(entry.Node, string.Empty, matcher, (path, line, text) =>
+                {
+                    if (path != "name")
+                    {
+                        Report(path, line, text);
+                    }
                 });
                 if (hitCount > before)
                 {
@@ -96,21 +118,29 @@ internal static class ReaderSearch
 
             if (kindHits > 0)
             {
-                perKind[kind] = kindHits;
+                perKind[kind.Name] = kindHits;
             }
         }
 
-        return new JsonObject
+        var result = new JsonObject
         {
             ["pattern"] = pattern,
             ["regex"] = isRegex,
+            ["searchedKinds"] = new JsonArray(kinds.Select(k => (JsonNode)k.Name).ToArray()),
+            ["notSearchedKinds"] = new JsonArray(notSearched.Select(n => (JsonNode)new JsonObject { ["kind"] = n.Kind, ["reason"] = n.Reason }).ToArray()),
             ["searchedObjects"] = searched,
             ["hitCount"] = hitCount,
             ["objectCount"] = objectCount,
             ["hitsByKind"] = perKind,
-            ["truncated"] = hitCount > hits.Count,
+            ["truncated"] = hitCount > offset + hits.Count,
             ["hits"] = hits
         };
+        if (hitCount > offset + hits.Count)
+        {
+            result["nextCursor"] = (offset + hits.Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return result;
     }
 
     private static Func<string, bool> BuildMatcher(string pattern, bool isRegex)
@@ -143,47 +173,28 @@ internal static class ReaderSearch
         };
     }
 
-    private static string[] ParseKinds(string? text)
+    private static (List<CatalogKind> Kinds, List<(string Kind, string Reason)> NotSearched) ParseKinds(string? text)
     {
-        if (text == null)
+        var given = ReaderObjects.SplitList(text, "kinds");
+        if (given == null)
         {
-            return Kinds;
+            return (
+                ObjectCatalog.Kinds.Where(k => !NotSearchedByDefault.ContainsKey(k.Name)).ToList(),
+                NotSearchedByDefault.Select(p => (p.Key, p.Value)).ToList());
         }
 
-        IEnumerable<string> given;
-        if (text.StartsWith('['))
+        var kinds = new List<CatalogKind>();
+        foreach (var entry in given)
         {
-            try
-            {
-                given = ((JsonNode.Parse(text) as JsonArray) ?? new JsonArray()).Select(n => n?.ToString() ?? string.Empty).ToList();
-            }
-            catch (JsonException ex)
-            {
-                throw new ReaderArgumentException("kinds is no JSON array of strings: " + ex.Message);
-            }
-        }
-        else
-        {
-            given = text.Split(',');
-        }
-
-        var kinds = new List<string>();
-        foreach (var entry in given.Select(k => k.Trim()).Where(k => k.Length > 0))
-        {
-            var kind = Kinds.FirstOrDefault(k => string.Equals(k, entry, StringComparison.OrdinalIgnoreCase))
-                ?? throw new ReaderArgumentException("Unknown kind '" + entry + "'. Kinds: " + string.Join(", ", Kinds) + ".");
+            var kind = ObjectCatalog.Find(entry)
+                ?? throw new ReaderArgumentException("Unknown kind '" + entry + "'. Kinds: " + ObjectCatalog.KindNames() + ".");
             if (!kinds.Contains(kind))
             {
                 kinds.Add(kind);
             }
         }
 
-        if (kinds.Count == 0)
-        {
-            throw new ReaderArgumentException("kinds is empty. Kinds: " + string.Join(", ", Kinds) + ".");
-        }
-
-        return kinds.ToArray();
+        return (kinds, ObjectCatalog.Kinds.Where(k => !kinds.Contains(k)).Select(k => (k.Name, "not in kinds")).ToList());
     }
 
     private static void Walk(JsonNode? node, string path, Func<string, bool> matcher, Action<string, int, string> report)
@@ -237,7 +248,7 @@ internal static class ReaderSearch
     {
         if (element is JsonObject item)
         {
-            foreach (var key in new[] { "name", "section" })
+            foreach (var key in new[] { "name", "section", "version", "property" })
             {
                 if (item[key] is JsonValue name && name.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text))
                 {

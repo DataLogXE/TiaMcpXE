@@ -10,14 +10,21 @@ using System.Reflection;
 
 namespace TiaMcpXE.Bridge
 {
-    /// <summary>One installed version in the capability table of the server window.</summary>
+    /// <summary>One TIA Portal version in the capability table of the server window.</summary>
     public sealed class TiaVersionCapabilityColumn
     {
         public TiaVersionCapabilityColumn(string version, IReadOnlyList<string> missing, string error)
+            : this(version, missing, error, missing != null)
+        {
+        }
+
+        public TiaVersionCapabilityColumn(string version, IReadOnlyList<string> missing, string error, bool probed, bool installed = true)
         {
             Version = version;
             Missing = missing;
             Error = error;
+            Probed = probed && missing != null;
+            Installed = installed;
         }
 
         public string Version { get; }
@@ -25,7 +32,17 @@ namespace TiaMcpXE.Bridge
         /// <summary>Ids of the features this version lacks; null when it could not be checked (see <see cref="Error"/>).</summary>
         public IReadOnlyList<string> Missing { get; }
 
+        /// <summary>Why the Openness of this version could not be probed; null when it was probed or is not installed.</summary>
         public string Error { get; }
+
+        /// <summary>
+        /// True when <see cref="Missing"/> was probed just now against the installed Openness; false when it comes from the
+        /// stored measurement (<see cref="TiaVersionCapabilities.ReferenceMissing"/>).
+        /// </summary>
+        public bool Probed { get; }
+
+        /// <summary>False for a supported version that is not installed on this PC.</summary>
+        public bool Installed { get; }
     }
 
     /// <summary>
@@ -150,6 +167,20 @@ namespace TiaMcpXE.Bridge
                 "tia.project.hmi_unified.discrete_alarm.create", "tia.project.hmi_unified.discrete_alarm.set",
                 "tia.project.hmi_unified.analog_alarm.create", "tia.project.hmi_unified.analog_alarm.set")
         };
+
+        /// <summary>TIA Portal major versions whose Openness was measured for <see cref="Feature.Since"/> (V19, V20, V21).</summary>
+        public static IReadOnlyList<int> MeasuredMajorVersions { get; } = new[] { 19, 20, 21 };
+
+        /// <summary>
+        /// Feature ids a measured version lacks according to <see cref="Feature.Since"/>, for a version that is not installed
+        /// or could not be probed; null for a version outside <see cref="MeasuredMajorVersions"/>.
+        /// </summary>
+        public static IReadOnlyList<string> ReferenceMissing(int majorVersion)
+        {
+            return MeasuredMajorVersions.Contains(majorVersion)
+                ? Features.Where(f => f.Since > majorVersion).Select(f => f.Id).ToArray()
+                : null;
+        }
 
         /// <summary>The features the given Openness lacks.</summary>
         /// <param name="resolveType">Finds an Openness type by full name, or returns null.</param>

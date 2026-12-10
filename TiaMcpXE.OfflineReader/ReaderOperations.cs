@@ -38,7 +38,8 @@ internal static class ReaderOperations
         }
 
         var options = new OpenOptions { AllowUnknownVersion = request.Flag("allowUnknownVersion") };
-        using var project = TiaProject.Open(request.Path, options, cancellationToken);
+        using var lease = ProjectCache.Acquire(request.Path, options, cancellationToken);
+        var project = lease.Project;
         response["file"] = DescribeFile(project.Info, project.Version, project.Warnings);
         response["readState"] = DescribeReadState(project.GetReadState());
         response["data"] = request.Operation switch
@@ -51,9 +52,18 @@ internal static class ReaderOperations
             "communication" => Communication(project, request, cancellationToken),
             "sources" => Sources(project, request, cancellationToken),
             "search" => ReaderSearch.Run(project, request, cancellationToken),
+            "kinds" => ReaderObjects.Kinds(Root(project, cancellationToken), request),
+            "list" => ReaderObjects.List(Root(project, cancellationToken), request),
+            "get" => ReaderObjects.Get(Root(project, cancellationToken), request),
             "verify" => project.Verify(cancellationToken),
             _ => throw new ReaderArgumentException("Unknown operation '" + request.Operation + "'.")
         };
+    }
+
+    /// <summary>The whole tree of the reader (devices, project lists, library, faceplates); computed once per project.</summary>
+    internal static JsonObject Root(TiaProject project, CancellationToken cancellationToken)
+    {
+        return (JsonObject)project.GetContent(cancellationToken).Json;
     }
 
     private static void Probe(ReaderRequest request, JsonObject response)
@@ -172,9 +182,12 @@ internal static class ReaderOperations
                 ["name"] = library.Name,
                 ["libraryType"] = library.LibraryType,
                 ["masterCopyCount"] = library.MasterCopyCount,
+                ["typeKinds"] = TypeKindCounts(library.Types.Select(t => ReaderObjects.LibraryTypeKind(t.Type, t.Category))),
                 ["types"] = new JsonArray(library.Types.Select(t => (JsonNode)new JsonObject
                 {
                     ["name"] = t.Name,
+                    ["typeKind"] = ReaderObjects.LibraryTypeKind(t.Type, t.Category),
+                    ["folder"] = ObjectCatalog.Text(t.Json, "folderPath"),
                     ["type"] = t.Type,
                     ["category"] = t.Category,
                     ["defaultVersion"] = t.DefaultVersion,
@@ -186,9 +199,20 @@ internal static class ReaderOperations
         }
 
         var issues = project.GetIssues(cancellationToken);
+        var root = (JsonObject)content.Json;
         return new JsonObject
         {
             ["name"] = content.Name,
+            ["objectCounts"] = ObjectCounts(root),
+            ["faceplates"] = new JsonArray(ObjectCatalog.Array(root, "faceplates").Select(f => (JsonNode)new JsonObject
+            {
+                ["name"] = ObjectCatalog.Text(f, "name"),
+                ["folder"] = ObjectCatalog.Text(f, "folderPath"),
+                ["defaultVersion"] = ObjectCatalog.Text(f, "defaultVersion"),
+                ["instanceCount"] = f["instanceCount"]?.DeepClone()
+            }).ToArray()),
+            ["readNext"] = "TiaProjectFile(list) with objectKind (see objectCounts) lists any kind; get with objectKind and name reads "
+                + "objects in detail, e.g. objectKind faceplate for a faceplate type with its scripts.",
             ["languages"] = new JsonObject
             {
                 ["active"] = new JsonArray(content.Languages.Active.Select(l => (JsonNode)l).ToArray()),
@@ -212,6 +236,33 @@ internal static class ReaderOperations
                 ["message"] = i.Message
             }).ToArray())
         };
+    }
+
+    /// <summary>Number of objects per object kind (kinds without objects left out).</summary>
+    private static JsonObject ObjectCounts(JsonObject root)
+    {
+        var counts = new JsonObject();
+        foreach (var kind in ObjectCatalog.Kinds)
+        {
+            var count = kind.Enumerate(root).Count();
+            if (count > 0)
+            {
+                counts[kind.Name] = count;
+            }
+        }
+
+        return counts;
+    }
+
+    private static JsonObject TypeKindCounts(IEnumerable<string> kinds)
+    {
+        var counts = new JsonObject();
+        foreach (var group in kinds.GroupBy(k => k).OrderByDescending(g => g.Count()))
+        {
+            counts[group.Key] = group.Count();
+        }
+
+        return counts;
     }
 
     private static JsonObject DescribePlc(PlcSoftware plc)
@@ -255,8 +306,20 @@ internal static class ReaderOperations
 
     private static JsonObject DescribeHmi(HmiSoftware hmi)
     {
+        var json = hmi.Json as JsonObject;
+        var counts = new JsonObject();
+        foreach (var key in new[] { "alarmClasses", "discreteAlarms", "analogAlarms", "textLists", "graphicLists", "scriptModules", "cycles", "dataLogs", "alarmLogs", "auditTrails", "runtimeLanguages", "recipes" })
+        {
+            if (json?[key] is JsonArray array && array.Count > 0)
+            {
+                counts[key] = array.Count;
+            }
+        }
+
         return new JsonObject
         {
+            ["counts"] = counts,
+            ["style"] = ObjectCatalog.Text(json?["style"], "name"),
             ["name"] = hmi.Name,
             ["typeName"] = hmi.TypeName,
             ["orderNumber"] = hmi.OrderNumber,
@@ -304,7 +367,9 @@ internal static class ReaderOperations
 
         if (selectors.Length == 0 && device == null)
         {
-            return project.GetStructure(request.Flag("includeKeys"), cancellationToken);
+            return request.Flag("includeKeys")
+                ? project.GetStructure(true, cancellationToken)
+                : Root(project, cancellationToken).DeepClone();
         }
 
         var content = project.GetContent(cancellationToken);
@@ -333,8 +398,7 @@ internal static class ReaderOperations
         var matches = candidates.Where(c => names.Matches(c.Name)).ToList();
         if (matches.Count == 0)
         {
-            throw new ReaderNotFoundException(
-                "No " + selector + " '" + names.Text + "'. Available: " + Join(candidates.Select(c => c.Name)) + ".");
+            throw ReaderObjects.NotFound((JsonObject)content.Json, selector, names, candidates.Select(c => c.Name), device);
         }
 
         var result = new JsonObject
@@ -517,7 +581,9 @@ internal static class ReaderOperations
         var nameFilter = request.Text("nameFilter");
         var device = request.Text("device");
         var maxItems = (int)request.Number("maxItems", DefaultMaxItems, 1, 100000);
+        var cursorText = request.Text("cursor");
         var truncated = false;
+        var nextOffset = 0;
         if (result["references"] is JsonArray references)
         {
             var kept = references
@@ -525,10 +591,12 @@ internal static class ReaderOperations
                 .Where(r => device == null || Same((string?)r["scope"], device))
                 .Where(r => nameFilter == null || Contains((string?)r["user"], nameFilter) || Contains((string?)r["used"], nameFilter))
                 .ToList();
+            var offset = ReaderObjects.Cursor(cursorText, kept.Count);
             result["referencesTotal"] = references.Count;
             result["referencesMatched"] = kept.Count;
-            result["references"] = new JsonArray(kept.Take(maxItems).Select(r => (JsonNode)WithAccess((JsonObject)Detach(r))).ToArray());
-            truncated |= kept.Count > maxItems;
+            result["references"] = new JsonArray(kept.Skip(offset).Take(maxItems).Select(r => (JsonNode)WithAccess((JsonObject)Detach(r))).ToArray());
+            truncated |= kept.Count > offset + maxItems;
+            nextOffset = Math.Max(nextOffset, offset + maxItems);
         }
 
         if (result["addresses"] is JsonArray addresses)
@@ -538,13 +606,20 @@ internal static class ReaderOperations
                 .Where(a => device == null || Same((string?)a["scope"], device))
                 .Where(a => nameFilter == null || Contains((string?)a["tag"], nameFilter))
                 .ToList();
+            var offset = ReaderObjects.Cursor(cursorText, kept.Count);
             result["addressesTotal"] = addresses.Count;
             result["addressesMatched"] = kept.Count;
-            result["addresses"] = new JsonArray(kept.Take(maxItems).Select(a => (JsonNode)Detach(a)).ToArray());
-            truncated |= kept.Count > maxItems;
+            result["addresses"] = new JsonArray(kept.Skip(offset).Take(maxItems).Select(a => (JsonNode)Detach(a)).ToArray());
+            truncated |= kept.Count > offset + maxItems;
+            nextOffset = Math.Max(nextOffset, offset + maxItems);
         }
 
         result["truncated"] = truncated;
+        if (truncated)
+        {
+            // One cursor pages references and addresses together.
+            result["nextCursor"] = nextOffset.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         return result;
     }
 

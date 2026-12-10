@@ -235,7 +235,8 @@ internal static class ReaderCompare
 
     private static Snapshot Load(string path, OpenOptions options, string? selectedKind, NameSelector? names, CancellationToken cancellationToken)
     {
-        using var project = TiaProject.Open(path, options, cancellationToken);
+        using var lease = ProjectCache.Acquire(path, options, cancellationToken);
+        var project = lease.Project;
         var snapshot = new Snapshot
         {
             File = ReaderOperations.DescribeFile(project.Info, project.Version, project.Warnings),

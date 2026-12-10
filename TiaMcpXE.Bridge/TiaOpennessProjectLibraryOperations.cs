@@ -365,11 +365,26 @@ namespace TiaMcpXE.Bridge
             }
 
             exportM.Invoke(ver, new object[] { file, exVal });
+
+            // Unified faceplates, graphics, text lists and script modules are a generic LibraryType in Openness: the export
+            // holds only author, version and comment. Their content comes from the project file.
+            var typeKind = GetProperty(ver, "Parent")?.GetType().Name;
+            file.Refresh();
+            var headerOnly = string.Equals(typeKind, "LibraryType", StringComparison.Ordinal) && file.Exists && file.Length < 8 * 1024;
             return new
             {
                 exported = true,
                 path = file.FullName,
-                exportMode = exVal?.ToString()
+                exportMode = exVal?.ToString(),
+                contentAvailable = headerOnly ? false : (bool?)null,
+                note = headerOnly
+                    ? "Openness exports only the header of this type (author, version, comment): it is a Unified faceplate, graphic, "
+                        + "text list or script module type. Its content comes from the saved project file."
+                    : null,
+                suggestedCall = headerOnly
+                    ? "TiaProjectFile(list, objectKind=libraryType, name=" + (typeName ?? "<type>") + ") for its typeKind; for a faceplate "
+                        + "TiaProjectFile(get, objectKind=faceplate, name=" + (typeName ?? "<type>") + ") (save the project first or pass saveFirst)."
+                    : null
             };
         }
 

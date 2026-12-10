@@ -78,6 +78,19 @@ internal static class SelfTest
                 }
 
                 return new JsonObject { ["allocatedMegabytes"] = blocks.Count };
+            case "resolveScript":
+                // codeResolved of one script text.
+                return new JsonObject { ["codeResolved"] = ScriptText.Resolve(request.Text("text")) };
+            case "objects":
+                // list, get, kinds or search-free catalog checks on a given tree instead of a project.
+                var tree = JsonNode.Parse(request.Text("tree") ?? "{}") as JsonObject
+                    ?? throw new ReaderArgumentException("tree must be a JSON object.");
+                return (request.Text("objectOperation") ?? "list") switch
+                {
+                    "kinds" => ReaderObjects.Kinds(tree, request),
+                    "get" => ReaderObjects.Get(tree, request),
+                    _ => ReaderObjects.List(tree, request)
+                };
             default:
                 throw new ReaderArgumentException("Unknown self test mode '" + mode + "'.");
         }

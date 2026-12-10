@@ -17,8 +17,8 @@ namespace TiaMcpXE.Tests
     [TestClass]
     public sealed class McpToolListSizeTests
     {
-        /// <summary>Upper limit for the serialized <c>tools/list</c> payload (about 51,000 tokens; raised from 200,000 for TiaProjectFile).</summary>
-        private const int MaxTotalCharacters = 204_000;
+        /// <summary>Upper limit for the serialized <c>tools/list</c> payload (about 51,500 tokens; raised from 200,000 for TiaProjectFile and to 206,000 for its kinds, list and get).</summary>
+        private const int MaxTotalCharacters = 206_000;
 
         /// <summary>Upper limit for the serialized entry of a single tool.</summary>
         private const int MaxToolCharacters = 36_000;
