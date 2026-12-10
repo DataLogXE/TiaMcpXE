@@ -22,8 +22,10 @@ window.
   version. A hanging or crashing TIA Portal does not take the server down, several TIA Portal instances and versions
   (V19, V20, V21) can be used side by side, and long operations such as compiling continue as jobs that the client
   checks later.
-- **Reads projects without TIA Portal.** `TiaProjectFile` reads blocks, tag tables, HMI screens, cross-references and
-  search results straight from the project file, without opening it in TIA Portal.
+- **Reads projects without TIA Portal.** `TiaProjectFile` reads every object kind of the Openness tools (blocks, tags,
+  screens, HMI tags and alarms, text lists, library types, hardware, network, users) straight from the project file or
+  archive, also Unified faceplate types with their scripts, which Openness does not offer. The project stays loaded
+  between calls, so follow-up questions answer in milliseconds.
 - **Safe by default.**
   - Online actions (go online, download, upload, online compare, loading start values) reach only the PLC addresses
     you allow in the safety settings.

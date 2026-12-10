@@ -66,6 +66,9 @@ internal sealed class NameSelector
         return new NameSelector(string.Join(", ", names), entries);
     }
 
+    /// <summary>True when one of the names has a wildcard.</summary>
+    public bool HasWildcard => _entries.Any(e => e.Pattern != null);
+
     public bool Matches(string name)
     {
         return _entries.Any(e => Matches(e, name));

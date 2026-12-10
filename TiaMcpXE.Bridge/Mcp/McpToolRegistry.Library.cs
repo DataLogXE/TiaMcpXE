@@ -460,7 +460,8 @@ namespace TiaMcpXE.Bridge
                         "tia.project.library.type.export",
                         "export type version",
                         "Export a released type version from the project library to a file; an in-work version must be released "
-                        + "first (typeVersionRelease).",
+                        + "first (typeVersionRelease). Unified faceplates, graphics and text lists export as header only "
+                        + "(contentAvailable false, suggestedCall TiaProjectFile(get, objectKind=faceplate)).",
                         Req("targetPath", "typeName"),
                         Param("path", PProject),
                         Param("targetPath", "Output file path."),
@@ -546,7 +547,9 @@ namespace TiaMcpXE.Bridge
                         "list types and versions",
                         "List the types of the project library (all type folders) with their versions: version, state (InWork = "
                         + "being edited or freshly created, not yet usable; Committed = released), isDefault, author, modified. "
-                        + "Returns: count, items[].name, folderPath, guid, kind, versions[].",
+                        + "kind LibraryType covers Unified faceplates, graphics, text lists and script modules alike: "
+                        + "TiaProjectFile(list, objectKind=libraryType) gives typeKind. "
+                        + "Returns: count, items[].name, folderPath, guid, kind, versions[], note.",
                         Req(),
                         Param("path", PProject),
                         Param("nameFilter", "Optional case-insensitive substring of the type name.")),

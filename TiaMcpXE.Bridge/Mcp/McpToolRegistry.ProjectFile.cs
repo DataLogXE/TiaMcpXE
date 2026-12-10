@@ -35,7 +35,16 @@ namespace TiaMcpXE.Bridge
 
         private const string PProjectFileKinds = "Optional kinds, comma-separated (see help).";
 
-        private const string PProjectFileMaxItems = "Optional max. entries (xref 500, search 200).";
+        private const string PProjectFileMaxItems = "Optional max. entries per page (xref 500, search 200, list 200, get 20).";
+
+        private const string PProjectFileCursor = "Optional nextCursor of the last result.";
+
+        private const string PProjectFileObjectKind =
+            "Object kind, e.g. faceplate, block, screen, hmiTag, discreteAlarm (see kinds).";
+
+        /// <summary>Kinds of objects that TiaProjectFile reads and Openness does not offer, for the tool description.</summary>
+        private const string ProjectFileOnlyFromFile =
+            "Only here: faceplate types with scripts, memory per block, library type kinds, styles.";
 
         private static McpToolParameter[] ProjectFileParameters(params McpToolParameter[] own)
         {
@@ -52,8 +61,9 @@ namespace TiaMcpXE.Bridge
         {
             return new McpToolDefinition(
                 "TiaProjectFile",
-                "Read TIA Portal project and library files (V19 to V21, folders and archives) without TIA Portal, in seconds, "
-                + "also while the project is open there. Reads the saved state only and never changes the files. Every result "
+                "First choice for reading TIA project and library files (V19-V21, folders, archives) without TIA Portal, also "
+                + "while open there. All Openness object kinds by objectKind: kinds, list, get, search. " + ProjectFileOnlyFromFile
+                + " Reads the saved state only and never changes the files; change through the Openness tools. Every result "
                 + "has readState (savedUtc, xrefCurrent, complete) and unsavedChanges (null when not known).",
                 requiresAttachedSession: false,
                 operations: new[]
@@ -92,6 +102,50 @@ namespace TiaMcpXE.Bridge
                         Req(),
                         ProjectFileParameters()),
                     ReadOnlyOp(
+                        "kinds",
+                        ProjectFilePrefix + "kinds",
+                        "object kinds with counts",
+                        "Every objectKind with its count, area, Openness equivalent ('none' e.g. for faceplate) and description. "
+                        + "Returns: kinds.kinds[].objectKind, .count, .area, .openness, .description.",
+                        Req(),
+                        ProjectFileParameters(Param("device", PProjectFileDevice))),
+                    ReadOnlyOp(
+                        "list",
+                        ProjectFilePrefix + "list",
+                        "objects of one kind",
+                        "Objects of one objectKind as summaries: name, owner (PLC, HMI, library), folder, plain fields (e.g. "
+                        + "triggerTag of a discreteAlarm, typeKind of a libraryType) and list counts. "
+                        + "Returns: list.count, list.items[], list.nextCursor.",
+                        Req("objectKind"),
+                        ProjectFileParameters(
+                            Param("objectKind", PProjectFileObjectKind),
+                            Param("name", "Optional name, list or wildcard."),
+                            Param("device", PProjectFileDevice),
+                            Param("fields", "Optional fields to keep."),
+                            Param("maxItems", PProjectFileMaxItems),
+                            Param("cursor", PProjectFileCursor))),
+                    ReadOnlyOp(
+                        "get",
+                        ProjectFilePrefix + "get",
+                        "objects of any kind in detail",
+                        "Objects of one objectKind by name (name, JSON array, wildcard). detail summary, interface (no networks or "
+                        + "image data) or full. Scripts have code and codeResolved (as the TIA editor shows it). objectKind "
+                        + "faceplate: one faceplate type in one answer (interface, local tags, items, scripts[] with scriptCount, "
+                        + "dependsOn/usedBy, instances). NOT_FOUND names the kind that has the name. "
+                        + "Returns: get.count, get.items[], get.missing[], get.nextCursor.",
+                        Req("objectKind", "name"),
+                        ProjectFileParameters(
+                            Param("objectKind", PProjectFileObjectKind),
+                            Param("name", "Name, JSON array of names or wildcard."),
+                            Param("device", PProjectFileDevice),
+                            Param("detail", "Optional summary, interface or full (default)."),
+                            Param("fields", "Optional fields to keep."),
+                            Param("include", "Optional (faceplate): instanceInterface."),
+                            Param("version", "Optional (faceplate): version or all."),
+                            Param("maxInstances", "Optional (faceplate): default 50."),
+                            Param("maxItems", PProjectFileMaxItems),
+                            Param("cursor", PProjectFileCursor))),
+                    ReadOnlyOp(
                         "content",
                         ProjectFilePrefix + "content",
                         "objects in detail, or everything",
@@ -117,11 +171,10 @@ namespace TiaMcpXE.Bridge
                         "search",
                         ProjectFilePrefix + "search",
                         "find text in the project",
-                        "Finds a text in the blocks, PLC tag tables, PLC data types, HMI screens and HMI tag tables: names, "
-                        + "comments, SCL and STL code line by line, operands of LAD and FBD networks, addresses, start values, "
-                        + "screen texts and scripts. pattern is plain text; with regex true a .NET regular "
-                        + "expression (both case-insensitive). kinds limits the object kinds "
-                        + "(block, tagTable, dataType, screen, hmiTagTable). HMI text lists, alarms and hardware are not searched. Each hit has "
+                        "Finds a text in all object kinds (faceplates, alarms, text lists, library types included): names, comments, "
+                        + "SCL/STL code by line, LAD/FBD operands, addresses, start values, texts, scripts. pattern is plain text; "
+                        + "with regex true a .NET regex (case-insensitive). kinds limits the objectKinds; searchedKinds and "
+                        + "notSearchedKinds (with reason) tell what was searched. Each hit has "
                         + "device, kind, object, the path inside the object (e.g. networks[2].scl, "
                         + "interface[Static].members[Speed].comment.en-US), line (counted within the code of that network, not "
                         + "in the file from sources) and text. hitCount "
@@ -134,7 +187,8 @@ namespace TiaMcpXE.Bridge
                             Param("regex", "Optional true: pattern is a .NET regex."),
                             Param("kinds", PProjectFileKinds),
                             Param("device", PProjectFileDevice),
-                            Param("maxItems", PProjectFileMaxItems))),
+                            Param("maxItems", PProjectFileMaxItems),
+                            Param("cursor", PProjectFileCursor))),
                     ReadOnlyOp(
                         "compare",
                         ProjectFilePrefix + "compare",
@@ -164,7 +218,7 @@ namespace TiaMcpXE.Bridge
                         + "members, instances, HMI tags, also from STL and GRAPH), and the used inputs, outputs and memory bits "
                         + "(addresses[]). TIA Portal writes XRef.db on compile and save: check readState.xrefCurrent. Each list "
                         + "holds at most maxItems entries (default 500; truncated true beyond that, referencesMatched has the "
-                        + "full count): narrow with nameFilter (matches the using and the used name) and device, or raise maxItems. "
+                        + "full count, nextCursor the next page): narrow with nameFilter (matches the using and the used name) and device. "
                         + "A screen item shows up as its screen (read the items with content screen). access is read, write, "
                         + "readWrite, call or instance (decoded from the raw usage and flags; null when unknown). "
                         + "Returns: xref.available, xref.references[], xref.referencesMatched, xref.addresses[], xref.truncated.",
@@ -172,7 +226,8 @@ namespace TiaMcpXE.Bridge
                         ProjectFileParameters(
                             Param("device", PProjectFileDevice),
                             Param("nameFilter", "Optional part of an object name (case-insensitive)."),
-                            Param("maxItems", PProjectFileMaxItems))),
+                            Param("maxItems", PProjectFileMaxItems),
+                            Param("cursor", PProjectFileCursor))),
                     ReadOnlyOp(
                         "programInfo",
                         ProjectFilePrefix + "program_info",

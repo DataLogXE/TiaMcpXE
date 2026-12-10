@@ -42,10 +42,17 @@ internal static class Program
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static int Main()
+    /// <summary>Argument of the serve mode: many requests, projects stay open between them (<see cref="ProjectCache"/>).</summary>
+    internal const string ServeArgument = "--serve";
+
+    private static int Main(string[] args)
     {
         // A fault ends the process at once with an exit code; no Windows error dialog may keep it alive.
         SetErrorMode(SemFailCriticalErrors | SemNoGpFaultErrorBox);
+        if (args.Length > 0 && string.Equals(args[0], ServeArgument, StringComparison.Ordinal))
+        {
+            return Serve(args);
+        }
 
         ReaderRequest request;
         try
@@ -72,6 +79,7 @@ internal static class Program
         {
             response = new JsonObject { ["ok"] = true };
             ReaderOperations.Run(request, response, timeLimit.Token);
+            response["cached"] = false;
             exitCode = ExitOk;
         }
         catch (Exception ex) when (ex is not SelfTestCrashException)
@@ -92,6 +100,132 @@ internal static class Program
         }
 
         return exitCode;
+    }
+
+    /// <summary>
+    /// Serve mode: requests and responses as frames (4-byte little-endian length, then UTF-8 JSON) on stdin and stdout,
+    /// one after the other, until stdin ends. The parent ends the process when a call takes too long or the process was
+    /// idle for a while; it also keeps it in a Job Object, and the process ends itself when the parent ends.
+    /// </summary>
+    private static int Serve(string[] args)
+    {
+        if (args.Length >= 3 && args[1] == "--parent" && int.TryParse(args[2], out var parent))
+        {
+            StartParentWatch(parent);
+        }
+
+        ProjectCache.Enabled = true;
+        using var stdin = Console.OpenStandardInput();
+        using var stdout = Console.OpenStandardOutput();
+        try
+        {
+            while (true)
+            {
+                var frame = ReadFrame(stdin);
+                if (frame == null)
+                {
+                    return ExitOk;
+                }
+
+                JsonObject response;
+                try
+                {
+                    var request = ReaderRequest.Parse(new UTF8Encoding(false).GetString(frame));
+                    using var timeLimit = new CancellationTokenSource(request.Timeout);
+                    ProjectCache.ResetCallState();
+                    try
+                    {
+                        response = new JsonObject { ["ok"] = true };
+                        ReaderOperations.Run(request, response, timeLimit.Token);
+                        response["cached"] = ProjectCache.LastCached ?? false;
+                    }
+                    catch (Exception ex) when (ex is not SelfTestCrashException)
+                    {
+                        response = new JsonObject { ["ok"] = false, ["error"] = DescribeError(ex, timeLimit.IsCancellationRequested) };
+                        if (ex is OutOfMemoryException || ex is CorruptProjectException)
+                        {
+                            ProjectCache.Clear();
+                            GC.Collect();
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException || ex is InvalidOperationException)
+                {
+                    response = new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["error"] = new JsonObject { ["code"] = "INVALID_ARGUMENT", ["message"] = "No valid request: " + ex.Message, ["exception"] = ex.GetType().Name }
+                    };
+                }
+
+                WriteFrame(stdout, response);
+            }
+        }
+        catch (IOException ex)
+        {
+            Console.Error.WriteLine("The parent closed the pipe: " + ex.Message);
+            return ExitParentEnded;
+        }
+        finally
+        {
+            ProjectCache.Clear();
+        }
+    }
+
+    /// <summary>One frame from the stream; null at the end of the stream before a frame starts.</summary>
+    private static byte[]? ReadFrame(Stream stream)
+    {
+        var header = new byte[4];
+        if (!ReadExactly(stream, header, allowEnd: true))
+        {
+            return null;
+        }
+
+        var length = BitConverter.ToInt32(header, 0);
+        if (length <= 0 || length > 64 * 1024 * 1024)
+        {
+            throw new IOException("Invalid frame length " + length + ".");
+        }
+
+        var payload = new byte[length];
+        ReadExactly(stream, payload, allowEnd: false);
+        return payload;
+    }
+
+    private static bool ReadExactly(Stream stream, byte[] buffer, bool allowEnd)
+    {
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var n = stream.Read(buffer, read, buffer.Length - read);
+            if (n <= 0)
+            {
+                if (read == 0 && allowEnd)
+                {
+                    return false;
+                }
+
+                throw new IOException("The stream ended inside a frame.");
+            }
+
+            read += n;
+        }
+
+        return true;
+    }
+
+    private static void WriteFrame(Stream stream, JsonObject response)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
+        {
+            response.WriteTo(writer);
+        }
+
+        stream.Write(BitConverter.GetBytes((int)buffer.Length), 0, 4);
+        buffer.Position = 0;
+        buffer.CopyTo(stream);
+        stream.Flush();
     }
 
     private const uint SemFailCriticalErrors = 0x0001;

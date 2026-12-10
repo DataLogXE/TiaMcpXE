@@ -29,6 +29,9 @@ namespace TiaMcpXE.Bridge
         public long PeakMemoryBytes { get; set; }
 
         public int ProcessId { get; set; }
+
+        /// <summary>True when the reader had the unchanged project open from an earlier call (serve mode).</summary>
+        public bool Cached { get; set; }
     }
 
     /// <summary>
@@ -52,8 +55,15 @@ namespace TiaMcpXE.Bridge
         /// <summary>The JSON of a project nests deeper than the default of 64 (screen items, structured members).</summary>
         private const int MaxJsonDepth = 512;
 
+        /// <summary>0 turns the warm reader processes off: every call starts its own process.</summary>
+        public const string CacheVariable = "TIAMCPXE_OFFLINE_READER_CACHE";
+
+        /// <summary>Operations that load nothing or test the process: always a process of their own.</summary>
+        private static readonly HashSet<string> OneCallOperations = new HashSet<string>(StringComparer.Ordinal) { "probe", "selfTest" };
+
         private readonly string _executablePath;
         private readonly bool _ownsHost;
+        private readonly OfflineReaderWarmPool _warm = new OfflineReaderWarmPool();
 
         public OfflineReaderClient(string executablePath = null, OfflineReaderProcessHost host = null)
         {
@@ -63,6 +73,12 @@ namespace TiaMcpXE.Bridge
         }
 
         public OfflineReaderProcessHost Host { get; }
+
+        /// <summary>Keeps projects open between calls (serve-mode processes); default on unless <see cref="CacheVariable"/> is 0.</summary>
+        public bool KeepProjectsOpen { get; set; } = System.Environment.GetEnvironmentVariable(CacheVariable) != "0";
+
+        /// <summary>Serve-mode processes that run (tests, status).</summary>
+        public int WarmProcessCount => _warm.Count;
 
         public long MemoryLimitBytes { get; set; } = OfflineReaderRunOptions.DefaultMemoryLimitBytes;
 
@@ -84,6 +100,43 @@ namespace TiaMcpXE.Bridge
                     ? fromEnvironment.Trim()
                     : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ExecutableFolderName, ExecutableFileName);
             }
+        }
+
+        /// <summary>TIA Portal versions the offline reader is tested with (OpenPEData).</summary>
+        public static readonly string[] SupportedTiaVersions = { "V19", "V20", "V21" };
+
+        /// <summary>
+        /// Whether TiaProjectFile can work: installed (the executable exists), its file version and the supported TIA
+        /// versions; for TiaServer(status) and TiaInstance(info), so a missing reader shows before the first call.
+        /// </summary>
+        public object Describe()
+        {
+            var executable = ExecutablePath;
+            var installed = File.Exists(executable);
+            string version = null;
+            if (installed)
+            {
+                try
+                {
+                    version = System.Diagnostics.FileVersionInfo.GetVersionInfo(executable).FileVersion;
+                }
+                catch (FileNotFoundException)
+                {
+                    installed = false;
+                }
+            }
+
+            return new
+            {
+                installed,
+                version,
+                supportedTiaVersions = SupportedTiaVersions,
+                tool = "TiaProjectFile",
+                note = installed
+                    ? "TiaProjectFile reads projects and archives without TIA Portal: use it first for reading (kinds, list, get, search)."
+                    : "The offline reader is missing (" + executable + "): TiaProjectFile fails with OFFLINE_READER_FAILED. "
+                        + "Install TiaMcpXE again; read with the Openness tools meanwhile."
+            };
         }
 
         /// <summary>Runs one read operation in its own process and returns its response.</summary>
@@ -117,7 +170,10 @@ namespace TiaMcpXE.Bridge
             OfflineReaderRunResult run;
             try
             {
-                run = await Host.RunAsync(options, BuildRequest(operation, path, arguments, options.TimeoutMs), cancellationToken).ConfigureAwait(false);
+                var request = BuildRequest(operation, path, arguments, options.TimeoutMs);
+                run = KeepProjectsOpen && !OneCallOperations.Contains(operation)
+                    ? await _warm.RunAsync(WarmKey(path), options, request, cancellationToken).ConfigureAwait(false)
+                    : await Host.RunAsync(options, request, cancellationToken).ConfigureAwait(false);
             }
             catch (Win32Exception ex)
             {
@@ -133,6 +189,18 @@ namespace TiaMcpXE.Bridge
             }
 
             return Interpret(run, operation, options, cancellationToken);
+        }
+
+        private static string WarmKey(string path)
+        {
+            try
+            {
+                return Path.GetFullPath(path ?? string.Empty).TrimEnd('\\', '/').ToUpperInvariant();
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return (path ?? string.Empty).ToUpperInvariant();
+            }
         }
 
         internal static string BuildRequest(string operation, string path, IDictionary<string, string> arguments, int timeoutMs)
@@ -188,7 +256,8 @@ namespace TiaMcpXE.Bridge
                     Data = Property(root, "data"),
                     ElapsedMs = run.ElapsedMs,
                     PeakMemoryBytes = run.PeakMemoryBytes,
-                    ProcessId = run.ProcessId
+                    ProcessId = run.ProcessId,
+                    Cached = root.TryGetProperty("cached", out var cached) && cached.ValueKind == JsonValueKind.True
                 };
             }
 
@@ -367,6 +436,7 @@ namespace TiaMcpXE.Bridge
 
         public void Dispose()
         {
+            _warm.Dispose();
             if (_ownsHost)
             {
                 Host.Dispose();

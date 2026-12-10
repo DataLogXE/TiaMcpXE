@@ -2627,6 +2627,7 @@ namespace TiaMcpXE.Bridge
             }
 
             payload["routing"] = BuildRoutingBlock(state);
+            payload["offlineReader"] = _projectFile.Reader.Describe();
             return Materialize(payload);
         }
 
