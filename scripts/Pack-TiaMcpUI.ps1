@@ -10,7 +10,8 @@
        (reinstall over existing install without repair/already-installed dialogs).
     4) Optional (-PublishGitHub): vpk upload github creates the GitHub release v<Version> with the Velopack feed
        (releases.win.json, full .nupkg) and the script adds TiaMcpXE-Setup-V*.exe to it. The update dialog of
-       TiaMcpXE installs any such release, newer or older.
+       TiaMcpXE installs any such release, newer or older. The release notes come from release-notes\<Version>.md;
+       without that file they are generated from the commit subjects since the previous tag.
 
 .PARAMETER Configuration
     Debug or Release (default: Release).
@@ -34,6 +35,11 @@
 .PARAMETER GitHubToken
     Token with write access to the repository's releases (contents: write). Default: environment variable GITHUB_TOKEN.
 
+.PARAMETER ReleaseNotesPath
+    Markdown file with the release notes (default: release-notes\<Version>.md). Used by vpk pack (shown in the update
+    dialog) and as the body of the GitHub release. Without the file the notes are the commit subjects since the
+    previous v* tag.
+
 .PARAMETER Prerelease
     Marks the GitHub release as pre-release (TiaMcpXE lists it only with "Pre-releases" ticked).
 
@@ -55,7 +61,8 @@ param(
     [string]$SignToolPath = '',
     [switch]$PublishGitHub,
     [string]$GitHubToken = $env:GITHUB_TOKEN,
-    [switch]$Prerelease
+    [switch]$Prerelease,
+    [string]$ReleaseNotesPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,7 +136,8 @@ function Get-UiProjectProperty {
 }
 
 function Publish-GitHubRelease {
-    param([string]$RepoUrl, [string]$Token, [string]$Tag, [string]$ReleaseName, [string]$FeedDir, [string]$SetupFile, [bool]$Pre)
+    param([string]$RepoUrl, [string]$Token, [string]$Tag, [string]$ReleaseName, [string]$FeedDir, [string]$SetupFile, [bool]$Pre,
+        [string]$NotesFile)
 
     Write-Output "==> Publishing GitHub release $Tag -> $RepoUrl"
     $uploadArgs = @(
@@ -168,7 +176,51 @@ function Publish-GitHubRelease {
     }
     $uploadUrl = ($release.upload_url -replace '\{.*\}$', '') + '?name=' + [Uri]::EscapeDataString($setupName)
     Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $headers -ContentType 'application/octet-stream' -InFile $SetupFile | Out-Null
+
+    # vpk upload github does not set the release body on a merge: write the release notes explicitly.
+    $notes = [IO.File]::ReadAllText($NotesFile, [Text.Encoding]::UTF8)
+    $patch = @{ body = $notes } | ConvertTo-Json -Compress
+    Invoke-RestMethod -Method Patch -Uri "$apiRepo/releases/$($release.id)" -Headers $headers -ContentType 'application/json; charset=utf-8' `
+        -Body ([Text.Encoding]::UTF8.GetBytes($patch)) | Out-Null
+    Write-Output "    Release notes: $NotesFile"
     Write-Output "    Release: $($release.html_url)"
+}
+
+# Release notes: release-notes\<Version>.md, otherwise the commit subjects since the previous v* tag (written to the
+# staging folder). Returns the path of the notes file.
+function Resolve-ReleaseNotes {
+    param([string]$ExplicitPath, [string]$Root, [string]$Ver, [string]$OutDir)
+
+    $path = if ([string]::IsNullOrWhiteSpace($ExplicitPath)) { Join-Path $Root "release-notes\$Ver.md" } else { $ExplicitPath }
+    if (Test-Path -LiteralPath $path) {
+        return (Resolve-Path -LiteralPath $path).Path
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
+        throw "Release notes not found: $ExplicitPath"
+    }
+
+    # git writes to stderr when there is no previous tag; Windows PowerShell 5.1 would stop on that with 'Stop'.
+    $ErrorActionPreference = 'Continue'
+
+    $previous = git -C $Root describe --tags --abbrev=0 --match 'v*' "v$Ver^" 2>$null
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($previous)) {
+        $previous = git -C $Root describe --tags --abbrev=0 --match 'v*' HEAD 2>$null
+        if ($previous -eq "v$Ver") { $previous = $null }
+    }
+    $range = if ([string]::IsNullOrWhiteSpace($previous)) { 'HEAD' } else { "$($previous.Trim())..HEAD" }
+    $subjects = @(git -C $Root log --no-merges --format='- %s' $range 2>$null)
+    if ($subjects.Count -eq 0) {
+        $subjects = @('- Maintenance release.')
+    }
+    $lines = @("## TiaMcpXE V$Ver", '') + $subjects
+    if (-not [string]::IsNullOrWhiteSpace($previous)) {
+        $lines += @('', "Changes since $($previous.Trim()).")
+    }
+    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    $generated = Join-Path $OutDir "release-notes-$Ver.md"
+    [IO.File]::WriteAllText($generated, ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
+    Write-Output "==> No release-notes\$Ver.md: release notes generated from the commits ($range)" | Out-Host
+    return $generated
 }
 
 if (-not (Test-Path -LiteralPath $UiProject)) {
@@ -241,6 +293,7 @@ if (Test-Path -LiteralPath $VpkStagingDir) {
     Remove-Item -LiteralPath $VpkStagingDir -Recurse -Force
 }
 New-Item -ItemType Directory -Path $VpkStagingDir -Force | Out-Null
+$NotesFile = Resolve-ReleaseNotes -ExplicitPath $ReleaseNotesPath -Root $RepoRoot -Ver $Version -OutDir (Join-Path $RepoRoot 'artifacts')
 
 $vpkArgs = @(
     'pack',
@@ -252,6 +305,7 @@ $vpkArgs = @(
     '--icon', $IconPath,
     '--delta', 'none',
     '--noPortable',
+    '--releaseNotes', $NotesFile,
     '-o', $VpkStagingDir
 )
 if ($Sign) {
@@ -317,7 +371,7 @@ if ($Sign) {
 
 if ($PublishGitHub) {
     Publish-GitHubRelease -RepoUrl $RepositoryUrl -Token $GitHubToken -Tag "v$Version" -ReleaseName "TiaMcpXE V$Version" `
-        -FeedDir $VpkStagingDir -SetupFile $setupExe -Pre:$Prerelease.IsPresent
+        -FeedDir $VpkStagingDir -SetupFile $setupExe -Pre:$Prerelease.IsPresent -NotesFile $NotesFile
 }
 
 Write-Output ""

@@ -5,6 +5,8 @@
 #             git push origin v0.1.0
 #           A tag with a suffix (v0.2.0-beta1) becomes a pre-release.
 # Test run: Actions > Release > Run workflow builds the setup and keeps it as a workflow artifact only.
+# Release notes: release-notes/<Version>.md (commit it before the tag); without it the commit subjects since the
+#           previous tag are used.
 #
 # The build needs no Siemens Openness assemblies (TIA Portal is loaded at runtime on the user's machine),
 # so a GitHub-hosted Windows runner is enough.
@@ -36,6 +38,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history and tags: without release-notes/<Version>.md the notes are the commits since the previous tag.
+          fetch-depth: 0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
