@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Interop;
+using System.Windows.Media;
 using TiaMcpXE.Bridge;
 
 namespace TiaMcpXE.UI;
@@ -508,10 +509,28 @@ public partial class CapabilitiesDialog : Window
     /// <summary>A new filter starts at the first row instead of somewhere in the middle.</summary>
     private static void ScrollToTop(DataGrid grid)
     {
-        if (grid.Items.Count > 0)
+        // Offset 0 rather than the first row: with groups, the first group header sits above the first row.
+        FindScrollViewer(grid)?.ScrollToTop();
+    }
+
+    private static ScrollViewer FindScrollViewer(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
-            grid.ScrollIntoView(grid.Items[0]);
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ScrollViewer viewer)
+            {
+                return viewer;
+            }
+
+            var nested = FindScrollViewer(child);
+            if (nested != null)
+            {
+                return nested;
+            }
         }
+
+        return null;
     }
 
     private void UpdateStatus()
