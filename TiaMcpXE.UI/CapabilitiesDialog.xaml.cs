@@ -142,7 +142,7 @@ public partial class CapabilitiesDialog : Window
         MatrixGrid.Columns.Add(TextColumn("Operation", nameof(OperationRow.Operation), 175, "MonoTextStyle"));
         if (_rows.Any(r => !string.IsNullOrEmpty(r.ObjectKind)))
         {
-            MatrixGrid.Columns.Add(TextColumn("Object kind", nameof(OperationRow.ObjectKind), 100, "MutedWrapTextStyle"));
+            MatrixGrid.Columns.Add(TextColumn("Object kind", nameof(OperationRow.ObjectKind), 114, "MutedWrapTextStyle"));
         }
 
         MatrixGrid.Columns.Add(MarkColumn(
@@ -184,8 +184,12 @@ public partial class CapabilitiesDialog : Window
             MatrixGrid.Columns.Add(MarkColumn(VersionHeader(column), path, 60, column.Probed ? "MarkTextStyle" : "ReferenceMarkTextStyle"));
         }
 
-        MatrixGrid.Columns.Add(TextColumn("Version note", nameof(OperationRow.Limit), -150, "NoteTextStyle"));
-        MatrixGrid.Columns.Add(TextColumn("Summary", nameof(OperationRow.Summary), -140, "MutedWrapTextStyle"));
+        var note = TextColumn("Version note", nameof(OperationRow.Limit), -120, "NoteTextStyle");
+        note.Width = new DataGridLength(0.7, DataGridLengthUnitType.Star);
+        MatrixGrid.Columns.Add(note);
+        var summary = TextColumn("Summary", nameof(OperationRow.Summary), -160, "MutedWrapTextStyle");
+        summary.Width = new DataGridLength(1.3, DataGridLengthUnitType.Star);
+        MatrixGrid.Columns.Add(summary);
 
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = item => Matches((OperationRow)item);
@@ -294,7 +298,7 @@ public partial class CapabilitiesDialog : Window
                 Badge = "LIVE",
                 Value = Count(rows.Count(o => McpToolRegistry.EngineOf(o) == McpOperationEngine.Openness)),
                 ValueSuffix = "operations",
-                Caption = "Straight into the open TIA Portal",
+                Caption = "Live in the open TIA Portal",
                 Tip = "Read and change the project while TIA Portal runs, through its official Openness API."
             },
             new Tile
@@ -303,7 +307,7 @@ public partial class CapabilitiesDialog : Window
                 Badge = "OFFLINE",
                 Value = Count(rows.Count(o => McpToolRegistry.EngineOf(o) == McpOperationEngine.OpenPEData)),
                 ValueSuffix = "operations",
-                Caption = "Project files in seconds, no TIA needed",
+                Caption = "Project files, no TIA needed",
                 Tip = "TiaProjectFile reads saved V19 to V21 projects, libraries and archives without TIA Portal and never changes them."
             },
             new Tile
@@ -312,7 +316,7 @@ public partial class CapabilitiesDialog : Window
                 Badge = "SERVER",
                 Value = Count(rows.Count(o => McpToolRegistry.EngineOf(o) == McpOperationEngine.Server)),
                 ValueSuffix = "operations",
-                Caption = "Status, docs, jobs, batch, PLCSIM",
+                Caption = "Status, docs, jobs, PLCSIM",
                 Tip = "Answered by TiaMcpXE itself, without Openness or a project file."
             }
         };
