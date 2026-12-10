@@ -29,7 +29,11 @@ public partial class CapabilitiesDialog
     /// <summary>One object kind with both engines and its mark per version.</summary>
     public sealed class KindRow
     {
+        /// <summary>Area key for the quick views, e.g. PLC.</summary>
         public string Area { get; set; }
+
+        /// <summary>Group header, e.g. "PLC · 11 kinds".</summary>
+        public string AreaTitle { get; set; }
 
         public string Name { get; set; }
 
@@ -57,8 +61,10 @@ public partial class CapabilitiesDialog
 
         public string Limit { get; set; }
 
-        /// <summary>Tooltip: description and the operations of both engines.</summary>
-        public string Details { get; set; }
+        public string Description { get; set; }
+
+        /// <summary>Tooltip lines: per action the Openness operations by tool, then the offline operations.</summary>
+        public IReadOnlyList<DetailLine> Details { get; set; }
 
         internal int OpennessCount { get; set; }
 
@@ -68,9 +74,41 @@ public partial class CapabilitiesDialog
         public override string ToString() => Label;
     }
 
+    /// <summary>One line of the object kind tooltip: a caption (e.g. "Read · 21") and the operations.</summary>
+    public sealed class DetailLine
+    {
+        public string Caption { get; set; }
+
+        public string Text { get; set; }
+
+        public bool Offline { get; set; }
+    }
+
+    /// <summary>Short names of the version-dependent features for the version note.</summary>
+    private static readonly Dictionary<string, string> FeatureShortNames = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["dataBlockSnapshots"] = "DB snapshots",
+        ["blockWriteProtection"] = "write protection",
+        ["plcSimulationSettings"] = "PLCSIM settings",
+        ["communicationConnections"] = "HW connections",
+        ["blockTitleComment"] = "title and comment",
+        ["simaticSdDocuments"] = "SD documents",
+        ["libraryTypesFromDocuments"] = "types from SD",
+        ["expressionDynamizations"] = "expression dynamizations",
+        ["alarmTextParameterFields"] = "text parameter fields"
+    };
+
     private void FillKinds(IReadOnlyList<TiaVersionCapabilityColumn> columns)
     {
         _kindRows = TiaObjectKindCatalog.Kinds.Select(k => BuildKindRow(k, columns)).ToList();
+        foreach (var group in _kindRows.GroupBy(r => r.Area).ToList())
+        {
+            var title = group.Key + " · " + group.Count().ToString(CultureInfo.InvariantCulture) + (group.Count() == 1 ? " kind" : " kinds");
+            foreach (var row in group)
+            {
+                row.AreaTitle = title;
+            }
+        }
 
         KindGrid.Columns.Clear();
         KindGrid.Columns.Add(new DataGridTemplateColumn
@@ -79,8 +117,8 @@ public partial class CapabilitiesDialog
             CellTemplate = (DataTemplate)FindResource("KindCellTemplate"),
             SortMemberPath = nameof(KindRow.Label),
             ClipboardContentBinding = new Binding(nameof(KindRow.Label)),
-            Width = new DataGridLength(200),
-            MinWidth = 150
+            Width = new DataGridLength(210),
+            MinWidth = 160
         });
 
         AddCount("Read", "Openness", "Live reads: list, get, export, search, validate.", nameof(KindRow.Read));
@@ -99,11 +137,11 @@ public partial class CapabilitiesDialog
             KindGrid.Columns.Add(MarkColumn(VersionHeader(column), path, 60, column.Probed ? "MarkTextStyle" : "ReferenceMarkTextStyle"));
         }
 
-        var note = TextColumn("Version note", nameof(KindRow.Limit), -140, "NoteTextStyle");
+        var note = TextColumn("Version note", nameof(KindRow.Limit), -140, "NoteTrimTextStyle");
         KindGrid.Columns.Add(note);
 
         var source = new ListCollectionView(_kindRows);
-        source.GroupDescriptions.Add(new PropertyGroupDescription(nameof(KindRow.Area)));
+        source.GroupDescriptions.Add(new PropertyGroupDescription(nameof(KindRow.AreaTitle)));
         source.Filter = item => MatchesKind((KindRow)item);
         _kindView = source;
         KindGrid.ItemsSource = _kindView;
@@ -135,27 +173,37 @@ public partial class CapabilitiesDialog
             .Where(f => f.Methods.Any(m => operations.Any(o => o.BridgeMethod == m)))
             .ToList();
         var marks = columns.Select(c => KindMark(c, operations)).ToArray();
-        var limit = string.Join("; ", features
+        var limit = string.Join(" · ", features
             .GroupBy(f => f.SinceLabel)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => g.Key + "+: " + string.Join(", ", g.Select(ShortFeature))));
+            .Select(g => g.Key + "+ " + string.Join(", ", g.Select(ShortFeature).Distinct())));
 
-        var details = kind.Label + " (" + kind.Name + "): " + kind.Description + ".";
+        var details = new List<DetailLine>();
         if (tools.Count == 0)
         {
-            details += "\n\nOpenness: no API for this kind. Only OpenPEData reads it, from the saved project file.";
+            details.Add(new DetailLine { Caption = "Openness", Text = "No API for this kind." });
         }
         else
         {
             foreach (var group in tools.GroupBy(x => TiaObjectKindCatalog.ActionOf(x.Op)).OrderBy(g => g.Key))
             {
-                details += "\n\n" + group.Key + " live (" + group.Count().ToString(CultureInfo.InvariantCulture) + "): "
-                           + string.Join(", ", group.Select(x => x.Tool + "(" + x.Op.Operation + ")").Distinct());
+                details.Add(new DetailLine
+                {
+                    Caption = group.Key + " · " + group.Count().ToString(CultureInfo.InvariantCulture),
+                    Text = string.Join("\n", group
+                        .GroupBy(x => x.Tool)
+                        .Select(t => t.Key + ": " + string.Join(", ", t.Select(x => x.Op.Operation).Distinct())))
+                });
             }
         }
 
-        details += "\n\nOffline: TiaProjectFile(list, get, search, content) with objectKind " + kind.Name
-                   + (kind.Xref ? ", xref" : string.Empty) + (kind.Compare ? ", compare" : string.Empty) + ".";
+        details.Add(new DetailLine
+        {
+            Caption = "Offline",
+            Offline = true,
+            Text = "TiaProjectFile: list, get, search, content" + (kind.Xref ? ", xref" : string.Empty) + (kind.Compare ? ", compare" : string.Empty)
+                   + "\nobjectKind " + kind.Name + ", any TIA Portal V19 to V21 file"
+        });
 
         var row = new KindRow
         {
@@ -173,18 +221,25 @@ public partial class CapabilitiesDialog
             OfflineCompare = kind.Compare ? Available : None,
             Marks = marks,
             Limit = limit,
+            Description = kind.Description,
             Details = details,
             OpennessCount = operations.Count
         };
         row.SearchText = string.Join(
             "\n",
-            new[] { row.Area, row.Name, row.Label, kind.Description, row.Limit, details, kind.OnlyOffline ? "only offline" : string.Empty });
+            new[] { row.Area, row.Name, row.Label, kind.Description, row.Limit, kind.OnlyOffline ? "only offline" : string.Empty }
+                .Concat(details.Select(d => d.Text)));
         return row;
     }
 
     /// <summary>Short name of a version-dependent feature for the version note.</summary>
     private static string ShortFeature(TiaVersionCapabilities.Feature feature)
     {
+        if (FeatureShortNames.TryGetValue(feature.Id, out var shortName))
+        {
+            return shortName;
+        }
+
         if (feature.Scope != null)
         {
             var cut = feature.Scope.IndexOf(';');
@@ -234,7 +289,7 @@ public partial class CapabilitiesDialog
             case "Network":
                 return "HARDWARE & NETWORK";
             case "UMAC":
-                return "USER MANAGEMENT (UMAC)";
+                return "USER MANAGEMENT";
             default:
                 return area.ToUpperInvariant();
         }
@@ -255,7 +310,7 @@ public partial class CapabilitiesDialog
                 Badge = "LIVE",
                 Value = Count(live),
                 ValueSuffix = "/ " + Count(total) + " kinds",
-                Caption = Count(opennessOps) + " operations, read to delete",
+                Caption = Count(opennessOps) + " ops, read to delete",
                 Tip = "Openness reads and changes these object kinds in the open TIA Portal: create, change and delete included."
             },
             new Tile
@@ -264,17 +319,17 @@ public partial class CapabilitiesDialog
                 Badge = "OFFLINE",
                 Value = Count(total),
                 ValueSuffix = "/ " + Count(total) + " kinds",
-                Caption = Count(offlineOps) + " operations cover every kind",
+                Caption = Count(offlineOps) + " ops cover all kinds",
                 Tip = "TiaProjectFile reads every object kind from the saved V19 to V21 project file, without TIA Portal, "
                       + "with generic operations (list, get, search, content) and objectKind. It never changes the file."
             },
             new Tile
             {
                 Title = "ONLY OFFLINE",
-                Badge = "OPENPEDATA",
+                Badge = "OFFLINE",
                 Value = Count(offlineOnly.Count),
                 ValueSuffix = "kinds",
-                Caption = string.Join(", ", offlineOnly),
+                Caption = string.Join(", ", _kindRows.Where(r => r.OnlyOffline).Select(r => r.Name)),
                 Tip = "Openness has no API for these kinds; OpenPEData reads them from the file: " + string.Join(", ", offlineOnly) + "."
             }
         };
@@ -333,7 +388,7 @@ public partial class CapabilitiesDialog
             return false;
         }
 
-        if (AreaUmac.IsChecked == true && row.Area != "USER MANAGEMENT (UMAC)")
+        if (AreaUmac.IsChecked == true && row.Area != "USER MANAGEMENT")
         {
             return false;
         }

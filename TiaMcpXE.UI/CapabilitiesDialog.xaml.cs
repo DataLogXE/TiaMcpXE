@@ -441,6 +441,12 @@ public partial class CapabilitiesDialog : Window
 
     private void OnMainViewChanged(object sender, RoutedEventArgs e)
     {
+        if (FilterBox != null && FilterBox.Text.Length > 0)
+        {
+            // Each view searches its own rows: a search of one view would only empty the other.
+            FilterBox.Text = string.Empty;
+        }
+
         ApplyMainView();
     }
 

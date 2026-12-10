@@ -206,35 +206,75 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
         </Style>
 
-        <!-- Object kind cell: name, objectKind and an "only offline" chip; hover shows the operations of both engines. -->
+        <!-- Object kind tooltip: title, description, per action the Openness operations by tool, then OpenPEData. -->
+        <ToolTip x:Key="KindToolTip"
+                 x:Shared="False"
+                 Placement="Right"
+                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+            <StackPanel MaxWidth="460">
+                <TextBlock FontWeight="SemiBold" FontSize="13">
+                    <Run Text="{Binding Label, Mode=OneWay}" />
+                    <Run Text="{Binding Name, Mode=OneWay}" FontFamily="Cascadia Mono, Consolas, Courier New" FontWeight="Normal" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" />
+                </TextBlock>
+                <TextBlock Margin="0,3,0,6" Text="{Binding Description}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextMuted}" />
+                <ItemsControl ItemsSource="{Binding Details}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="78" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Caption" Text="{Binding Caption}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Success}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" LineHeight="16" />
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Offline}" Value="True">
+                                    <Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ToolTip>
+
+        <!-- Object kind cell: name, objectKind and an "only offline" chip on one line. -->
         <DataTemplate x:Key="KindCellTemplate">
-            <StackPanel ToolTip="{Binding Details}"
+            <StackPanel Orientation="Horizontal"
+                        ToolTip="{StaticResource KindToolTip}"
                         ToolTipService.ShowDuration="60000"
                         ToolTipService.InitialShowDelay="350"
                         Cursor="Help"
                         Background="Transparent">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Label}" FontSize="12" />
-                    <Border Margin="6,0,0,0"
-                            Padding="5,0,5,1"
-                            CornerRadius="4"
-                            VerticalAlignment="Center"
-                            BorderThickness="1"
-                            BorderBrush="{DynamicResource Brush.AccentBorder}"
-                            Visibility="{Binding OnlyOffline, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="only offline" FontSize="10" Foreground="{DynamicResource Brush.Accent}" />
-                    </Border>
-                </StackPanel>
-                <TextBlock Text="{Binding Name}" FontSize="11" FontFamily="Cascadia Mono, Consolas, Courier New" Foreground="{DynamicResource Brush.TextMuted}" />
+                <TextBlock Text="{Binding Label}" FontSize="12" />
+                <TextBlock Margin="6,0,0,0" Text="{Binding Name}" FontSize="11" VerticalAlignment="Center"
+                           FontFamily="Cascadia Mono, Consolas, Courier New" Foreground="{DynamicResource Brush.TextMuted}" />
+                <Border Margin="6,0,0,0"
+                        Padding="5,0,5,1"
+                        CornerRadius="4"
+                        VerticalAlignment="Center"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource Brush.AccentBorder}"
+                        Visibility="{Binding OnlyOffline, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="only offline" FontSize="10" Foreground="{DynamicResource Brush.Accent}" />
+                </Border>
             </StackPanel>
         </DataTemplate>
+
+        <Style x:Key="NoteTrimTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="ToolTip" Value="{Binding Limit}" />
+        </Style>
 
         <Style x:Key="TileStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderSubtle}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="14,10,14,11" />
+            <Setter Property="Padding" Value="12,8,12,9" />
             <Setter Property="Margin" Value="0,0,10,0" />
         </Style>
 
@@ -261,7 +301,7 @@
         </Grid.RowDefinitions>
 
         <!-- Title -->
-        <DockPanel Margin="24,20,24,14">
+        <DockPanel Margin="24,16,24,12">
             <Border DockPanel.Dock="Right"
                     Margin="16,0,0,0"
                     Padding="3"
@@ -304,7 +344,7 @@
         <!-- Summary tiles: engines first, then one tile per TIA Portal version -->
         <ItemsControl x:Name="TileStrip"
                       Grid.Row="1"
-                      Margin="24,0,14,14"
+                      Margin="24,0,14,12"
                       Focusable="False"
                       AutomationProperties.Name="Summary">
             <ItemsControl.ItemsPanel>
@@ -335,7 +375,7 @@
                                                Foreground="{DynamicResource Brush.Accent}" />
                                 </Border>
                             </DockPanel>
-                            <TextBlock Margin="0,4,0,0" FontSize="22" FontWeight="SemiBold">
+                            <TextBlock Margin="0,2,0,0" FontSize="19" FontWeight="SemiBold">
                                 <Run Text="{Binding Value, Mode=OneWay}" />
                                 <Run Text="{Binding ValueSuffix, Mode=OneWay}" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource Brush.TextMuted}" />
                             </TextBlock>
@@ -557,7 +597,7 @@
                           FontSize="12"
                           VirtualizingPanel.IsVirtualizing="True"
                           VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                          VirtualizingPanel.ScrollUnit="Pixel"
+                          VirtualizingPanel.ScrollUnit="Item"
                           ColumnHeaderStyle="{StaticResource MatrixHeaderStyle}"
                           CellStyle="{StaticResource MatrixCellStyle}"
                           RowStyle="{StaticResource MatrixRowStyle}">
@@ -569,12 +609,7 @@
                                             BorderBrush="{DynamicResource Brush.BorderSubtle}"
                                             BorderThickness="0,0,0,1"
                                             Padding="10,6">
-                                        <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}">
-                                            <Run Text="{Binding Name, Mode=OneWay}" />
-                                            <Run Text=" · " />
-                                            <Run Text="{Binding ItemCount, Mode=OneWay}" />
-                                            <Run Text="kinds" />
-                                        </TextBlock>
+                                        <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" />
                                     </Border>
                                 </DataTemplate>
                             </GroupStyle.HeaderTemplate>
