@@ -20,7 +20,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="OpenPEData" Version="0.0.2" />
+    <!-- contentFiles excluded: the zlib dictionaries (LGPL-3.0) are only used by OpenPEData.Online, which TiaMcpXE does not call -->
+    <PackageReference Include="OpenPEData" Version="0.0.4" ExcludeAssets="contentFiles" />
   </ItemGroup>
 
 </Project>

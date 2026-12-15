@@ -55,6 +55,7 @@ internal static class ReaderOperations
             "kinds" => ReaderObjects.Kinds(Root(project, cancellationToken), request),
             "list" => ReaderObjects.List(Root(project, cancellationToken), request),
             "get" => ReaderObjects.Get(Root(project, cancellationToken), request),
+            "render" => ReaderRender.Run(Root(project, cancellationToken), request),
             "verify" => project.Verify(cancellationToken),
             _ => throw new ReaderArgumentException("Unknown operation '" + request.Operation + "'.")
         };

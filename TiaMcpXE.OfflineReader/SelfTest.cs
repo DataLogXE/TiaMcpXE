@@ -89,6 +89,7 @@ internal static class SelfTest
                 {
                     "kinds" => ReaderObjects.Kinds(tree, request),
                     "get" => ReaderObjects.Get(tree, request),
+                    "render" => ReaderRender.Run(tree, request),
                     _ => ReaderObjects.List(tree, request)
                 };
             default:

@@ -65,7 +65,9 @@ namespace TiaMcpXE.Tests
           ""version"": ""1.0.0"",
           ""state"": ""Committed"",
           ""isDefault"": true,
-          ""scripts"": 3,
+          ""scripts"": 5,
+          ""scriptsListed"": 4,
+          ""scriptsSkipped"": [ { ""name"": ""Script_9"", ""kind"": 2, ""reason"": ""no parent object"" } ],
           ""content"": {
             ""width"": 100,
             ""height"": 40,
@@ -73,12 +75,18 @@ namespace TiaMcpXE.Tests
               {
                 ""name"": ""btnStart"",
                 ""type"": ""HmiButton"",
-                ""properties"": { ""Left"": 0 },
+                ""layerIndex"": 1,
+                ""properties"": { ""Left"": 0, ""_TypeId"": 900 },
+                ""parts"": { ""0x021c Font"": { ""_TypeId"": 20034 } },
                 ""dynamizations"": [ { ""property"": ""Visible"", ""type"": ""Script"", ""code"": ""return Faceplate.Properties.Enabled;"" } ],
                 ""events"": [ { ""name"": ""OnTapped"", ""language"": ""JavaScript"", ""code"": ""Tags(\""Start\"").Write(true);"", ""references"": { ""1"": ""Start"" } } ]
               }
             ],
             ""interface"": { ""present"": true, ""properties"": [ { ""name"": ""Enabled"", ""dataType"": ""Bool"" } ] },
+            ""layers"": [ ""Ebene_0"", ""Ebene_1"", ""Ebene_2"", ""Buttons"" ],
+            ""activeLayer"": ""Ebene_0"",
+            ""events"": [ { ""name"": ""OnLoaded"", ""kind"": ""Faceplate.Event"", ""language"": ""JavaScript"", ""code"": ""Tags(\""Motor.speed\"").Write(0);"" } ],
+            ""dynamizations"": [ { ""property"": ""#3502"", ""type"": ""Script"", ""code"": ""return 1;"", ""trigger"": { ""type"": ""Tags"", ""tags"": [ ""Motor.speed"" ] } } ],
             ""scriptModule"": {
               ""language"": ""JavaScript"",
               ""globalDefinitions"": {
@@ -208,17 +216,91 @@ namespace TiaMcpXE.Tests
 
             Assert.AreEqual("1.0.0", version.GetProperty("version").GetString());
             CollectionAssert.AreEquivalent(
-                new[] { "event OnTapped", "dynamization Visible", "globalDefinitions.dynamizations" },
+                new[] { "event OnTapped", "dynamization Visible", "event OnLoaded", "dynamization #3502", "globalDefinitions.dynamizations" },
                 scripts.Select(s => s.GetProperty("trigger").GetString()).ToArray(),
-                "item events, dynamization scripts and non-empty global definitions; the empty template is left out");
+                "item and faceplate events, dynamization scripts and non-empty global definitions; the empty template is left out");
             var global = scripts.Single(s => s.GetProperty("trigger").GetString() == "globalDefinitions.dynamizations");
             StringAssert.Contains(global.GetProperty("codeResolved").GetString(), "return Tools.Limit;");
+            Assert.IsTrue(global.TryGetProperty("code", out _), "the raw text stays where it differs");
+            var loaded = scripts.Single(s => s.GetProperty("trigger").GetString() == "event OnLoaded");
+            Assert.AreEqual("faceplate", loaded.GetProperty("source").GetString());
+            Assert.AreEqual("Tags(\"Motor.speed\").Write(0);", loaded.GetProperty("codeResolved").GetString());
+            Assert.IsFalse(loaded.TryGetProperty("code", out _), "code only where it differs from codeResolved");
+            var property = scripts.Single(s => s.GetProperty("trigger").GetString() == "dynamization #3502");
+            Assert.AreEqual("Motor.speed", property.GetProperty("triggeredBy").GetProperty("tags")[0].GetString());
+            Assert.IsTrue(scripts.All(s => s.TryGetProperty("codeResolved", out _)), "every script has codeResolved");
 
             var count = version.GetProperty("scriptCount");
-            Assert.AreEqual(3, count.GetProperty("inFile").GetInt32());
-            Assert.AreEqual(2, count.GetProperty("listed").GetInt32());
+            Assert.AreEqual(5, count.GetProperty("inFile").GetInt32());
+            Assert.AreEqual(4, count.GetProperty("listed").GetInt32());
             Assert.AreEqual(1, count.GetProperty("skipped").GetInt32());
+            Assert.AreEqual("no parent object", count.GetProperty("skippedScripts")[0].GetProperty("reason").GetString());
             Assert.AreEqual("Start", faceplate.GetProperty("instances").GetProperty("items")[0].GetProperty("screen").GetString());
+        }
+
+        [TestMethod]
+        public async Task GetFaceplateLeavesOutInternalKeysAndUnusedLayers()
+        {
+            var data = await ObjectsAsync("get", ("objectKind", "faceplate"), ("name", "FP_Motor"));
+            var version = data.GetProperty("items")[0].GetProperty("version");
+            var item = version.GetProperty("items")[0];
+            Assert.IsFalse(item.TryGetProperty("parts", out _), "parts only with includeKeys");
+            Assert.IsFalse(item.GetProperty("properties").TryGetProperty("_TypeId", out _));
+            var layers = version.GetProperty("layers").EnumerateArray().Select(l => l.GetProperty("name").GetString()).ToArray();
+            CollectionAssert.AreEqual(new[] { "Ebene_1", "Buttons" }, layers, "the layer in use and the renamed one");
+            Assert.AreEqual(4, version.GetProperty("layerCount").GetInt32());
+
+            var keys = await ObjectsAsync("get", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("includeKeys", "true"));
+            var full = keys.GetProperty("items")[0].GetProperty("version");
+            Assert.IsTrue(full.GetProperty("items")[0].TryGetProperty("parts", out _));
+            Assert.AreEqual(4, full.GetProperty("layers").GetArrayLength());
+        }
+
+        [TestMethod]
+        public async Task FieldsTakePathsDeeperNamesAndReportUnknownOnes()
+        {
+            var nested = await ObjectsAsync("get", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("fields", "scripts"));
+            var item = nested.GetProperty("items")[0];
+            Assert.AreEqual(5, item.GetProperty("version").GetProperty("scripts").GetArrayLength(), "scripts is found under version");
+            Assert.IsFalse(nested.TryGetProperty("unknownFields", out _));
+
+            var path = await ObjectsAsync("get", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("fields", "version.scriptCount,defaultVersion"));
+            var projected = path.GetProperty("items")[0];
+            Assert.AreEqual("1.0.0", projected.GetProperty("defaultVersion").GetString());
+            Assert.AreEqual(5, projected.GetProperty("version").GetProperty("scriptCount").GetProperty("inFile").GetInt32());
+            Assert.IsFalse(projected.GetProperty("version").TryGetProperty("scripts", out _));
+
+            var unknown = await ObjectsAsync("get", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("fields", "scripts,bogus"));
+            Assert.AreEqual("bogus", unknown.GetProperty("unknownFields")[0].GetString());
+            var valid = unknown.GetProperty("validFields").EnumerateArray().Select(v => v.GetString()).ToList();
+            CollectionAssert.Contains(valid, "version");
+            CollectionAssert.Contains(valid, "version.scripts");
+        }
+
+        [TestMethod]
+        public async Task RenderWritesAnSvgFilePerObject()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "TiaMcpXE", "RenderTests", Guid.NewGuid().ToString("N"));
+            try
+            {
+                var data = await ObjectsAsync("render", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("targetPath", folder), ("inline", "true"));
+                var item = data.GetProperty("items")[0];
+                var file = item.GetProperty("file").GetString();
+                Assert.AreEqual(Path.Combine(folder, "FP_Motor.svg"), file);
+                StringAssert.Contains(File.ReadAllText(file), "<svg");
+                StringAssert.Contains(item.GetProperty("svg").GetString(), "<svg");
+                Assert.AreEqual(100, item.GetProperty("width").GetInt32());
+
+                var wrongKind = await ExpectToolErrorAsync(ObjectsAsync("render", ("objectKind", "block"), ("name", "Main"), ("targetPath", folder)));
+                StringAssert.Contains(wrongKind.Message, "screen or faceplate");
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
         }
 
         [TestMethod]

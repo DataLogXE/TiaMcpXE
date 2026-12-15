@@ -30,6 +30,14 @@ OpenPEData (reads TIA Portal project files; used by TiaMcpXE.OfflineReader.exe)
   Not under the MIT License: distributed unchanged under the Mozilla Public License 2.0
   (https://www.mozilla.org/MPL/2.0/); its source code is available at the address above.
 
+HarpoS7 (compiled into OpenPEData.dll by OpenPEData; used there for online access, which TiaMcpXE does not call)
+  Copyright (c) 2024 bonk
+  https://github.com/bonk-dev/HarpoS7
+
+BouncyCastle.Cryptography (used by OpenPEData)
+  Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc.
+  https://github.com/bcgit/bc-csharp
+
 Siemens TIA Portal Openness and S7-PLCSIM
   TiaMcpXE does not include any Siemens software. The TIA Portal Openness assemblies and the S7-PLCSIM simulation
   runtime are proprietary Siemens software and are not covered by the license of TiaMcpXE (MPL-2.0). TiaMcpXE loads

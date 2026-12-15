@@ -131,6 +131,7 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "version", args.Get("version", null));
                     Pass(readerArguments, "maxItems", args.Get("maxItems", null));
                     Pass(readerArguments, "maxInstances", args.Get("maxInstances", null));
+                    Pass(readerArguments, "includeKeys", args.Get("includeKeys", null));
                     Pass(readerArguments, "cursor", args.Get("cursor", null));
                     break;
                 case "projectfile.search":
@@ -166,6 +167,20 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "name", args.Get("name", null));
                     Pass(readerArguments, "kinds", args.Get("kinds", null));
                     exportTarget = args.Get("targetPath", null);
+                    break;
+                case "projectfile.render":
+                    operation = "render";
+                    Pass(readerArguments, "objectKind", Required(args.Get("objectKind", null), "objectKind", "screen or faceplate"));
+                    Pass(readerArguments, "name", Required(args.Get("name", null), "name", "one name, a JSON array of names or a wildcard (TiaProjectFile(list) shows the names)"));
+                    Pass(readerArguments, "device", args.Get("device", null));
+                    Pass(readerArguments, "version", args.Get("version", null));
+                    Pass(readerArguments, "scale", args.Get("scale", null));
+                    Pass(readerArguments, "language", args.Get("language", null));
+                    Pass(readerArguments, "runtimeVisibility", args.Get("runtimeVisibility", null));
+                    Pass(readerArguments, "inScreenWindow", args.Get("inScreenWindow", null));
+                    Pass(readerArguments, "inline", args.Get("inline", null));
+                    exportTarget = args.Get("targetPath", null)
+                        ?? Path.Combine(Path.GetTempPath(), "TiaMcpXE", "render", DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture));
                     break;
                 case "projectfile.verify":
                     operation = "verify";

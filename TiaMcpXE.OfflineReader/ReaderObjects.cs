@@ -48,8 +48,10 @@ internal static class ReaderObjects
     {
         var kind = ObjectCatalog.Require(request.Text("objectKind"));
         var entries = Select(root, kind, request, required: false);
-        var fields = Fields(request.Text("fields"));
-        return Page(entries, request, DefaultListItems, kind, e => Project(Summary(e), fields));
+        var fields = FieldProjection.Parse(request.Text("fields"));
+        var result = Page(entries, request, DefaultListItems, kind, e => fields?.Apply(Summary(e)) ?? Summary(e));
+        fields?.Report(result);
+        return result;
     }
 
     /// <summary>get: the objects of one kind in detail (summary, interface or full), paged.</summary>
@@ -68,15 +70,31 @@ internal static class ReaderObjects
         }
 
         var entries = Select(root, kind, request, required: true);
-        var fields = Fields(request.Text("fields"));
+        var fields = FieldProjection.Parse(request.Text("fields"));
         var include = Include(request.Text("include"));
-        var result = Page(entries, request, DefaultGetItems, kind, e => Project(Detail(root, e, detail, request, include), fields));
+        var result = Page(entries, request, DefaultGetItems, kind, e =>
+        {
+            var node = Detail(root, e, detail, request, include);
+            return fields?.Apply(node) ?? node;
+        });
         result["detail"] = detail;
+        fields?.Report(result);
         return result;
     }
 
+    /// <summary>The objects of the kind that name (required) and device select; NOT_FOUND names other kinds with the name.</summary>
+    internal static List<CatalogEntry> SelectEntries(JsonObject root, CatalogKind kind, ReaderRequest request)
+    {
+        if (request.Text("name") == null)
+        {
+            throw new ReaderArgumentException("name is required: one name, a JSON array of names or a wildcard (list shows the names).");
+        }
+
+        return Select(root, kind, request, required: true, operation: "render");
+    }
+
     /// <summary>The objects of the kind that match name and device; NOT_FOUND names other kinds that have the name.</summary>
-    private static List<CatalogEntry> Select(JsonObject root, CatalogKind kind, ReaderRequest request, bool required)
+    private static List<CatalogEntry> Select(JsonObject root, CatalogKind kind, ReaderRequest request, bool required, string operation = "get")
     {
         var device = request.Text("device");
         var all = ObjectCatalog.Objects(root, kind, device).ToList();
@@ -93,18 +111,22 @@ internal static class ReaderObjects
             return matches;
         }
 
-        throw NotFound(root, kind.Name, names, all.Select(e => e.Name), device);
+        throw NotFound(root, kind.Name, names, all.Select(e => e.Name), device, operation);
     }
 
     /// <summary>NOT_FOUND with the kinds that do have an object of that name.</summary>
-    internal static ReaderNotFoundException NotFound(JsonObject root, string kind, NameSelector names, IEnumerable<string> available, string? device)
+    internal static ReaderNotFoundException NotFound(JsonObject root, string kind, NameSelector names, IEnumerable<string> available, string? device, string operation = "get")
     {
-        var elsewhere = ObjectCatalog.FindByName(root, names, kind).Take(8).ToList();
+        var elsewhere = ObjectCatalog.FindByName(root, names, kind)
+            .Where(e => operation != "render" || e.Kind == "screen" || e.Kind == "faceplate")
+            .Take(8)
+            .ToList();
         var message = "No " + kind + " '" + names.Text + "'" + (device == null ? string.Empty : " in '" + device + "'") + ".";
         if (elsewhere.Count > 0)
         {
             message += " Found as: " + string.Join("; ", elsewhere.Select(e => e.Kind + " '" + e.Name + "'" + (e.Owner == null ? string.Empty : " (" + e.Owner + ")")))
-                + ". Read it with TiaProjectFile(get) with objectKind=" + elsewhere[0].Kind + " and name=" + elsewhere[0].Name + ".";
+                + ". " + (operation == "render" ? "Draw" : "Read") + " it with TiaProjectFile(" + operation + ") with objectKind=" + elsewhere[0].Kind
+                + " and name=" + elsewhere[0].Name + ".";
         }
         else
         {
@@ -297,13 +319,6 @@ internal static class ReaderObjects
         return node;
     }
 
-    /// <summary>fields: comma-separated or JSON array of top-level keys to keep; null keeps all.</summary>
-    internal static HashSet<string>? Fields(string? text)
-    {
-        var list = SplitList(text, "fields");
-        return list == null ? null : new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
-    }
-
     private static HashSet<string> Include(string? text)
     {
         return new HashSet<string>(SplitList(text, "include") ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
@@ -335,25 +350,5 @@ internal static class ReaderObjects
 
         var list = parts.Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
         return list.Count == 0 ? null : list;
-    }
-
-    /// <summary>Keeps the given top-level keys (name and owner always stay).</summary>
-    internal static JsonNode Project(JsonNode node, HashSet<string>? fields)
-    {
-        if (fields == null || node is not JsonObject item)
-        {
-            return node;
-        }
-
-        var kept = new JsonObject();
-        foreach (var pair in item)
-        {
-            if (fields.Contains(pair.Key) || pair.Key == "name" || pair.Key == "owner")
-            {
-                kept[pair.Key] = pair.Value?.DeepClone();
-            }
-        }
-
-        return kept;
     }
 }

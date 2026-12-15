@@ -42,6 +42,9 @@ namespace TiaMcpXE.Bridge
         private const string PProjectFileObjectKind =
             "Object kind such as faceplate, block, screen, hmiTag or discreteAlarm (see kinds).";
 
+        private const string PProjectFileFields =
+            "Optional fields to keep: top-level names, paths such as version.scripts, or a name that occurs deeper.";
+
         /// <summary>Kinds of objects that TiaProjectFile reads and Openness does not offer, for the tool description.</summary>
         private const string ProjectFileOnlyFromFile =
             "Only here: faceplate types with scripts, memory per block, library type kinds, styles.";
@@ -121,7 +124,7 @@ namespace TiaMcpXE.Bridge
                             Param("objectKind", PProjectFileObjectKind),
                             Param("name", "Optional name, list or wildcard."),
                             Param("device", PProjectFileDevice),
-                            Param("fields", "Optional fields to keep."),
+                            Param("fields", PProjectFileFields),
                             Param("maxItems", PProjectFileMaxItems),
                             Param("cursor", PProjectFileCursor))),
                     ReadOnlyOp(
@@ -129,22 +132,49 @@ namespace TiaMcpXE.Bridge
                         ProjectFilePrefix + "get",
                         "objects of any kind in detail",
                         "Objects of one objectKind by name (name, JSON array, wildcard). detail summary, interface (no networks or "
-                        + "image data) or full. Scripts have code and codeResolved (as the TIA editor shows it). objectKind "
-                        + "faceplate: one faceplate type in one answer (interface, local tags, items, scripts[] with scriptCount, "
-                        + "dependsOn/usedBy, instances). NOT_FOUND names the kind that has the name. "
-                        + "Returns: get.count, get.items[], get.missing[], get.nextCursor.",
+                        + "image data) or full. Every script has codeResolved (as the TIA editor shows it); code, the raw text, only "
+                        + "where it differs. objectKind faceplate: one faceplate type in one answer (interface, local tags, items, "
+                        + "scripts[] of the items and of the faceplate itself (source faceplate: OnLoaded, property dynamizations "
+                        + "with triggeredBy) with scriptCount, layers in use, dependsOn/usedBy, instances); includeKeys adds the "
+                        + "internal parts and all layers. NOT_FOUND names the kind that has the name. fields with names that match "
+                        + "nothing returns unknownFields and validFields. "
+                        + "Returns: get.count, get.items[], get.missing[], get.nextCursor, get.unknownFields[].",
                         Req("objectKind", "name"),
                         ProjectFileParameters(
                             Param("objectKind", PProjectFileObjectKind),
                             Param("name", "Name, JSON array of names or wildcard."),
                             Param("device", PProjectFileDevice),
                             Param("detail", "Optional summary, interface or full (default)."),
-                            Param("fields", "Optional fields to keep."),
+                            Param("fields", PProjectFileFields),
                             Param("include", "Optional (faceplate): instanceInterface."),
+                            Param("includeKeys", "Optional true (faceplate): internal parts and all layers."),
                             Param("version", "Optional (faceplate): version or all."),
                             Param("maxInstances", "Optional (faceplate): default 50."),
                             Param("maxItems", PProjectFileMaxItems),
                             Param("cursor", PProjectFileCursor))),
+                    ReadOnlyOp(
+                        "render",
+                        ProjectFilePrefix + "render",
+                        "screen or faceplate as SVG image",
+                        "Draws screens (WinCC Unified and Classic) or Unified faceplate types as SVG images from the saved project, "
+                        + "with design-time values (no runtime values): one file per object in targetPath (default a new folder "
+                        + "under %TEMP%\\TiaMcpXE\\render). objectKind screen (device: HMI name when a screen name exists in "
+                        + "several HMIs) or faceplate (version: default version unless given). name: name, JSON array or wildcard, "
+                        + "at most 50 per call. Items the renderer cannot draw are drawn as a frame and named in notRendered[]. "
+                        + "inline true also returns the SVG text. "
+                        + "Returns: render.targetPath, render.items[].file, .width, .height, .notRendered[], render.failed[].",
+                        Req("objectKind", "name"),
+                        ProjectFileParameters(
+                            Param("objectKind", "screen or faceplate."),
+                            Param("name", "Name, JSON array of names or wildcard."),
+                            Param("device", PProjectFileDevice),
+                            Param("version", "Optional (faceplate): version."),
+                            Param("scale", "Optional 0.1 to 8, default 1."),
+                            Param("language", "Optional text language, e.g. en-US."),
+                            Param("runtimeVisibility", "Optional true leaves out items with Visible false."),
+                            Param("inScreenWindow", "Optional true draws a screen inside the screen window that shows it."),
+                            Param("inline", "Optional true returns the SVG text as well."),
+                            Param("targetPath", "Optional folder outside the project for the SVG files."))),
                     ReadOnlyOp(
                         "content",
                         ProjectFilePrefix + "content",
