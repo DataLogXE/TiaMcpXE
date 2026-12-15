@@ -304,6 +304,106 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public async Task RenderReturnsTheItemTreeAndTellsWhenItReplacedAFile()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "TiaMcpXE", "RenderTests", Guid.NewGuid().ToString("N"));
+            try
+            {
+                var first = await ObjectsAsync("render", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("targetPath", folder), ("elements", "true"));
+                var item = first.GetProperty("items")[0];
+                Assert.IsFalse(item.TryGetProperty("replacedFile", out _), "the folder was empty");
+                Assert.IsFalse(item.TryGetProperty("svg", out _), "the SVG text only with inline");
+                Assert.AreEqual(1, item.GetProperty("elementCount").GetInt32());
+                var element = item.GetProperty("elements")[0];
+                Assert.AreEqual("btnStart", element.GetProperty("name").GetString());
+                Assert.AreEqual("HmiButton", element.GetProperty("type").GetString());
+                Assert.AreEqual(0, element.GetProperty("left").GetDouble());
+                Assert.IsFalse(element.TryGetProperty("properties", out _), "properties only with elementProperties");
+
+                var second = await ObjectsAsync("render", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("targetPath", folder), ("elements", "true"), ("elementProperties", "true"));
+                var again = second.GetProperty("items")[0];
+                Assert.IsTrue(again.GetProperty("replacedFile").GetBoolean(), "the file of the first call was replaced");
+                Assert.IsTrue(again.GetProperty("elements")[0].TryGetProperty("properties", out _));
+                Assert.AreEqual(1, Directory.GetFiles(folder).Length);
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [TestMethod]
+        public async Task RenderOfAVersionThatDoesNotExistSaysSoAndScreensAreDrawnToo()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "TiaMcpXE", "RenderTests", Guid.NewGuid().ToString("N"));
+            try
+            {
+                var missing = await ExpectToolErrorAsync(ObjectsAsync("render", ("objectKind", "faceplate"), ("name", "FP_Motor"), ("version", "9.9.9"), ("targetPath", folder)));
+                StringAssert.Contains(missing.Message, "No image could be drawn");
+                StringAssert.Contains(missing.Message, "9.9.9");
+
+                var screen = await ObjectsAsync("render", ("objectKind", "screen"), ("name", "Start"), ("targetPath", folder));
+                var file = screen.GetProperty("items")[0].GetProperty("file").GetString();
+                Assert.AreEqual(Path.Combine(folder, "HMI_1_Start.svg"), file, "a screen file carries the HMI name");
+                StringAssert.Contains(File.ReadAllText(file), "<svg");
+
+                var noName = await ExpectToolErrorAsync(ObjectsAsync("render", ("objectKind", "screen"), ("targetPath", folder)));
+                StringAssert.Contains(noName.Message, "name is required");
+                var scale = await ExpectToolErrorAsync(ObjectsAsync("render", ("objectKind", "screen"), ("name", "Start"), ("scale", "20"), ("targetPath", folder)));
+                StringAssert.Contains(scale.Message, "0.1 to 8");
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [TestMethod]
+        public async Task ListTakesFieldsAndReportsUnknownOnes()
+        {
+            var list = await ObjectsAsync("list", ("objectKind", "faceplate"), ("fields", "defaultVersion,bogus"));
+            var item = list.GetProperty("items")[0];
+            Assert.AreEqual("FP_Motor", item.GetProperty("name").GetString(), "name always stays");
+            Assert.AreEqual("1.0.0", item.GetProperty("defaultVersion").GetString());
+            Assert.IsFalse(item.TryGetProperty("folderPath", out _));
+            Assert.AreEqual("bogus", list.GetProperty("unknownFields")[0].GetString());
+            CollectionAssert.Contains(list.GetProperty("validFields").EnumerateArray().Select(v => v.GetString()).ToList(), "folderPath");
+        }
+
+        [TestMethod]
+        public async Task OnlineArgumentsTakeListsReferencesAndNames()
+        {
+            var array = await SelfTestAsync(("mode", "onlineArguments"), ("variables", "[\"%M10.0\", \"Data.Axis[1,2].Position\"]"));
+            Assert.AreEqual("Data.Axis[1,2].Position", array.GetProperty("variables")[1].GetString());
+            var plain = await SelfTestAsync(("mode", "onlineArguments"), ("variables", "Motor_On, Data.Axis[1,2].Position; \"Data\".Speed"));
+            CollectionAssert.AreEqual(
+                new[] { "Motor_On", "Data.Axis[1,2].Position", "\"Data\".Speed" },
+                plain.GetProperty("variables").EnumerateArray().Select(v => v.GetString()).ToArray(),
+                "a comma inside the brackets of an array index does not split");
+
+            var values = await SelfTestAsync(("mode", "onlineArguments"), ("values", "{\"Motor_On\":true,\"Data.Speed\":42,\"Data.Time\":\"T#2s\"}"));
+            Assert.AreEqual("TRUE", values.GetProperty("values").GetProperty("Motor_On").GetString());
+            Assert.AreEqual("42", values.GetProperty("values").GetProperty("Data.Speed").GetString());
+            Assert.AreEqual("T#2s", values.GetProperty("values").GetProperty("Data.Time").GetString());
+            var noObject = await ExpectToolErrorAsync(SelfTestAsync(("mode", "onlineArguments"), ("values", "Motor_On=1")));
+            StringAssert.Contains(noObject.Message, "JSON object");
+            var nested = await ExpectToolErrorAsync(SelfTestAsync(("mode", "onlineArguments"), ("values", "{\"Data\":{\"Speed\":1}}")));
+            StringAssert.Contains(nested.Message, "elementary");
+
+            var byReference = await SelfTestAsync(("mode", "onlineArguments"), ("block", "fb 12, DB5"));
+            CollectionAssert.AreEqual(new[] { "FB12", "DB5" }, byReference.GetProperty("blocks").EnumerateArray().Select(v => v.GetString()).ToArray());
+            var byName = await SelfTestAsync(("mode", "onlineArguments"), ("block", "[\"Motor*\", \"main\", \"Nope\"]"));
+            CollectionAssert.AreEqual(new[] { "OB1", "FB12", "FB13" }, byName.GetProperty("blocks").EnumerateArray().Select(v => v.GetString()).ToArray());
+            Assert.AreEqual("Nope", byName.GetProperty("missing")[0].GetString(), "a name without a block is reported, a wildcard is not");
+        }
+
+        [TestMethod]
         public async Task NotFoundNamesTheKindThatHasTheName()
         {
             var ex = await ExpectToolErrorAsync(ObjectsAsync("get", ("objectKind", "screen"), ("name", "FP_Motor")));

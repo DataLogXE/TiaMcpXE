@@ -25,9 +25,14 @@ window.
 - **Reads projects without TIA Portal.** `TiaProjectFile` reads every object kind of the Openness tools (blocks, tags,
   screens, HMI tags and alarms, text lists, library types, hardware, network, users) straight from the project file or
   archive, also Unified faceplate types with their scripts, which Openness does not offer. The project stays loaded
-  between calls, so follow-up questions answer in milliseconds.
+  between calls, so follow-up questions answer in milliseconds. It also draws screens and faceplates as SVG images
+  and returns LAD and FBD networks as SimaticML.
+- **Talks to the CPU without TIA Portal.** `TiaPlcOnline` connects directly to a real or simulated S7-1200 or S7-1500
+  CPU: operating state, blocks with source, data block values, PLC tags, watching values, diagnostic buffer, alarms,
+  hardware, PROFINET topology, program upload into files and program status of a block. It only reads, except
+  writing values and switching RUN or STOP, which each need an explicit confirmation in the call.
 - **Safe by default.**
-  - Online actions (go online, download, upload, online compare, loading start values) reach only the PLC addresses
+  - Online actions (go online, download, upload, online compare, loading start values, `TiaPlcOnline`) reach only the PLC addresses
     you allow in the safety settings.
   - The HTTP endpoint listens on `127.0.0.1` only and refuses requests from web pages (Origin, Host and content-type
     checks).
@@ -75,7 +80,7 @@ The ports can be changed in the window while the server is stopped, or with `--h
 | Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaVersionControl` |
 | Hardware | `TiaDevice`, `TiaDeviceItem`, `TiaCax` |
 | Network | `TiaNetwork`, `TiaNetworkSubnet`, `TiaNetworkNode`, `TiaNetworkIoSystem`, `TiaNetworkProvision` |
-| PLC | `TiaPlcSoftware`, `TiaPlcSim` |
+| PLC | `TiaPlcSoftware`, `TiaPlcSim`, `TiaPlcOnline` |
 | HMI | `TiaHmiUnified`, `TiaHmiClassic` |
 | Libraries | `TiaLibrary`, `TiaLibraryContent`, `TiaProjectLibrary` |
 | User management (UMAC) | `TiaUmacUser`, `TiaUmacRole`, `TiaUmacRight` |
@@ -100,7 +105,7 @@ The unit tests do not need TIA Portal. Tests against a live TIA Portal are skipp
 | `TiaMcpXE.UI` | Windows application (WPF): MCP endpoint, activity view, settings |
 | `TiaMcpXE.Bridge` | MCP protocol, tool registry and the TIA Portal Openness operations |
 | `TiaMcpXE.Worker` | Worker process for one TIA Portal session |
-| `TiaMcpXE.OfflineReader` | Reads TIA Portal project files without TIA Portal (based on OpenPEData) |
+| `TiaMcpXE.OfflineReader` | Reads TIA Portal project files and connects to a CPU without TIA Portal (based on OpenPEData) |
 | `TiaMcpXE.SetupLauncher` | Installer wrapper, built only by `scripts/Pack-TiaMcpUI.ps1` |
 | `TiaMcpXE.Tests` | Unit tests (MSTest) |
 

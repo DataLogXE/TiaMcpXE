@@ -81,6 +81,34 @@ internal static class SelfTest
             case "resolveScript":
                 // codeResolved of one script text.
                 return new JsonObject { ["codeResolved"] = ScriptText.Resolve(request.Text("text")) };
+            case "onlineArguments":
+                // How TiaPlcOnline reads its list arguments: variables, values and block, without a CPU.
+                var parsed = new JsonObject();
+                if (request.Text("variables") != null)
+                {
+                    parsed["variables"] = new JsonArray(ReaderOnline.Variables(request.Text("variables")).Select(v => (JsonNode)v).ToArray());
+                }
+
+                if (request.Text("values") != null)
+                {
+                    parsed["values"] = new JsonObject(ReaderOnline.Values(request.Text("values")).Select(v => new KeyValuePair<string, JsonNode?>(v.Key, v.Value)));
+                }
+
+                if (request.Text("block") != null)
+                {
+                    var selector = ReaderOnline.BlockSelector.Parse(request.Text("block")!);
+                    var sampleBlocks = new[]
+                    {
+                        new OpenPEData.Online.OnlineBlock("OB", 1, "Main", null),
+                        new OpenPEData.Online.OnlineBlock("FB", 12, "Motor", null),
+                        new OpenPEData.Online.OnlineBlock("FB", 13, "MotorGroup", null),
+                        new OpenPEData.Online.OnlineBlock("DB", 5, "Data", null)
+                    };
+                    parsed["blocks"] = new JsonArray(sampleBlocks.Where(selector.Matches).Select(b => (JsonNode)(b.Type + b.Number)).ToArray());
+                    parsed["missing"] = new JsonArray(selector.Missing(sampleBlocks).Select(m => (JsonNode)m).ToArray());
+                }
+
+                return parsed;
             case "objects":
                 // list, get, kinds or search-free catalog checks on a given tree instead of a project.
                 var tree = JsonNode.Parse(request.Text("tree") ?? "{}") as JsonObject

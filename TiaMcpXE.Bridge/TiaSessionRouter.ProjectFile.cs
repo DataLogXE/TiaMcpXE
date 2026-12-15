@@ -46,6 +46,25 @@ namespace TiaMcpXE.Bridge
             }
         }
 
+        /// <summary>TiaPlcOnline: answered by the host through the OfflineReader process; no TIA session takes part.</summary>
+        private async Task<object> ExecutePlcOnlineAsync(
+            string method,
+            StringLookupArgs args,
+            ITiaCallObserver observer,
+            CancellationToken cancellationToken)
+        {
+            observer?.OnStarted();
+            try
+            {
+                return await new TiaPlcOnlineOperations(_projectFile.Reader)
+                    .ExecuteAsync(method, args, observer as ITiaCallContextSink, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                observer?.OnCompleted();
+            }
+        }
+
         /// <summary>The session of a TIA Portal process when this server has one that is attached; null otherwise.</summary>
         private SessionEntry TryGetAttachedSession(int processId)
         {

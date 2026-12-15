@@ -254,7 +254,7 @@ public partial class CapabilitiesDialog : Window
             case McpOperationEngine.Openness:
                 return "Openness, live in TIA Portal";
             case McpOperationEngine.OpenPEData:
-                return "OpenPEData, offline from project files";
+                return "OpenPEData, without TIA Portal (project files, CPU)";
             default:
                 return "Built-in, answered by the server";
         }

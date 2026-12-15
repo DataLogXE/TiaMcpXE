@@ -171,7 +171,7 @@ namespace TiaMcpXE.Bridge
             try
             {
                 var request = BuildRequest(operation, path, arguments, options.TimeoutMs);
-                run = KeepProjectsOpen && !OneCallOperations.Contains(operation)
+                run = KeepProjectsOpen && !OneCallOperations.Contains(operation) && !IsOnline(operation)
                     ? await _warm.RunAsync(WarmKey(path), options, request, cancellationToken).ConfigureAwait(false)
                     : await Host.RunAsync(options, request, cancellationToken).ConfigureAwait(false);
             }
@@ -189,6 +189,23 @@ namespace TiaMcpXE.Bridge
             }
 
             return Interpret(run, operation, options, cancellationToken);
+        }
+
+        /// <summary>
+        /// Operations of TiaPlcOnline (online.*): one process and one connection per call, never a warm process, so no
+        /// session stays open in the CPU and no password stays in memory.
+        /// </summary>
+        internal static bool IsOnline(string operation)
+        {
+            return operation != null && operation.StartsWith(TiaPlcOnlineOperations.ReaderPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>Tool call text of an operation for hints: TiaPlcOnline(status) or TiaProjectFile(content).</summary>
+        private static string CallOf(string operation)
+        {
+            return IsOnline(operation)
+                ? "TiaPlcOnline(" + operation.Substring(TiaPlcOnlineOperations.ReaderPrefix.Length) + ")"
+                : "TiaProjectFile(" + operation + ")";
         }
 
         private static string WarmKey(string path)
@@ -303,6 +320,15 @@ namespace TiaMcpXE.Bridge
 
         private static TiaMcpException TimeoutError(string operation, string seconds)
         {
+            if (IsOnline(operation))
+            {
+                return new TiaMcpException(
+                    McpErrorCodes.OfflineReaderTimeout,
+                    CallOf(operation) + " did not finish within " + seconds + " s and was ended; the connection to the CPU was closed.",
+                    "Pass a higher timeoutSeconds (max " + (int)MaxTimeout.TotalSeconds + "), or narrow the call: one block, fewer "
+                    + "variables, a shorter durationSeconds or fewer samples.");
+            }
+
             return new TiaMcpException(
                 McpErrorCodes.OfflineReaderTimeout,
                 "The offline reader did not finish " + operation + " within " + seconds + " s and was ended.",
@@ -365,8 +391,30 @@ namespace TiaMcpXE.Bridge
                 version = Text(error, "version"),
                 supportedVersions = error.TryGetProperty("supportedVersions", out var supported) ? (object)supported : null
             };
+            var online = IsOnline(operation);
             switch (code)
             {
+                case "PLC_CONNECTION":
+                    return new TiaMcpException(
+                        McpErrorCodes.PlcConnectionFailed,
+                        message,
+                        PlcConnectionHint(message),
+                        details: new { readerCode = code, host = Text(error, "path"), inner });
+                case "PLC_ACCESS_DENIED":
+                    return new TiaMcpException(
+                        McpErrorCodes.PlcAccessDenied,
+                        message,
+                        "Pass password (the password of an access level) or userName and password (CPU with user management). "
+                        + "TiaPlcOnline(status) returns protectionLevel, the access level this connection has.",
+                        details: new { readerCode = code, host = Text(error, "path"), inner });
+                case "PLC_NOT_ALLOWED":
+                    return new TiaMcpException(
+                        McpErrorCodes.PlcOperationNotAllowed,
+                        message,
+                        "This CPU or block is refused on purpose and no argument changes that. TiaPlcOnline(monitorCheck) lists the "
+                        + "rules of the CPU and, with block, why a block can or cannot be monitored. Values of a fail-safe CPU are "
+                        + "only written in a simulation.",
+                        details: new { readerCode = code, host = Text(error, "path"), inner });
                 case "PROJECT_LOCKED":
                     return new TiaMcpException(
                         McpErrorCodes.ProjectFileLocked,
@@ -408,12 +456,16 @@ namespace TiaMcpXE.Bridge
                     return new TiaMcpException(
                         McpErrorCodes.InvalidArgument,
                         message,
-                        "Call TiaProjectFile with operation help and topic=" + operation + " for the arguments.");
+                        online
+                            ? "Call TiaPlcOnline with operation help and topic=" + operation.Substring(TiaPlcOnlineOperations.ReaderPrefix.Length) + " for the arguments."
+                            : "Call TiaProjectFile with operation help and topic=" + operation + " for the arguments.");
                 case "NOT_FOUND":
                     return new TiaMcpException(
                         McpErrorCodes.NotFound,
                         message,
-                        "TiaProjectFile(structure) lists the devices, blocks, tag tables, data types and screens of the file.");
+                        online
+                            ? "TiaPlcOnline(blocks) lists the blocks in the CPU, TiaPlcOnline(tags) the PLC tags and TiaPlcOnline(dbValues) the variables of a data block."
+                            : "TiaProjectFile(structure) lists the devices, blocks, tag tables, data types and screens of the file.");
                 case "IO_ERROR":
                     return new TiaMcpException(
                         McpErrorCodes.OfflineReaderFailed,
@@ -427,6 +479,39 @@ namespace TiaMcpXE.Bridge
                         "TiaProjectFile(verify) checks the project files. When it stays, send the details with TiaServer(diagnosticsPackage).",
                         details: details);
             }
+        }
+
+        /// <summary>What to try next after a connection fault, from what the reader reported.</summary>
+        internal static string PlcConnectionHint(string message)
+        {
+            var text = message ?? string.Empty;
+            if (text.IndexOf("dictionar", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "The folder OfflineReader\\dictionaries of the installation is missing: install TiaMcpXE again. status, blocks, "
+                    + "dbValues, tags, readValues, watch, diagnostics, alarms, hardware and profinet work without it.";
+            }
+
+            if (text.IndexOf("did not answer in time", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "The CPU was reached but one request took longer than requestTimeoutSeconds (default 10): pass a higher "
+                    + "requestTimeoutSeconds, or narrow the call (one block, fewer variables).";
+            }
+
+            if (text.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "TiaPlcOnline(blocks) lists the blocks in the CPU, TiaPlcOnline(tags) the PLC tags and TiaPlcOnline(dbValues) the "
+                    + "variables of a data block. A data block variable is written \"DbName\".Member, a PLC tag by name or address (%M10.0).";
+            }
+
+            if (text.IndexOf("cannot be written", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Write the value as in the block editors: TRUE or FALSE, 42, 1.5, T#2s, 'text'. TiaPlcOnline(readValues) shows the "
+                    + "current value and its notation.";
+            }
+
+            return "Check host and port (default 102): the CPU must be an S7-1200 or S7-1500 that this computer reaches on that TCP "
+                + "port (firewall, subnet, VPN). TiaProjectFile(communication) shows the addresses configured in a project. "
+                + "TiaPlcOnline(status) is the simplest test.";
         }
 
         private static string Text(JsonElement element, string name)

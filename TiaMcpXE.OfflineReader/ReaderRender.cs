@@ -5,13 +5,15 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using OpenPEData.Rendering;
+using OpenPEData.Rendering.Elements;
 
 namespace TiaMcpXE.OfflineReader;
 
 /// <summary>
 /// render: screens (WinCC Unified and Classic) and Unified faceplate types as SVG images, drawn by the renderer of
 /// OpenPEData from the saved project (values from the project, not from a runtime). Each image is written to
-/// <c>targetPath</c>; with inline the SVG text is in the result as well.
+/// <c>targetPath</c> (a file of the same name there is replaced); with inline the SVG text is in the result as well,
+/// with elements the items as the renderer placed them (name, type, position, members of groups and containers).
 /// </summary>
 internal static class ReaderRender
 {
@@ -44,45 +46,66 @@ internal static class ReaderRender
         };
         var version = request.Text("version");
         var inline = request.Flag("inline");
+        var elements = request.Flag("elements");
+        var elementProperties = request.Flag("elementProperties");
         var target = Path.GetFullPath(targetPath);
         Directory.CreateDirectory(target);
         var renderer = new HmiRenderer(root);
         var items = new JsonArray();
         var failed = new JsonArray();
+        var usedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
             try
             {
-                var image = kind.Name == "screen"
-                    ? renderer.RenderScreen(entry.Owner, entry.Name, options)
-                    : renderer.RenderFaceplate(entry.Name, version, options);
-                var file = Path.Combine(target, FileName(entry, kind.Name == "faceplate" ? version : null));
-                image.Save(file);
+                var screen = kind.Name == "screen"
+                    ? renderer.LoadScreen(entry.Owner, entry.Name, options)
+                    : renderer.LoadFaceplate(entry.Name, version, options);
+                var svg = screen.Drawing.ToSvg(options.Scale);
+                var file = Path.Combine(target, UniqueFileName(FileName(entry, kind.Name == "faceplate" ? version : null), usedFiles));
+                var replaced = File.Exists(file);
+                File.WriteAllText(file, svg, new UTF8Encoding(false));
                 var node = new JsonObject
                 {
                     ["name"] = entry.Name,
                     ["owner"] = entry.Owner,
                     ["file"] = file,
-                    ["width"] = image.Width,
-                    ["height"] = image.Height,
-                    ["notRendered"] = new JsonArray(image.NotRendered.Select(n => (JsonNode)n).ToArray())
+                    ["width"] = (int)Math.Ceiling(screen.Width * options.Scale),
+                    ["height"] = (int)Math.Ceiling(screen.Height * options.Scale),
+                    ["notRendered"] = new JsonArray(screen.NotRendered.Select(n => (JsonNode)n).ToArray())
                 };
+                if (replaced)
+                {
+                    node["replacedFile"] = true;
+                }
+
                 if (inline)
                 {
-                    node["svg"] = image.Svg.Length <= MaxInlineChars
-                        ? image.Svg
+                    node["svg"] = svg.Length <= MaxInlineChars
+                        ? svg
                         : null;
-                    if (image.Svg.Length > MaxInlineChars)
+                    if (svg.Length > MaxInlineChars)
                     {
-                        node["svgNote"] = "The SVG has " + image.Svg.Length + " characters (embedded images); read it from file.";
+                        node["svgNote"] = "The SVG has " + svg.Length + " characters (embedded images); read it from file.";
                     }
+                }
+
+                if (elements)
+                {
+                    node["elementCount"] = screen.Descendants().Count();
+                    node["elements"] = new JsonArray(screen.Items.Select(i => (JsonNode)Element(i, elementProperties)).ToArray());
                 }
 
                 items.Add(node);
             }
-            catch (Exception ex) when (ex is KeyNotFoundException || ex is InvalidOperationException)
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not IOException
+                && ex is not UnauthorizedAccessException)
             {
-                failed.Add(new JsonObject { ["name"] = entry.Name, ["owner"] = entry.Owner, ["reason"] = ex.Message });
+                // One object the renderer cannot draw must not cost the images of the others.
+                var reason = ex is KeyNotFoundException || ex is InvalidOperationException
+                    ? ex.Message
+                    : ex.GetType().Name + ": " + ex.Message;
+                failed.Add(new JsonObject { ["name"] = entry.Name, ["owner"] = entry.Owner, ["reason"] = reason });
             }
         }
 
@@ -100,7 +123,7 @@ internal static class ReaderRender
             ["items"] = items,
             ["failed"] = failed,
             ["note"] = "Drawn from the saved project with design-time values (no runtime values); items in notRendered are drawn "
-                + "as a frame with their name."
+                + "as a frame with their name. A file of the same name in targetPath is replaced."
         };
     }
 
@@ -117,6 +140,48 @@ internal static class ReaderRender
         }
 
         return scale;
+    }
+
+    /// <summary>One item as the renderer placed it: name, type, position and size, and the items below it.</summary>
+    private static JsonObject Element(ItemElement item, bool withProperties)
+    {
+        var node = new JsonObject { ["name"] = item.Name, ["type"] = item.Type };
+        foreach (var (key, property) in new[] { ("left", "Left"), ("top", "Top"), ("width", "Width"), ("height", "Height") })
+        {
+            if (item.Properties[property] is JsonValue value && value.TryGetValue<double>(out var number))
+            {
+                node[key] = Math.Round(number, 2);
+            }
+        }
+
+        if (item.Visual == null)
+        {
+            node["drawn"] = false;
+        }
+
+        if (withProperties)
+        {
+            node["properties"] = item.Properties.DeepClone();
+        }
+
+        if (item.Children.Count > 0)
+        {
+            node["children"] = new JsonArray(item.Children.Select(c => (JsonNode)Element(c, withProperties)).ToArray());
+        }
+
+        return node;
+    }
+
+    /// <summary>Two objects of one call never share a file: the second gets _2 before the extension.</summary>
+    private static string UniqueFileName(string fileName, HashSet<string> used)
+    {
+        var candidate = fileName;
+        for (var i = 2; !used.Add(candidate); i++)
+        {
+            candidate = Path.GetFileNameWithoutExtension(fileName) + "_" + i.ToString(CultureInfo.InvariantCulture) + Path.GetExtension(fileName);
+        }
+
+        return candidate;
     }
 
     /// <summary>owner_name.svg (faceplate: name_version.svg) with characters a file name cannot hold replaced.</summary>

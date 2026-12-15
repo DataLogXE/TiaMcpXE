@@ -89,6 +89,7 @@ namespace TiaMcpXE.Bridge
                     break;
                 case "projectfile.structure":
                     operation = "structure";
+                    Pass(readerArguments, "format", args.Get("format", null));
                     break;
                 case "projectfile.content":
                     operation = "content";
@@ -179,11 +180,19 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "runtimeVisibility", args.Get("runtimeVisibility", null));
                     Pass(readerArguments, "inScreenWindow", args.Get("inScreenWindow", null));
                     Pass(readerArguments, "inline", args.Get("inline", null));
-                    exportTarget = args.Get("targetPath", null)
-                        ?? Path.Combine(Path.GetTempPath(), "TiaMcpXE", "render", DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture));
+                    Pass(readerArguments, "elements", args.Get("elements", null));
+                    Pass(readerArguments, "elementProperties", args.Get("elementProperties", null));
+                    exportTarget = args.Get("targetPath", null) ?? TiaPlcOnlineOperations.DefaultFolder("render");
+                    break;
+                case "projectfile.simatic_ml":
+                    operation = "simaticMl";
+                    Pass(readerArguments, "block", args.Get("block", null));
+                    Pass(readerArguments, "maxItems", args.Get("maxItems", null));
+                    Pass(readerArguments, "cursor", args.Get("cursor", null));
                     break;
                 case "projectfile.verify":
                     operation = "verify";
+                    Pass(readerArguments, "format", args.Get("format", null));
                     break;
                 default:
                     throw new TiaMcpException(McpErrorCodes.MethodNotFound, "Unknown method: " + method);

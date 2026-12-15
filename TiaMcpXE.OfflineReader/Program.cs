@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenPEData;
+using OpenPEData.Online;
 
 namespace TiaMcpXE.OfflineReader;
 
@@ -334,6 +335,12 @@ internal static class Program
     {
         switch (ex)
         {
+            case PlcAccessDeniedException:
+                return "PLC_ACCESS_DENIED";
+            case PlcOperationNotAllowedException:
+                return "PLC_NOT_ALLOWED";
+            case PlcConnectionException:
+                return "PLC_CONNECTION";
             case ProjectLockedException:
                 return "PROJECT_LOCKED";
             case CorruptProjectException:
@@ -445,6 +452,12 @@ internal sealed class ReaderRequest
     public string? Text(string key)
     {
         return _arguments.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+    }
+
+    /// <summary>The argument as it was sent, without trimming (a password may start or end with a blank); null when empty.</summary>
+    public string? Raw(string key)
+    {
+        return _arguments.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value) ? value : null;
     }
 
     public bool Flag(string key, bool defaultValue = false)

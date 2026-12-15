@@ -35,12 +35,14 @@ namespace TiaMcpXE.Bridge
 
         private const string PProjectFileKinds = "Optional kinds, comma-separated (see help).";
 
-        private const string PProjectFileMaxItems = "Optional max. entries per page (xref 500, search 200, list 200, get 20).";
+        private const string PProjectFileMaxItems = "Optional max. entries per page (xref 500, search 200, list 200, get 20, simaticMl 10).";
 
         private const string PProjectFileCursor = "Optional nextCursor of the last result.";
 
         private const string PProjectFileObjectKind =
             "Object kind such as faceplate, block, screen, hmiTag or discreteAlarm (see kinds).";
+
+        private const string PProjectFileFormat = "Optional json (default) or text: the report as plain text in .text.";
 
         private const string PProjectFileFields =
             "Optional fields to keep: top-level names, paths such as version.scripts, or a name that occurs deeper.";
@@ -101,9 +103,10 @@ namespace TiaMcpXE.Bridge
                         + "types) and HMIs (connections, tag tables, screens), libraries with types, languages, statistics and the "
                         + "objects the reader could not read (issues). Names and counts only (itemCount per screen); the modules of a "
                         + "station, interfaces and all other details come from content (device, block, screen ...). "
+                        + "format text returns the same as an indented text tree (structure.text), which also lists the modules. "
                         + "Returns: structure.devices[], structure.libraries[], structure.issues[].",
                         Req(),
-                        ProjectFileParameters()),
+                        ProjectFileParameters(Param("format", PProjectFileFormat))),
                     ReadOnlyOp(
                         "kinds",
                         ProjectFilePrefix + "kinds",
@@ -157,12 +160,15 @@ namespace TiaMcpXE.Bridge
                         ProjectFilePrefix + "render",
                         "screen or faceplate as SVG image",
                         "Draws screens (WinCC Unified and Classic) or Unified faceplate types as SVG images from the saved project, "
-                        + "with design-time values (no runtime values): one file per object in targetPath (default a new folder "
-                        + "under %TEMP%\\TiaMcpXE\\render). objectKind screen (device: HMI name when a screen name exists in "
-                        + "several HMIs) or faceplate (version: default version unless given). name: name, JSON array or wildcard, "
-                        + "at most 50 per call. Items the renderer cannot draw are drawn as a frame and named in notRendered[]. "
-                        + "inline true also returns the SVG text. "
-                        + "Returns: render.targetPath, render.items[].file, .width, .height, .notRendered[], render.failed[].",
+                        + "with design-time values: one file per object in targetPath (default a new folder under "
+                        + "%TEMP%\\TiaMcpXE\\render; a file of the same name is replaced). objectKind screen (device when "
+                        + "several HMIs have the screen) or faceplate (version, else the default version). name: name, JSON "
+                        + "array or wildcard, at most 50. Items that cannot be drawn become a frame and are named in "
+                        + "notRendered[]; an object that fails is in failed[], the others are still drawn. inline true also "
+                        + "returns the SVG text. elements true adds the item tree as placed: name, type, left, top, width, "
+                        + "height, children; elementProperties true adds the effective properties of every item. "
+                        + "Returns: render.targetPath, render.items[].file, .width, .height, .notRendered[], .elements[], "
+                        + "render.failed[].",
                         Req("objectKind", "name"),
                         ProjectFileParameters(
                             Param("objectKind", "screen or faceplate."),
@@ -174,18 +180,20 @@ namespace TiaMcpXE.Bridge
                             Param("runtimeVisibility", "Optional true leaves out items with Visible false."),
                             Param("inScreenWindow", "Optional true draws a screen inside the screen window that shows it."),
                             Param("inline", "Optional true returns the SVG text as well."),
+                            Param("elements", "Optional true adds the item tree with positions."),
+                            Param("elementProperties", "Optional true (with elements): effective properties per item."),
                             Param("targetPath", "Optional folder outside the project for the SVG files."))),
                     ReadOnlyOp(
                         "content",
                         ProjectFilePrefix + "content",
                         "objects in detail, or everything",
-                        "Detail as JSON. With block, tagTable, dataType or screen (one of them; one name, a JSON array of names "
+                        "Detail as JSON. With block, tagTable, dataType or screen (one of them; a name, a JSON array "
                         + "such as [\"Main\",\"FB_Pump\"], or a wildcard such as FB_* or *): these objects as content.items[] "
                         + "(interface and networks of a block, tags, members, screen items with properties, dynamizations and "
-                        + "events); names that do not exist are listed in content.missing[], and NOT_FOUND comes only when nothing "
-                        + "matches. detail limits the size: summary (header, network titles, member, tag and item names with "
-                        + "counts; for an overview of many objects), interface (a block without its networks), full "
-                        + "(default). With device alone: hardware and all PLC or HMI content (HMI: MB, name a screen). Without a selector: the whole project "
+                        + "events); names that do not exist are in content.missing[], NOT_FOUND only when nothing matches. "
+                        + "detail limits the size: summary (header, network titles, member, tag and item names with "
+                        + "counts), interface (a block without its networks), full (default). Screen "
+                        + "scripts have codeResolved (as the TIA editor shows it). With device alone: hardware and all PLC or HMI content (HMI: MB, name a screen). Without selector: whole project "
                         + "(hardware, network, UMAC, alarms, libraries; several MB, delivered through fullResultPath). "
                         + "Returns: content.count, content.items[].device, content.items[].object, content.missing[].",
                         Req(),
@@ -301,14 +309,31 @@ namespace TiaMcpXE.Bridge
                             Param("kinds", PProjectFileKinds),
                             Param("targetPath", "Optional folder outside the project: writes the sources there."))),
                     ReadOnlyOp(
+                        "simaticMl",
+                        ProjectFilePrefix + "simatic_ml",
+                        "LAD/FBD networks as SimaticML",
+                        "LAD and FBD networks of code blocks as SimaticML, one FlgNet XML per network exactly as an Openness export "
+                        + "holds it (parts, wires, operands): the form to copy into TiaPlcSoftware(networkWrite) or an import. block: "
+                        + "name, JSON array or wildcard; without block all blocks that have LAD or FBD networks, 10 per page. "
+                        + "Networks in other languages (SCL, STL, GRAPH) have no xml: read them with content or sources. Blocks of "
+                        + "the same name in several PLCs: the first one. sources returns the whole block document instead. "
+                        + "Returns: simaticMl.count, simaticMl.items[].block, .networkCount, .ladFbdNetworks, .networks[].number, "
+                        + ".networks[].xml, simaticMl.nextCursor, simaticMl.missing[].",
+                        Req(),
+                        ProjectFileParameters(
+                            Param("block", PProjectFileBlock),
+                            Param("maxItems", PProjectFileMaxItems),
+                            Param("cursor", PProjectFileCursor))),
+                    ReadOnlyOp(
                         "verify",
                         ProjectFilePrefix + "verify",
                         "integrity check of the files",
                         "Integrity check without TIA Portal: header, record hashes, hash chain and signatures of the saves in "
                         + "System\\PEData.plf and the index PEData.idx, e.g. for an archive before TiaProject(retrieve) or after a "
-                        + "crash. Returns: verify.ok, verify.files[].problems[], verify.files[].commits[].",
+                        + "crash. format text returns the report as text (verify.text) with verify.ok. "
+                        + "Returns: verify.ok, verify.files[].problems[], verify.files[].commits[].",
                         Req(),
-                        ProjectFileParameters())
+                        ProjectFileParameters(Param("format", PProjectFileFormat)))
                 });
         }
     }

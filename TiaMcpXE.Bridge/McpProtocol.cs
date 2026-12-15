@@ -147,6 +147,12 @@ public static class McpErrorCodes
     public const string OfflineReaderTimeout = "OFFLINE_READER_TIMEOUT";
     /// <summary>The OfflineReader process exceeded its memory limit and was ended.</summary>
     public const string OfflineReaderMemoryLimit = "OFFLINE_READER_MEMORY_LIMIT";
+    /// <summary>TiaPlcOnline could not reach the CPU, or the CPU did not answer a request as expected.</summary>
+    public const string PlcConnectionFailed = "PLC_CONNECTION_FAILED";
+    /// <summary>The CPU refused the login of TiaPlcOnline, or the access level does not allow the request.</summary>
+    public const string PlcAccessDenied = "PLC_ACCESS_DENIED";
+    /// <summary>TiaPlcOnline refuses the request for this CPU or block (e.g. writing to a fail-safe CPU, monitoring without debug information).</summary>
+    public const string PlcOperationNotAllowed = "PLC_OPERATION_NOT_ALLOWED";
     /// <summary>The OfflineReader process is missing, did not start or ended without a result.</summary>
     public const string OfflineReaderFailed = "OFFLINE_READER_FAILED";
 }
