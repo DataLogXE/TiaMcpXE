@@ -11,7 +11,7 @@ namespace TiaMcpXE.Bridge
     {
         private const string PlcOnlinePrefix = TiaPlcOnlineOperations.MethodPrefix;
 
-        private const string POnlineHost = "IP address or host name of the CPU, e.g. 192.168.0.1.";
+        private const string POnlineHost = "IPv4 address or host name of the CPU.";
 
         private const string POnlinePort = "Optional TCP port, default 102.";
 
@@ -177,7 +177,7 @@ namespace TiaMcpXE.Bridge
                         + ".valueNow, .error.",
                         Req("host", "values"),
                         PlcOnlineParameters(
-                            Param("values", "JSON object variable to value, e.g. {\"Motor_On\":\"TRUE\",\"\\\"Data\\\".Speed\":\"42\"}."),
+                            Param("values", "JSON object of variable and value, such as {\"Motor_On\":\"TRUE\",\"\\\"Data\\\".Speed\":\"42\"}."),
                             Param("allowWrite", "Must be true: confirms that values in the CPU are changed."))),
                     DestructiveOp(
                         "setOperatingState",

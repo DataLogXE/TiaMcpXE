@@ -201,7 +201,12 @@ internal static class ReaderObjects
             switch (pair.Value)
             {
                 case JsonArray array:
-                    result[pair.Key + "Count"] = array.Count;
+                    // instances next to instanceCount: the object already carries the count under its own name.
+                    if (!(pair.Key.EndsWith('s') && item.ContainsKey(pair.Key[..^1] + "Count")))
+                    {
+                        result[pair.Key + "Count"] = array.Count;
+                    }
+
                     break;
                 case JsonObject obj when IsMultilingual(obj):
                     if (obj.Count > 0)
