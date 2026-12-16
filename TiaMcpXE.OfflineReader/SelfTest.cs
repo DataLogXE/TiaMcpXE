@@ -105,7 +105,15 @@ internal static class SelfTest
                         new OpenPEData.Online.OnlineBlock("DB", 5, "Data", null)
                     };
                     parsed["blocks"] = new JsonArray(sampleBlocks.Where(selector.Matches).Select(b => (JsonNode)(b.Type + b.Number)).ToArray());
-                    parsed["missing"] = new JsonArray(selector.Missing(sampleBlocks).Select(m => (JsonNode)m).ToArray());
+                    var missing = selector.Missing(sampleBlocks).ToList();
+                    parsed["missing"] = new JsonArray(missing.Select(m => (JsonNode)m).ToArray());
+                    parsed["similar"] = new JsonArray(ReaderOnline.SimilarBlocks(sampleBlocks, missing, new[] { "OB", "FB", "FC" })
+                        .Select(b => (JsonNode)(b.Type + b.Number)).ToArray());
+                }
+
+                if (request.Text("text") != null)
+                {
+                    parsed["printable"] = ReaderOnline.Printable(request.Text("text"));
                 }
 
                 return parsed;

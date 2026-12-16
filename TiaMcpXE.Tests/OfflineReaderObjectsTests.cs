@@ -401,6 +401,15 @@ namespace TiaMcpXE.Tests
             var byName = await SelfTestAsync(("mode", "onlineArguments"), ("block", "[\"Motor*\", \"main\", \"Nope\"]"));
             CollectionAssert.AreEqual(new[] { "OB1", "FB12", "FB13" }, byName.GetProperty("blocks").EnumerateArray().Select(v => v.GetString()).ToArray());
             Assert.AreEqual("Nope", byName.GetProperty("missing")[0].GetString(), "a name without a block is reported, a wildcard is not");
+            Assert.AreEqual(0, byName.GetProperty("similar").GetArrayLength(), "nothing is suggested for a name that resembles no block");
+
+            var typo = await SelfTestAsync(("mode", "onlineArguments"), ("block", "Motro"));
+            Assert.AreEqual("FB12", typo.GetProperty("similar")[0].GetString(), "a typing error suggests the closest block first");
+            var part = await SelfTestAsync(("mode", "onlineArguments"), ("block", "Dat"));
+            Assert.AreEqual("DB5", part.GetProperty("similar")[0].GetString());
+
+            var padded = await SelfTestAsync(("mode", "onlineArguments"), ("text", "6ES7 155\u0001\u0000\u0000"));
+            Assert.AreEqual("6ES7 155", padded.GetProperty("printable").GetString(), "control characters that pad a field are left out");
         }
 
         [TestMethod]

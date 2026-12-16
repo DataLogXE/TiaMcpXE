@@ -31,7 +31,7 @@ namespace TiaMcpXE.Bridge
         private const string POnlineCodeBlock = "One code block: type and number (OB1, FB12, FC3) or its name.";
 
         private const string POnlineVariables =
-            "JSON array of variables: PLC tag by name or address (\"Motor_On\", \"%M10.0\"), data block variable as \"DbName\".Member.";
+            "JSON array of variables: PLC tag by name (\"Motor_On\") or its address (\"%M10.0\"), data block variable as \"DbName\".Member.";
 
         /// <summary>The connection parameters every operation with a CPU shares, after the operation's own ones.</summary>
         private static McpToolParameter[] PlcOnlineParameters(params McpToolParameter[] own)
@@ -143,10 +143,11 @@ namespace TiaMcpXE.Bridge
                         "readValues",
                         PlcOnlinePrefix + "read_values",
                         "current values of chosen variables",
-                        "Reads the current value of chosen variables once: PLC tags by name or address (%M10.0, %IW4) and data "
+                        "Reads the current value of chosen variables once: declared PLC tags by name or address (%M10.0) and data "
                         + "block variables as \"DbName\".Member; a structure or array returns all its elements. At most 200 "
                         + "variables. For all variables of a data block use dbValues, for all tags tags. "
-                        + "Returns: readValues.count, readValues.items[].name, .value, .error.",
+                        + "An unknown variable has items[].error, the others their value. "
+                        + "Returns: readValues.count, readValues.failed, readValues.items[].name, .value, .error.",
                         Req("host", "variables"),
                         PlcOnlineParameters(Param("variables", POnlineVariables))),
                     ReadOnlyOp(
@@ -209,8 +210,8 @@ namespace TiaMcpXE.Bridge
                         "pending alarms",
                         "The alarms pending in the CPU right now with the texts of "
                         + "the CPU: text, source (module or object), additional info, time it came, priority. language en "
-                        + "(default) or de. An empty list means no alarm is pending. "
-                        + "Returns: alarms.count, alarms.items[].alarmId, .comingUtc, .text, .source, .info, .priority.",
+                        + "(default) or de (German only when the CPU holds German texts). An empty list means no alarm is pending. "
+                        + "Returns: alarms.count, alarms.language, alarms.items[].alarmId, .comingUtc, .text, .source, .info, .priority.",
                         Req("host"),
                         PlcOnlineParameters(
                             Param("language", "Optional en (default) or de."),

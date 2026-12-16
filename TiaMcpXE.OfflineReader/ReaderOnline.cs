@@ -53,7 +53,7 @@ internal static class ReaderOnline
             throw new ReaderArgumentException("Unknown online operation '" + operation + "'. Operations: " + string.Join(", ", Operations) + ".");
         }
 
-        var host = request.Text("host") ?? throw new ReaderArgumentException("host is required: the IP address or host name of the CPU, e.g. 192.168.0.1.");
+        var host = request.Text("host") ?? throw new ReaderArgumentException("host is required: the IPv4 address or host name of the CPU.");
         var allowWrite = operation == "writeValues";
         var allowStateChange = operation == "setOperatingState";
         if (allowWrite && !request.Flag("allowWrite"))
@@ -310,12 +310,74 @@ internal static class ReaderOnline
     private static async Task<JsonObject> ReadValuesAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var variables = Variables(request.Text("variables"));
-        var latest = await SnapshotAsync(plc, variables, cancellationToken).ConfigureAwait(false);
-        return new JsonObject
+        var items = new JsonArray();
+        var failed = 0;
+        try
         {
-            ["count"] = latest.Count,
-            ["items"] = new JsonArray(latest.Select(c => (JsonNode)DescribeChange(c, withTime: false)).ToArray())
-        };
+            foreach (var change in await SnapshotAsync(plc, variables, cancellationToken).ConfigureAwait(false))
+            {
+                items.Add(DescribeChange(change, withTime: false));
+            }
+        }
+        catch (PlcConnectionException ex) when (variables.Count > 1 && IsUnknownVariable(ex))
+        {
+            // The CPU takes a list only as a whole: one unknown name fails all, so each variable is read on its own
+            // and the unknown ones are reported next to the values of the others.
+            foreach (var variable in variables)
+            {
+                try
+                {
+                    foreach (var change in await SnapshotAsync(plc, new[] { variable }, cancellationToken).ConfigureAwait(false))
+                    {
+                        items.Add(DescribeChange(change, withTime: false));
+                    }
+                }
+                catch (PlcConnectionException one) when (IsUnknownVariable(one))
+                {
+                    failed++;
+                    items.Add(new JsonObject { ["name"] = variable, ["value"] = null, ["error"] = UnknownVariableText(one) });
+                }
+            }
+
+            if (failed == variables.Count)
+            {
+                throw UnknownVariable(ex);
+            }
+        }
+        catch (PlcConnectionException ex) when (IsUnknownVariable(ex))
+        {
+            throw UnknownVariable(ex);
+        }
+
+        var result = new JsonObject { ["count"] = items.Count };
+        if (failed > 0)
+        {
+            result["failed"] = failed;
+        }
+
+        result["items"] = items;
+        return result;
+    }
+
+    /// <summary>True when the library could not resolve a variable name (not a connection problem).</summary>
+    internal static bool IsUnknownVariable(PlcConnectionException ex)
+    {
+        var message = ex.Message;
+        return message.Contains("not found", StringComparison.OrdinalIgnoreCase)
+            && !message.Contains("dictionar", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private const string UnknownVariableAdvice =
+        " A name or an address (%M10.0) works only for a declared PLC tag: tags lists them; dbValues lists the variables of a data block.";
+
+    private static string UnknownVariableText(PlcConnectionException ex)
+    {
+        return ex.Message.TrimEnd() + UnknownVariableAdvice;
+    }
+
+    private static ReaderNotFoundException UnknownVariable(PlcConnectionException ex)
+    {
+        return new ReaderNotFoundException(UnknownVariableText(ex));
     }
 
     /// <summary>
@@ -367,24 +429,31 @@ internal static class ReaderOnline
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stop.CancelAfter(duration);
         var started = DateTime.UtcNow;
-        await foreach (var change in plc.WatchAsync(variables, cycle, stop.Token).ConfigureAwait(false))
+        try
         {
-            if (!latest.ContainsKey(change.Name))
+            await foreach (var change in plc.WatchAsync(variables, cycle, stop.Token).ConfigureAwait(false))
             {
-                order.Add(change.Name);
-            }
+                if (!latest.ContainsKey(change.Name))
+                {
+                    order.Add(change.Name);
+                }
 
-            latest[change.Name] = change;
-            if (changes.Count >= maxChanges)
-            {
-                truncated = true;
-                stop.Cancel();
-                continue;
-            }
+                latest[change.Name] = change;
+                if (changes.Count >= maxChanges)
+                {
+                    truncated = true;
+                    stop.Cancel();
+                    continue;
+                }
 
-            var node = DescribeChange(change, withTime: true);
-            node["atMs"] = (long)(DateTime.UtcNow - started).TotalMilliseconds;
-            changes.Add(node);
+                var node = DescribeChange(change, withTime: true);
+                node["atMs"] = (long)(DateTime.UtcNow - started).TotalMilliseconds;
+                changes.Add(node);
+            }
+        }
+        catch (PlcConnectionException ex) when (IsUnknownVariable(ex))
+        {
+            throw UnknownVariable(ex);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -541,7 +610,7 @@ internal static class ReaderOnline
         }
 
         var alarms = await plc.ReadAlarmsAsync(german, cancellationToken).ConfigureAwait(false);
-        return Page(alarms.ToList(), request, 200, a =>
+        var page = Page(alarms.ToList(), request, 200, a =>
         {
             var node = new JsonObject
             {
@@ -567,6 +636,8 @@ internal static class ReaderOnline
 
             return node;
         });
+        page["language"] = german ? "de" : "en";
+        return page;
     }
 
     private static async Task<JsonObject> HardwareAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
@@ -618,19 +689,19 @@ internal static class ReaderOnline
             node["state"] = module.State;
         }
 
-        if (module.OrderNumber != null)
+        if (Printable(module.OrderNumber) is { } orderNumber)
         {
-            node["orderNumber"] = module.OrderNumber;
+            node["orderNumber"] = orderNumber;
         }
 
-        if (module.SerialNumber != null)
+        if (Printable(module.SerialNumber) is { } serialNumber)
         {
-            node["serialNumber"] = module.SerialNumber;
+            node["serialNumber"] = serialNumber;
         }
 
-        if (module.Firmware != null)
+        if (Printable(module.Firmware) is { } firmware)
         {
-            node["firmware"] = module.Firmware;
+            node["firmware"] = firmware;
         }
 
         if (module.Children.Count > 0)
@@ -890,6 +961,21 @@ internal static class ReaderOnline
         }
     }
 
+    /// <summary>
+    /// Identification text as a module reports it, without the control characters that pad an empty or short field;
+    /// null when nothing readable is left.
+    /// </summary>
+    internal static string? Printable(string? text)
+    {
+        if (text == null)
+        {
+            return null;
+        }
+
+        var clean = new string(text.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return clean.Length == 0 ? null : clean;
+    }
+
     private static JsonObject DescribeElement(NetworkElementStatus element)
     {
         var node = new JsonObject
@@ -981,12 +1067,11 @@ internal static class ReaderOnline
         if (missing.Count > 0 || matches.Count == 0)
         {
             var what = missing.Count > 0 ? string.Join(", ", missing) : text;
-            var similar = all
-                .Where(b => missing.Any(m => b.Name.Contains(m, StringComparison.OrdinalIgnoreCase) || m.Contains(b.Name, StringComparison.OrdinalIgnoreCase)))
-                .Select(b => b.Type + b.Number + " " + b.Name)
-                .ToList();
+            var wanted = missing.Count > 0 ? missing : new List<string> { text };
+            var similar = SimilarBlocks(all, wanted, allowedTypes).Select(Label).ToList();
+            var offered = all.Where(b => Array.IndexOf(allowedTypes, b.Type) >= 0).Select(Label);
             throw new ReaderNotFoundException("No block '" + what + "' in the CPU. "
-                + (similar.Count > 0 ? "Similar: " + Preview(similar) : "Blocks: " + Preview(all.Select(b => b.Type + b.Number + " " + b.Name))) + ".");
+                + (similar.Count > 0 ? "Did you mean: " + Preview(similar) : string.Join(", ", allowedTypes) + " blocks: " + Preview(offered)) + ".");
         }
 
         var wrong = matches.Where(b => Array.IndexOf(allowedTypes, b.Type) < 0).ToList();
@@ -1004,6 +1089,89 @@ internal static class ReaderOnline
         }
 
         return matches;
+    }
+
+    private static string Label(OnlineBlock block)
+    {
+        return block.Type + block.Number + " " + block.Name;
+    }
+
+    /// <summary>
+    /// The blocks whose name or reference is closest to what was asked for: a name inside the other one, or a few
+    /// letters apart (a typing error). Blocks the operation takes come first, closest first, at most eight.
+    /// </summary>
+    internal static List<OnlineBlock> SimilarBlocks(IReadOnlyList<OnlineBlock> all, IReadOnlyList<string> wanted, string[] allowedTypes)
+    {
+        var ranked = new List<(OnlineBlock Block, int Distance)>();
+        foreach (var block in all)
+        {
+            var best = int.MaxValue;
+            foreach (var entry in wanted)
+            {
+                var name = entry.Trim().Trim('"');
+                if (name.Length == 0 || name.Contains('*') || name.Contains('?'))
+                {
+                    continue;
+                }
+
+                var reference = block.Type + block.Number;
+                int distance;
+                if (block.Name.Contains(name, StringComparison.OrdinalIgnoreCase) || name.Contains(block.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    distance = 1;
+                }
+                else
+                {
+                    distance = Math.Min(EditDistance(name, block.Name), EditDistance(name, reference));
+                    if (distance > (name.Length <= 4 ? 1 : Math.Max(2, name.Length / 3)))
+                    {
+                        continue;
+                    }
+                }
+
+                best = Math.Min(best, distance);
+            }
+
+            if (best != int.MaxValue)
+            {
+                ranked.Add((block, best));
+            }
+        }
+
+        return ranked
+            .OrderBy(r => Array.IndexOf(allowedTypes, r.Block.Type) < 0)
+            .ThenBy(r => r.Distance)
+            .ThenBy(r => r.Block.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .Select(r => r.Block)
+            .ToList();
+    }
+
+    /// <summary>Number of letters to insert, remove or replace to get from one text to the other, case ignored.</summary>
+    internal static int EditDistance(string a, string b)
+    {
+        a = a.ToUpperInvariant();
+        b = b.ToUpperInvariant();
+        var previous = new int[b.Length + 1];
+        var current = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++)
+        {
+            previous[j] = j;
+        }
+
+        for (var i = 1; i <= a.Length; i++)
+        {
+            current[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            }
+
+            (previous, current) = (current, previous);
+        }
+
+        return previous[b.Length];
     }
 
     private static string Preview(IEnumerable<string> names)

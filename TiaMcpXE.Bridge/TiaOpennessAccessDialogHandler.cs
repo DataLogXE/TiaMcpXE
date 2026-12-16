@@ -386,7 +386,7 @@ namespace TiaMcpXE.Bridge
                 }
 
                 TryGetWindowTitle(hWnd, out var title);
-                if (!IsPotentialOpennessDialog(hWnd, title))
+                if (!IsPotentialOpennessDialog(hWnd, title) || IsWindowOfAnotherProgram(hWnd))
                 {
                     return true;
                 }
@@ -419,6 +419,37 @@ namespace TiaMcpXE.Bridge
             // Reports a dialog that still waits for the user (paused or not clickable) even when another one was confirmed.
             RecordScan(waiting, false);
             return dismissed;
+        }
+
+        /// <summary>
+        /// True when the window surely belongs to a program that is not from Siemens, e.g. a browser, editor or chat
+        /// window whose title happens to name the dialog. An owner that cannot be read counts as possible TIA Portal.
+        /// </summary>
+        private static bool IsWindowOfAnotherProgram(IntPtr hWnd)
+        {
+            GetWindowThreadProcessId(hWnd, out var ownerPid);
+            if (ownerPid == 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                using (var process = System.Diagnostics.Process.GetProcessById((int)ownerPid))
+                {
+                    return IsForeignProcessName(process.ProcessName);
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                return false;
+            }
+        }
+
+        internal static bool IsForeignProcessName(string processName)
+        {
+            return !string.IsNullOrEmpty(processName)
+                && !processName.StartsWith("Siemens.", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsPausedForWindow(IntPtr hWnd)
