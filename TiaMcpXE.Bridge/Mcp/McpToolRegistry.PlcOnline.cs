@@ -16,7 +16,7 @@ namespace TiaMcpXE.Bridge
         private const string POnlinePort = "Optional TCP port, default 102.";
 
         private const string POnlinePassword =
-            "Optional password of an access level, or of userName; leave out for a CPU without protection.";
+            "Optional password of an access level, or of userName. Only for a protected CPU: an unprotected CPU refuses a call with a password.";
 
         private const string POnlineUserName = "Optional user name for a CPU with user management.";
 
@@ -173,9 +173,10 @@ namespace TiaMcpXE.Bridge
                         + "first; it runs only with allowWrite true. values is a JSON object of variable and value: PLC tags by "
                         + "name or address and elementary data block variables (\"DbName\".Member); values as in the block editors "
                         + "(TRUE, 42, 1.5, T#2s). A fail-safe CPU is refused unless it is a simulation. After writing the values "
-                        + "are read back (valueNow); a program that assigns the variable overwrites it in the next cycle. "
+                        + "are read back (valueNow; note when the program overwrote it). An unknown name or a bad value refuses the "
+                        + "whole call and writes nothing. "
                         + "Returns: writeValues.count, writeValues.failed, writeValues.items[].name, .requested, .written, "
-                        + ".valueNow, .error.",
+                        + ".valueNow, .note, .error.",
                         Req("host", "values"),
                         PlcOnlineParameters(
                             Param("values", "JSON object of variable and value, such as {\"Motor_On\":\"TRUE\",\"\\\"Data\\\".Speed\":\"42\"}."),

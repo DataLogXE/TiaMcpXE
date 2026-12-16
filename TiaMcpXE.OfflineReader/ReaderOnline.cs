@@ -66,6 +66,16 @@ internal static class ReaderOnline
             throw new ReaderArgumentException("setOperatingState switches the CPU to RUN or STOP: pass allowStateChange true to confirm. Nothing was changed.");
         }
 
+        // Arguments that need no CPU are checked before the connection, so a mistake costs no session in the CPU.
+        if (allowStateChange)
+        {
+            RequestedState(request);
+        }
+        else if (allowWrite)
+        {
+            Values(request.Text("values"));
+        }
+
         var options = new OnlineOptions
         {
             Port = (int)request.Number("port", 102, 1, 65535),
@@ -494,7 +504,22 @@ internal static class ReaderOnline
     private static async Task<JsonObject> WriteValuesAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var values = Values(request.Text("values"));
-        var written = await plc.WriteValuesAsync(values, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<OnlineWriteResult> written;
+        try
+        {
+            written = await plc.WriteValuesAsync(values, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PlcConnectionException ex) when (IsUnknownVariable(ex))
+        {
+            // Names and values are all checked before the first value goes to the CPU.
+            throw new ReaderNotFoundException(UnknownVariableText(ex) + " Nothing was written.");
+        }
+        catch (PlcConnectionException ex) when (ex.Message.Contains("cannot be written", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ReaderArgumentException(ex.Message.TrimEnd().TrimEnd('.')
+                + ". Write values as in the block editors: TRUE, 42, 1.5, T#2s, 'text'. Nothing was written.");
+        }
+
         Dictionary<string, OnlineValueChange>? now = null;
         string? readBackError = null;
         try
@@ -521,6 +546,10 @@ internal static class ReaderOnline
             if (now != null && now.TryGetValue(item.Name, out var current))
             {
                 node["valueNow"] = current.Value;
+                if (item.Succeeded && DiffersAsNumber(values[item.Name], current.Value))
+                {
+                    node["note"] = "The CPU accepted the value, but holds another one now: the program assigns this variable in every cycle.";
+                }
             }
 
             items.Add(node);
@@ -535,23 +564,33 @@ internal static class ReaderOnline
         return result;
     }
 
-    private static async Task<JsonObject> SetOperatingStateAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    /// <summary>True when both texts are plain numbers with different values (other notations are not compared).</summary>
+    internal static bool DiffersAsNumber(string? requested, string? now)
+    {
+        return double.TryParse(requested, NumberStyles.Float, CultureInfo.InvariantCulture, out var a)
+            && double.TryParse(now, NumberStyles.Float, CultureInfo.InvariantCulture, out var b)
+            && Math.Abs(a - b) > 1e-6 * Math.Max(1, Math.Abs(a));
+    }
+
+    private static PlcOperatingState RequestedState(ReaderRequest request)
     {
         var text = request.Text("state") ?? throw new ReaderArgumentException("state is required: run or stop.");
-        PlcOperatingState state;
         if (string.Equals(text, "run", StringComparison.OrdinalIgnoreCase))
         {
-            state = PlcOperatingState.Run;
-        }
-        else if (string.Equals(text, "stop", StringComparison.OrdinalIgnoreCase))
-        {
-            state = PlcOperatingState.Stop;
-        }
-        else
-        {
-            throw new ReaderArgumentException("state must be run or stop, not '" + text + "'.");
+            return PlcOperatingState.Run;
         }
 
+        if (string.Equals(text, "stop", StringComparison.OrdinalIgnoreCase))
+        {
+            return PlcOperatingState.Stop;
+        }
+
+        throw new ReaderArgumentException("state must be run or stop, not '" + text + "'. Nothing was changed.");
+    }
+
+    private static async Task<JsonObject> SetOperatingStateAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    {
+        var state = RequestedState(request);
         var before = await plc.GetStatusAsync(cancellationToken).ConfigureAwait(false);
         await plc.SetOperatingStateAsync(state, cancellationToken).ConfigureAwait(false);
 

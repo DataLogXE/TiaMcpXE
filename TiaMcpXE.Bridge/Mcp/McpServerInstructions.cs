@@ -1792,7 +1792,7 @@ namespace TiaMcpXE.Bridge
             + "### Configuration\r\n\r\n"
             + "Allowed PLC addresses: TiaDevice(goOnline), TiaDevice(download), TiaDevice(upload), online compare, online reads "
             + "and DB snapshot loads reach only IPv4 addresses or CIDR networks that the user put on the allow list in the "
-            + "TiaMcpXE window (settings > Safety settings) and ticked Allow; every other address is refused (PERMISSION_DENIED) "
+            + "TiaMcpXE window (button Online access) and ticked Allow; every other address is refused (PERMISSION_DENIED) "
             + "before TIA is called. The ticks are not saved: after every start of TiaMcpXE nothing is allowed until the user "
             + "ticks the addresses again. Ask the user to allow an address; do not edit the list on the user's behalf. "
             + "Environment variables of the TiaMcpXE.UI process:\r\n\r\n"

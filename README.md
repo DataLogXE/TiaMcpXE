@@ -33,7 +33,7 @@ window.
   writing values and switching RUN or STOP, which each need an explicit confirmation in the call.
 - **Safe by default.**
   - Online actions (go online, download, upload, online compare, loading start values, `TiaPlcOnline`) reach only the PLC addresses
-    you allow in the safety settings.
+    you allow with the Online access button of the window.
   - The HTTP endpoint listens on `127.0.0.1` only and refuses requests from web pages (Origin, Host and content-type
     checks).
   - The Siemens "Openness access" dialog is answered by you, not by the server.
