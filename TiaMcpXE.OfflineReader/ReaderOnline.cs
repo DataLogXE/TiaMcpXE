@@ -878,24 +878,37 @@ internal static class ReaderOnline
         };
         var samples = new JsonArray();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await foreach (var sample in plc.MonitorBlockAsync(block.Type, block.Number, options, stop.Token).ConfigureAwait(false))
+        try
         {
-            var node = new JsonObject
+            await foreach (var sample in plc.MonitorBlockAsync(block.Type, block.Number, options, stop.Token).ConfigureAwait(false))
             {
-                ["number"] = sample.Number,
-                ["time"] = sample.Timestamp.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
-                ["text"] = sample.Text
-            };
-            if (structured)
-            {
-                AddStructure(node, sample);
-            }
+                var node = new JsonObject
+                {
+                    ["number"] = sample.Number,
+                    ["time"] = sample.Timestamp.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
+                    ["text"] = sample.Text
+                };
+                if (structured)
+                {
+                    AddStructure(node, sample);
+                }
 
-            samples.Add(node);
-            if (samples.Count >= wanted)
-            {
-                stop.Cancel();
+                samples.Add(node);
+                if (samples.Count >= wanted)
+                {
+                    stop.Cancel();
+                }
             }
+        }
+        catch (Exception ex) when (samples.Count == 0 && IsNothingToMonitor(ex))
+        {
+            // The CPU answered; the library found no code to follow (seen with a block without networks). Not a connection fault.
+            var empty = DescribeBlock(block);
+            empty["sampleCount"] = 0;
+            empty["samples"] = samples;
+            empty["ended"] = "The block has nothing to monitor: no program code was found in it (typical for a block without networks). "
+                + "TiaPlcOnline(blockSource) shows its code.";
+            return empty;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -921,6 +934,21 @@ internal static class ReaderOnline
         }
 
         return result;
+    }
+
+    /// <summary>The monitor failed inside the library on the block itself (an index outside its code), not on the connection.</summary>
+    internal static bool IsNothingToMonitor(Exception ex)
+    {
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is ArgumentOutOfRangeException or IndexOutOfRangeException
+                || current.Message.Contains("Index was out of range", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AddStructure(JsonObject node, BlockMonitorSample sample)
