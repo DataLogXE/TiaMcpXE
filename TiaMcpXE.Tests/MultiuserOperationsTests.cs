@@ -220,6 +220,9 @@ namespace TiaMcpXE.Tests
             Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle("Openness access (0033:000666)"));
             Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle("Siemens"));
             Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle(null));
+            Assert.IsTrue(MultiuserServerDialogs.IsWindowsSecurityTitle("Windows Security"));
+            Assert.IsTrue(MultiuserServerDialogs.IsWindowsSecurityTitle("Windows-Sicherheit"));
+            Assert.IsFalse(MultiuserServerDialogs.IsWindowsSecurityTitle("Settings"));
         }
 
         [TestMethod]

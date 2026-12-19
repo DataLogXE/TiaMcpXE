@@ -11,11 +11,10 @@ using System.Text;
 namespace TiaMcpXE.Bridge
 {
     /// <summary>
-    /// Dialogs of TIA Portal that stop a Multiuser server call until the user answers them: the confirmation of the project
-    /// server's certificate ("Confirm certificate") and the login to the project server. TIA Portal shows them even for an
-    /// instance without user interface, and the Openness call waits without timeout (live V19: a server project list waited
-    /// for the certificate dialog). The orchestrator reports such a window in <c>blockedBy</c> of waiting jobs, like the
-    /// Openness access dialog.
+    /// Dialogs that stop a Multiuser server call until the user answers them: the confirmation of the project server's
+    /// certificate ("Confirm certificate", a Windows Security dialog of CredentialUIBroker.exe, seen live in V19 for an
+    /// instance without user interface) and the login to the project server. The Openness call waits without timeout; the
+    /// orchestrator reports such a window in <c>blockedBy</c> of waiting jobs, like the Openness access dialog.
     /// </summary>
     public static class MultiuserServerDialogs
     {
@@ -24,7 +23,7 @@ namespace TiaMcpXE.Bridge
             "certificate", "zertifikat", "project server", "projektserver", "projekt-server", "server login", "log on to"
         };
 
-        /// <summary>True for a window title of a certificate or project server login dialog (English and German TIA Portal).</summary>
+        /// <summary>True for a window title of a certificate or project server login dialog of TIA Portal (English, German).</summary>
         internal static bool IsServerDialogTitle(string title)
         {
             if (string.IsNullOrWhiteSpace(title))
@@ -36,7 +35,14 @@ namespace TiaMcpXE.Bridge
             return TitleKeywords.Any(k => lower.IndexOf(k, StringComparison.Ordinal) >= 0);
         }
 
-        /// <summary>Guidance for a visible certificate or login dialog of a TIA Portal process, or null.</summary>
+        /// <summary>Title of the Windows credential and certificate dialog (English and German Windows).</summary>
+        internal static bool IsWindowsSecurityTitle(string title)
+        {
+            return string.Equals(title, "Windows Security", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(title, "Windows-Sicherheit", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Guidance for a visible certificate or login dialog, or null.</summary>
         public static string PendingGuidance()
         {
             try
@@ -48,11 +54,12 @@ namespace TiaMcpXE.Bridge
                 }
 
                 var first = dialogs[0];
-                return "TIA Portal process " + first.ProcessId + " shows the dialog \"" + first.Title + "\" and waits for the user. "
-                    + "A Multiuser call waits until it is answered: ask the user to check the certificate (it must be the project "
-                    + "server's own certificate) and confirm it, or to log in to the project server. This is needed once per TIA "
-                    + "Portal version; do it in the TIA Portal user interface of that version. Do not repeat or queue more calls "
-                    + "until it is answered.";
+                return (first.FromWindows
+                        ? "Windows shows the dialog \"" + first.Title + "\" (certificate confirmation of the project server)"
+                        : "TIA Portal process " + first.ProcessId + " shows the dialog \"" + first.Title + "\"")
+                    + " and waits for the user. A Multiuser call waits until it is answered: ask the user to check the certificate "
+                    + "(it must be the project server's own certificate) and confirm it, or to log in to the project server; "
+                    + "afterwards the waiting call continues. Do not repeat or queue more calls until it is answered.";
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -65,20 +72,28 @@ namespace TiaMcpXE.Bridge
         {
             public int ProcessId;
             public string Title;
+            public bool FromWindows;
         }
 
-        private static List<Dialog> FindDialogs()
+        private static HashSet<int> ProcessIds(string name)
         {
-            var portalIds = new HashSet<int>(Process.GetProcessesByName("Siemens.Automation.Portal").Select(p =>
+            return new HashSet<int>(Process.GetProcessesByName(name).Select(p =>
             {
                 using (p)
                 {
                     return p.Id;
                 }
             }));
+        }
+
+        private static List<Dialog> FindDialogs()
+        {
+            var portalIds = ProcessIds("Siemens.Automation.Portal");
+            var brokerIds = ProcessIds("CredentialUIBroker");
             var found = new List<Dialog>();
             if (portalIds.Count == 0)
             {
+                // Without a TIA Portal process no Multiuser call can wait.
                 return found;
             }
 
@@ -90,16 +105,18 @@ namespace TiaMcpXE.Bridge
                 }
 
                 GetWindowThreadProcessId(handle, out var pid);
-                if (!portalIds.Contains((int)pid))
+                var isPortal = portalIds.Contains((int)pid);
+                if (!isPortal && !brokerIds.Contains((int)pid))
                 {
                     return true;
                 }
 
                 var text = new StringBuilder(256);
                 GetWindowText(handle, text, text.Capacity);
-                if (IsServerDialogTitle(text.ToString()))
+                var title = text.ToString();
+                if (isPortal ? IsServerDialogTitle(title) : IsWindowsSecurityTitle(title))
                 {
-                    found.Add(new Dialog { ProcessId = (int)pid, Title = text.ToString() });
+                    found.Add(new Dialog { ProcessId = (int)pid, Title = title, FromWindows = !isPortal });
                 }
 
                 return true;
