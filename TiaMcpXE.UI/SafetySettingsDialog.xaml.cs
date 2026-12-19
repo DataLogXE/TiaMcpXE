@@ -178,6 +178,20 @@ public partial class SafetySettingsDialog : Window
         ServerEmptyHint.Visibility = _serverRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>Shows the page of the selected tab; the other page stays hidden (not collapsed) and keeps the dialog height.</summary>
+    private void Tab_OnChecked(object sender, RoutedEventArgs e)
+    {
+        if (PlcPage == null || ServerPage == null)
+        {
+            return;
+        }
+
+        var servers = ServerTab.IsChecked == true;
+        PlcPage.Visibility = servers ? Visibility.Hidden : Visibility.Visible;
+        ServerPage.Visibility = servers ? Visibility.Visible : Visibility.Hidden;
+        OpenFileLink.ToolTip = servers ? AllowedProjectServers.FilePath : AllowedTargetAddresses.FilePath;
+    }
+
     private void ServerGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
         RemoveServerButton.IsEnabled = ServerGrid.SelectedItem is AllowedAddressRow;
 
@@ -202,7 +216,7 @@ public partial class SafetySettingsDialog : Window
 
     private void OpenFile_OnClick(object sender, RoutedEventArgs e)
     {
-        var path = AllowedTargetAddresses.FilePath;
+        var path = ServerTab.IsChecked == true ? AllowedProjectServers.FilePath : AllowedTargetAddresses.FilePath;
         try
         {
             if (File.Exists(path))
@@ -245,6 +259,7 @@ public partial class SafetySettingsDialog : Window
         var invalid = rows.Where(r => !AllowedTargetAddresses.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
         if (invalid.Count > 0)
         {
+            PlcTab.IsChecked = true;
             ShowValidation("Not an IPv4 address or CIDR network: " + string.Join(", ", invalid));
             return;
         }
@@ -253,6 +268,7 @@ public partial class SafetySettingsDialog : Window
         var invalidServers = servers.Where(r => !AllowedProjectServers.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
         if (invalidServers.Count > 0)
         {
+            ServerTab.IsChecked = true;
             ShowValidation("Not a host name with optional port (e.g. server.example:8735): " + string.Join(", ", invalidServers));
             return;
         }
