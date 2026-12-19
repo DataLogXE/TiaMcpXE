@@ -9,6 +9,19 @@ window.
 
 > TiaMcpXE is not affiliated with or endorsed by Siemens AG. Version 0.1 is a pre-release.
 
+## Top 10 reasons
+
+1. **Reads projects without TIA Portal:** blocks, HMI and hardware straight from the project file or archive
+2. **Almost the whole Openness API:** 97.5 % of the V21 functional sections, kept there by a test
+3. **Talks to the CPU without TIA Portal:** data block values, watching, diagnostic buffer, alarms, program status
+4. **The full online cycle:** download, upload, online comparison, PLC simulation control
+5. **Complete HMI:** WinCC Unified and Classic with write access, screens rendered as SVG
+6. **Networks in detail:** subnets, IO systems, MRP, sync domains, I-device
+7. **Security and safety:** UMAC, safety administration, certificates, know-how protection
+8. **Teamwork:** Multiuser with sessions and commit, version control (VCI)
+9. **Robust:** one worker process per session, V19 to V21 side by side, long operations as jobs
+10. **Safe and guided:** online access only to allowed addresses, 58 prompts and 17 guides
+
 ## Why TiaMcpXE
 
 - **Almost the whole Openness API.** 26 tools with 741 operations cover 97.5 % of the functional sections of the
