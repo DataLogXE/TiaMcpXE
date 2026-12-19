@@ -953,7 +953,7 @@ namespace TiaMcpXE.Bridge
                 targetAddresses = TiaOpennessPlcSoftwareOperations.CpuInterfaceAddresses(device).ToArray();
             }
 
-            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download");
+            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download", AllowedTargetAddresses.OnlineAccess.Write);
             if (!targetAddresses.Contains(expectedAddress.Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 throw new TiaMcpException(McpErrorCodes.InvalidArgument,

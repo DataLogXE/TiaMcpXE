@@ -63,6 +63,41 @@
         <!-- Tint of a waiting row: the warning colour of the theme, light enough for the text boxes on it -->
         <SolidColorBrush x:Key="Brush.WaitingRow" Color="{Binding Color, Source={StaticResource Brush.Warning}}" Opacity="0.28" />
 
+        <!-- Tab of the dialog: text with an accent line under the selected tab -->
+        <Style x:Key="DialogTabStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Line"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                Padding="4,6,4,8"
+                                Margin="0,0,18,0">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource Brush.Hover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="CellTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Padding" Value="6,3" />
             <Setter Property="MinHeight" Value="28" />
@@ -76,17 +111,40 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Both lists together are higher than a small screen: the content scrolls, Save and Cancel stay visible -->
+        <!-- On a small screen the content scrolls, Save and Cancel stay visible -->
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="22,20,22,22">
+        <StackPanel Margin="22,12,22,22">
+            <!-- Two tabs: PLC addresses (Online access) and Multiuser project servers -->
+            <Border BorderBrush="{DynamicResource Brush.BorderSubtle}" BorderThickness="0,0,0,1" Margin="0,0,0,16">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="PlcTab"
+                                 GroupName="SafetyTabs"
+                                 Style="{StaticResource DialogTabStyle}"
+                                 IsChecked="True"
+                                 Checked="Tab_OnChecked"
+                                 AutomationProperties.Name="Online Access tab">
+                        <TextBlock Text="Online Access" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                    <RadioButton x:Name="ServerTab"
+                                 GroupName="SafetyTabs"
+                                 Style="{StaticResource DialogTabStyle}"
+                                 Checked="Tab_OnChecked"
+                                 AutomationProperties.Name="Project Server tab">
+                        <TextBlock Text="Project Server" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+            <!-- Both pages share one cell: the hidden page keeps its height, so the dialog does not jump between the tabs -->
+            <Grid>
+            <StackPanel x:Name="PlcPage">
             <!-- Allowed addresses (allow list). Automatic answers to TIA Portal dialogs are no UI settings. -->
             <TextBlock Text="Allowed PLC addresses" FontSize="15" FontWeight="SemiBold" />
             <TextBlock Margin="0,4,0,12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource Brush.TextMuted}"
                        FontSize="12"
-                       Text="Online access (go online, download, upload, compare, TiaPlcOnline) only to ticked addresses. Ticks reset when TiaMcpXE restarts." />
-            <!-- Shown while calls were refused: the addresses are already entered below, the user only ticks Allow -->
+                       Text="Online access only to ticked addresses; Read and Write are allowed separately. Ticks reset when TiaMcpXE restarts." />
+            <!-- Shown while calls were refused: the addresses are already entered below, the user only ticks Read or Write -->
             <Border x:Name="RequestBanner"
                     Visibility="Collapsed"
                     Margin="0,0,0,12"
@@ -163,10 +221,10 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Allow" Width="64">
+                        <DataGridTemplateColumn Header="Read" Width="56">
                             <DataGridTemplateColumn.HeaderStyle>
                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
-                                    <Setter Property="ToolTip" Value="Not saved: valid until TiaMcpXE closes." />
+                                    <Setter Property="ToolTip" Value="Read: go online, upload, online compare, reading values, diagnostics and the reading TiaPlcOnline operations. Not saved: valid until TiaMcpXE closes." />
                                 </Style>
                             </DataGridTemplateColumn.HeaderStyle>
                             <DataGridTemplateColumn.CellTemplate>
@@ -174,7 +232,26 @@
                                     <CheckBox IsChecked="{Binding Allow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
-                                              AutomationProperties.Name="Allow" />
+                                              ToolTip="Read: go online, upload, online compare, reading values, diagnostics and the reading TiaPlcOnline operations."
+                                              ToolTipService.InitialShowDelay="300"
+                                              AutomationProperties.Name="Read" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Write" Width="56">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Write: download, writing values, RUN/STOP, loading snapshots or start values into the CPU. Not saved: valid until TiaMcpXE closes." />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Write, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Write: download, writing values, RUN/STOP, loading snapshots or start values into the CPU."
+                                              ToolTipService.InitialShowDelay="300"
+                                              AutomationProperties.Name="Write" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -228,8 +305,10 @@
                         Click="RemoveRow_OnClick" />
             </StackPanel>
 
+            </StackPanel>
+            <StackPanel x:Name="ServerPage" Visibility="Hidden">
             <!-- Allowed Multiuser project servers (writing TiaMultiuser operations). -->
-            <TextBlock Text="Allowed project servers" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0" />
+            <TextBlock Text="Allowed project servers" FontSize="15" FontWeight="SemiBold" />
             <TextBlock Margin="0,4,0,12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource Brush.TextMuted}"
@@ -329,6 +408,8 @@
                         AutomationProperties.Name="Remove project server"
                         Click="RemoveServerRow_OnClick" />
             </StackPanel>
+            </StackPanel>
+            </Grid>
             <TextBlock x:Name="ValidationText"
                        Margin="0,8,0,0"
                        TextWrapping="Wrap"

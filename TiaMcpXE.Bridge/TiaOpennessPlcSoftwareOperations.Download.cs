@@ -118,7 +118,7 @@ namespace TiaMcpXE.Bridge
             {
                 RequireArg(pcInterface, "pcInterface", "tia.project.device.go_online with targetAddress");
                 // Safety: the custom address must be allowed like the project address (real CPUs on the LAN stay unreachable).
-                AllowedTargetAddresses.Refuse(new[] { targetAddress.Trim() }, "GoOnline");
+                AllowedTargetAddresses.Refuse(new[] { targetAddress.Trim() }, "GoOnline", AllowedTargetAddresses.OnlineAccess.Read);
                 var pc = ResolvePcInterface(GetProperty(target.Provider, "Configuration"), mode, pcInterface, pcInterfaceNumber, out applied);
                 if (alreadyOnline)
                 {
@@ -156,7 +156,7 @@ namespace TiaMcpXE.Bridge
                 }
 
                 // Safety: connect only to allowed addresses (real CPUs on the LAN stay unreachable); TIA connects to the project address of the CPU.
-                AllowedTargetAddresses.Refuse(CpuInterfaceAddresses(CpuOfOnlineTarget(target)), "GoOnline");
+                AllowedTargetAddresses.Refuse(CpuInterfaceAddresses(CpuOfOnlineTarget(target)), "GoOnline", AllowedTargetAddresses.OnlineAccess.Read);
             }
 
             var state = previous;
@@ -279,7 +279,7 @@ namespace TiaMcpXE.Bridge
                 // Target interfaces of a never-loaded CPU carry no address: TIA connects to the project address of the CPU.
                 targetAddresses = CpuInterfaceAddresses(cpu).ToArray();
             }
-            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download");
+            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download", AllowedTargetAddresses.OnlineAccess.Write);
             if (!targetAddresses.Contains(expectedAddress.Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 throw new TiaMcpException(
@@ -658,14 +658,17 @@ namespace TiaMcpXE.Bridge
             return targets[0];
         }
 
-        /// <summary>Refuses an online operation unless every project address of the CPU of <paramref name="plcSoftware"/> is allowed.</summary>
-        private static void RefuseNotAllowedCpu(object plcSoftware, Type tiaPortalType, string operation)
+        /// <summary>
+        /// Refuses an online operation unless every project address of the CPU of <paramref name="plcSoftware"/> is allowed
+        /// for <paramref name="access"/>.
+        /// </summary>
+        private static void RefuseNotAllowedCpu(object plcSoftware, Type tiaPortalType, string operation, AllowedTargetAddresses.OnlineAccess access)
         {
             // PlcSoftware -> SoftwareContainer -> CPU DeviceItem, as in OnlineProviderOf.
             var container = TiaOpennessDeviceOperations.GetPropertyValue(plcSoftware, "Parent");
             var cpu = TiaOpennessDeviceOperations.GetPropertyValue(container, "Parent");
             // Without a CPU no address can be checked, which the allow list refuses as well.
-            AllowedTargetAddresses.Refuse(cpu == null ? Enumerable.Empty<string>() : CpuInterfaceAddresses(cpu), operation);
+            AllowedTargetAddresses.Refuse(cpu == null ? Enumerable.Empty<string>() : CpuInterfaceAddresses(cpu), operation, access);
         }
 
         private static object CpuOfOnlineTarget(OnlineTarget target)

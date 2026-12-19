@@ -124,26 +124,30 @@ namespace TiaMcpXE.Tests
         public void OnlyTickedAddressesPassTheAllowList()
         {
             var before = AllowedTargetAddresses.Allowed.ToArray();
+            var beforeWrite = AllowedTargetAddresses.AllowedWrite.ToArray();
+            const AllowedTargetAddresses.OnlineAccess Read = AllowedTargetAddresses.OnlineAccess.Read;
+            const AllowedTargetAddresses.OnlineAccess Write = AllowedTargetAddresses.OnlineAccess.Write;
             try
             {
-                AllowedTargetAddresses.SetAllowed(Array.Empty<string>());
-                var none = Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(new[] { "192.0.2.10" }, "GoOnline"));
+                AllowedTargetAddresses.SetAllowed(Array.Empty<string>(), Array.Empty<string>());
+                var none = Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(new[] { "192.0.2.10" }, "GoOnline", Read));
                 Assert.AreEqual(McpErrorCodes.PermissionDenied, none.Code);
-                StringAssert.Contains(none.Message, "allowed in this session: none");
+                StringAssert.Contains(none.Message, "allowed for read in this session: none");
 
-                AllowedTargetAddresses.SetAllowed(new[] { "192.0.2.10", "198.18.0.0/16", "bogus", " " });
+                AllowedTargetAddresses.SetAllowed(new[] { "192.0.2.10", "198.18.0.0/16", "bogus", " " }, new[] { "192.0.2.10", "198.18.0.0/16" });
                 CollectionAssert.AreEqual(new[] { "192.0.2.10", "198.18.0.0/16" }, AllowedTargetAddresses.Allowed.ToArray());
-                AllowedTargetAddresses.Refuse(new[] { "192.0.2.10", " 198.18.2.3 " }, "Download");
-                AllowedTargetAddresses.Refuse(new[] { "192.0.2.10", "2" }, "GoOnline"); // PROFIBUS address of a DP interface
+                AllowedTargetAddresses.Refuse(new[] { "192.0.2.10", " 198.18.2.3 " }, "Download", Write);
+                AllowedTargetAddresses.Refuse(new[] { "192.0.2.10", "2" }, "GoOnline", Read); // PROFIBUS address of a DP interface
 
-                var other = Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(new[] { "192.0.2.10", "192.0.2.11" }, "Download"));
-                StringAssert.Contains(other.Message, "192.0.2.11 is not allowed");
-                Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(Array.Empty<string>(), "Online compare"));
-                Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(new[] { "plc.local" }, "Upload"));
+                var other = Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(new[] { "192.0.2.10", "192.0.2.11" }, "Download", Write));
+                StringAssert.Contains(other.Message, "192.0.2.11 is not allowed for write access");
+                Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(Array.Empty<string>(), "Online compare", Read));
+                Assert.ThrowsException<TiaMcpException>(() => AllowedTargetAddresses.Refuse(new[] { "plc.local" }, "Upload", Read));
             }
             finally
             {
-                AllowedTargetAddresses.SetAllowed(before);
+                AllowedTargetAddresses.SetAllowed(before, beforeWrite);
+                AllowedTargetAddresses.DismissRequests();
             }
         }
 

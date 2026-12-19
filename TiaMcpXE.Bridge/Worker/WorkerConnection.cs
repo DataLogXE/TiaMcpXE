@@ -284,6 +284,7 @@ namespace TiaMcpXE.Bridge
                         ClientName = client?.Name,
                         ReadOnly = (observer as ITiaCallControl)?.IsReadOnly,
                         AllowedAddresses = AllowedTargetAddresses.Allowed.ToArray(),
+                        AllowedWriteAddresses = AllowedTargetAddresses.AllowedWrite.ToArray(),
                         AllowedProjectServers = AllowedProjectServers.Allowed.ToArray()
                     }, cancellationToken).ConfigureAwait(false);
                 }

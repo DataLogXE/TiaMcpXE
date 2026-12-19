@@ -873,8 +873,11 @@ namespace TiaMcpXE.Bridge
         {
             var method = PlcFeatureMethodPrefix + "snapshot." + action;
             var block = ResolveKindItem(portal, portalType, projectKey, deviceKey, BlockKind, name, groupPath, method, out var deviceName, out var foundGroupPath);
-            // All three actions read or write the online CPU.
-            RefuseNotAllowedCpu(ResolvePlcSoftware(portal, portalType, projectKey, deviceKey, method, out _), portalType, "Online " + action);
+            // CreateSnapshot reads the actual values of the online CPU; the two Load actions write values into it.
+            var access = string.Equals(action, "CreateSnapshot", StringComparison.Ordinal)
+                ? AllowedTargetAddresses.OnlineAccess.Read
+                : AllowedTargetAddresses.OnlineAccess.Write;
+            RefuseNotAllowedCpu(ResolvePlcSoftware(portal, portalType, projectKey, deviceKey, method, out _), portalType, "Online " + action, access);
             var service = RequireDataBlockService(block, name, "Siemens.Engineering.SW.Blocks.Interface.ValueService");
             InvokeMethod(service, action, new object[0]);
             return new { done = true, action, device = deviceName, name, groupPath = foundGroupPath };
@@ -916,7 +919,7 @@ namespace TiaMcpXE.Bridge
 
             var memberFilter = PlcObjectSelection.ParseList(members);
             var sw = ResolvePlcSoftware(portal, portalType, projectKey, deviceKey, method, out var deviceName);
-            RefuseNotAllowedCpu(sw, portalType, "Online read");
+            RefuseNotAllowedCpu(sw, portalType, "Online read", AllowedTargetAddresses.OnlineAccess.Read);
             var blocks = new List<object>();
             var directory = Path.Combine(Path.GetTempPath(), "TiaMcpXE", "live");
             Directory.CreateDirectory(directory);

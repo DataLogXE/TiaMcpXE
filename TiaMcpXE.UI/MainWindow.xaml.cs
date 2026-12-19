@@ -1534,8 +1534,10 @@ namespace TiaMcpXE.UI
             if (dialog.ShowDialog() == true)
             {
                 var allowed = AllowedTargetAddresses.Allowed;
-                AppendLog("Online access saved; allowed in this session: "
+                var allowedWrite = AllowedTargetAddresses.AllowedWrite;
+                AppendLog("Online access saved; read allowed in this session: "
                     + (allowed.Count == 0 ? "no address" : string.Join(", ", allowed))
+                    + "; write allowed: " + (allowedWrite.Count == 0 ? "no address" : string.Join(", ", allowedWrite))
                     + "; project servers: " + (AllowedProjectServers.Allowed.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.Allowed))
                     + " (applies to the next call).");
             }
@@ -1577,7 +1579,7 @@ namespace TiaMcpXE.UI
                 OnlineAccessButton.ClearValue(ForegroundProperty);
                 OnlineAccessButton.ClearValue(FontWeightProperty);
                 OnlineAccessButton.ToolTip = "PLC addresses that online access may reach (go online, download, upload, TiaPlcOnline). "
-                    + "Nothing is allowed until you tick Allow.";
+                    + "Nothing is allowed until you tick Read or Write.";
                 AutomationProperties.SetName(OnlineAccessButton, "Online access");
                 return;
             }
@@ -1596,7 +1598,7 @@ namespace TiaMcpXE.UI
             OnlineAccessButton.Padding = new Thickness(11, 5, 11, 5);
             OnlineAccessButton.FontWeight = FontWeights.SemiBold;
             OnlineAccessButton.ToolTip = "A call was refused because " + addresses + (requests.Count == 1 ? " is" : " are")
-                + " not allowed. Click to allow " + (requests.Count == 1 ? "it" : "them") + ": the address is already entered, tick Allow and save.";
+                + " not allowed. Click to allow " + (requests.Count == 1 ? "it" : "them") + ": the address is already entered, tick Read or Write as the row asks and save.";
             AutomationProperties.SetName(OnlineAccessButton, "Online access, " + requests.Count + " address" + (requests.Count == 1 ? string.Empty : "es") + " waiting");
             OnlineAccessButton.BeginAnimation(
                 OpacityProperty,
@@ -1611,7 +1613,8 @@ namespace TiaMcpXE.UI
                 var newest = requests[requests.Count - 1];
                 AppendLog(
                     "Online access needed: " + (string.IsNullOrEmpty(newest.Operation) ? "a call" : newest.Operation) + " was refused because "
-                    + newest.Address + " is not allowed. Click Online access, tick Allow for the address and save.",
+                    + newest.Address + " is not allowed for " + (newest.NeedsWrite ? "writing" : "reading") + ". Click Online access, tick "
+                    + (newest.NeedsWrite ? "Write" : "Read") + " for the address and save.",
                     McpActivitySeverity.Warning,
                     McpActivityCategory.Tia);
                 TaskbarFlash.Flash(this);
@@ -1622,7 +1625,7 @@ namespace TiaMcpXE.UI
 
         /// <summary>
         /// Warns at startup when the development switch confirms the Openness access dialog, and notes that no PLC address
-        /// is allowed until the user ticks Allow again.
+        /// is allowed until the user ticks Read or Write again.
         /// </summary>
         private void LogSafetySettingsNotice()
         {
@@ -1635,9 +1638,10 @@ namespace TiaMcpXE.UI
                     McpActivityCategory.Tia);
             }
 
-            // The Allow ticks are never saved, so every start begins with all addresses refused.
+            // The Read and Write ticks are never saved, so every start begins with all addresses refused.
             AppendLog(
-                "Safety: online access (go online, download, upload, TiaPlcOnline) is refused for every PLC address until you tick Allow for it under Online access.",
+                "Safety: online access is refused for every PLC address until you tick it under Online access: Read for reading "
+                + "(go online, upload, compare, TiaPlcOnline reads), Write for writing (download, writing values, RUN/STOP).",
                 McpActivitySeverity.Info,
                 McpActivityCategory.Tia);
         }
