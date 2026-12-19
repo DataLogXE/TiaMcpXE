@@ -155,5 +155,17 @@ public static class McpErrorCodes
     public const string PlcOperationNotAllowed = "PLC_OPERATION_NOT_ALLOWED";
     /// <summary>The OfflineReader process is missing, did not start or ended without a result.</summary>
     public const string OfflineReaderFailed = "OFFLINE_READER_FAILED";
+    /// <summary>The project server needs a login of this Windows user in this TIA Portal version (done once in the TIA Portal UI).</summary>
+    public const string MultiuserLoginRequired = "MULTIUSER_LOGIN_REQUIRED";
+    /// <summary>The Multiuser project server cannot be reached (host, port, network or server service).</summary>
+    public const string MultiuserServerUnreachable = "MULTIUSER_SERVER_UNREACHABLE";
+    /// <summary>The server project is locked (exclusive session of a user) or marked objects conflict with other users.</summary>
+    public const string MultiuserProjectLocked = "MULTIUSER_PROJECT_LOCKED";
+    /// <summary>The Multiuser session is not up to date with the server project.</summary>
+    public const string MultiuserSessionOutdated = "MULTIUSER_SESSION_OUTDATED";
+    /// <summary>The object cannot be marked in a Multiuser local session.</summary>
+    public const string MultiuserNotMarkable = "MULTIUSER_NOT_MARKABLE";
+    /// <summary>The call needs the server project view or an exclusive session (e.g. CloseAndCommit in a local session).</summary>
+    public const string MultiuserServerProjectNotOpen = "MULTIUSER_SERVER_PROJECT_NOT_OPEN";
 }
 }

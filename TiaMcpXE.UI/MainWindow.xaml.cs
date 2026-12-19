@@ -1535,7 +1535,9 @@ namespace TiaMcpXE.UI
             {
                 var allowed = AllowedTargetAddresses.Allowed;
                 AppendLog("Online access saved; allowed in this session: "
-                    + (allowed.Count == 0 ? "no address" : string.Join(", ", allowed)) + " (applies to the next call).");
+                    + (allowed.Count == 0 ? "no address" : string.Join(", ", allowed))
+                    + "; project servers: " + (AllowedProjectServers.Allowed.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.Allowed))
+                    + " (applies to the next call).");
             }
 
             UpdateOnlineAccessButton();

@@ -350,7 +350,9 @@ namespace TiaMcpXE.Bridge
             if (withHint)
             {
                 payload["hint"] = blockedBy != null
-                    ? "Waiting for the user: tell the user to answer the \"Openness access\" dialog in TIA Portal, then call "
+                    ? "Waiting for the user: tell the user to answer the "
+                        + (blockedBy.IndexOf("Openness access", StringComparison.Ordinal) >= 0 ? "\"Openness access\" dialog" : "certificate or login dialog")
+                        + " in TIA Portal, then call "
                         + "TiaJob(result) with jobId=" + job.Id + "; do not repeat the original call."
                     : status == McpJobStatus.Queued || status == McpJobStatus.Running
                         ? (UsesTiaPortal(job) ? "Still running in TIA Portal." : "Still running.") + " Call TiaJob(result) with jobId=" + job.Id + " (waits up to "
@@ -453,7 +455,7 @@ namespace TiaMcpXE.Bridge
         /// <summary>The waiting "Openness access" dialog, for a call that it can block; a call without TIA Portal is never blocked by it.</summary>
         private static string PendingDialogGuidance(McpJob job)
         {
-            return UsesTiaPortal(job) ? TiaBridgeService.OpennessDialogPendingGuidance() : null;
+            return UsesTiaPortal(job) ? TiaBridgeService.OpennessDialogPendingGuidance() ?? MultiuserServerDialogs.PendingGuidance() : null;
         }
     }
 }

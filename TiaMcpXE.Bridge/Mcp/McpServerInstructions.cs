@@ -122,7 +122,8 @@ namespace TiaMcpXE.Bridge
             CaxResourceUri,
             HmiClassicResourceUri,
             ProjectFileResourceUri,
-            PlcOnlineResourceUri
+            PlcOnlineResourceUri,
+            MultiuserResourceUri
         };
 
         /// <summary>Builds the MCP <c>resources/list</c> payload for all documentation resources.</summary>
@@ -201,7 +202,11 @@ namespace TiaMcpXE.Bridge
                 DocResource(
                     PlcOnlineResourceUri,
                     "CPU without TIA Portal",
-                    "TiaPlcOnline: connect to an S7-1200/1500 by IP address; status, blocks, values, watch, diagnostics, upload, program status; naming of blocks and variables, sequences, errors")
+                    "TiaPlcOnline: connect to an S7-1200/1500 by IP address; status, blocks, values, watch, diagnostics, upload, program status; naming of blocks and variables, sequences, errors"),
+                DocResource(
+                    MultiuserResourceUri,
+                    "Multiuser Engineering",
+                    "TiaMultiuser: project servers, local and exclusive sessions, server project view, markings, commit, login and allow list")
             };
         }
 
@@ -344,6 +349,11 @@ namespace TiaMcpXE.Bridge
             if (string.Equals(uri, PlcOnlineResourceUri, StringComparison.Ordinal))
             {
                 return PlcOnlineGuideMarkdown;
+            }
+
+            if (string.Equals(uri, MultiuserResourceUri, StringComparison.Ordinal))
+            {
+                return MultiuserGuideMarkdown;
             }
 
             return null;

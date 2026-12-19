@@ -90,11 +90,8 @@ namespace TiaMcpXE.Bridge
             Action<Action> write = work => work();
             if (!dryRun)
             {
-                var project = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _, out var localSession);
-                if (localSession != null)
-                {
-                    warnings.Add("Multiuser local session: check in the changed screens to the server after review.");
-                }
+                // A write in a Multiuser session gets the uniform notice of TiaBridgeService.NoteMultiuserWrite.
+                var project = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _);
 
                 write = work => TiaOpennessDeviceOperations.RunWithOpennessProjectWriteTransactionIfAny(
                     tiaPortalInstance,

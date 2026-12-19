@@ -192,6 +192,7 @@ namespace TiaMcpXE.Bridge
                     {
                         var result = TiaBridgeResultMaterializer.Materialize(ExecuteInstanceMethodCore(method, arguments));
                         WarnWhenMainSafetyBlockLost(normalizedMethod, arguments);
+                        NoteMultiuserWrite(normalizedMethod, arguments, (observer as ITiaCallControl)?.IsReadOnly);
                         ok = true;
                         return result;
                     }
@@ -4383,6 +4384,16 @@ namespace TiaMcpXE.Bridge
             {
                 EnsurePortalConnected();
                 return TiaOpennessPlcSoftwareOperations.DispatchPlcFeature(
+                    normalizedMethod,
+                    args,
+                    _tiaPortalInstance,
+                    _tiaPortalType);
+            }
+
+            if (normalizedMethod.StartsWith(TiaOpennessMultiuserOperations.MethodPrefix, StringComparison.Ordinal))
+            {
+                EnsurePortalConnected();
+                return TiaOpennessMultiuserOperations.Dispatch(
                     normalizedMethod,
                     args,
                     _tiaPortalInstance,

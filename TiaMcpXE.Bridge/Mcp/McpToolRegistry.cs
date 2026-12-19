@@ -246,6 +246,7 @@ namespace TiaMcpXE.Bridge
                 BuildTiaLibraryContentTool(),
                 BuildTiaProjectLibraryTool(),
                 BuildTiaVersionControlTool(),
+                BuildTiaMultiuserTool(),
                 BuildTiaNetworkTool(),
                 BuildTiaNetworkSubnetTool(),
                 BuildTiaNetworkNodeTool(),

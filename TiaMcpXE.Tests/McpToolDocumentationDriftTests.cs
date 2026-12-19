@@ -66,6 +66,9 @@ namespace TiaMcpXE.Tests
             var plcSimSource = File.ReadAllText(RepositorySource.PlcSimRuntimePath);
             var projectFileSource = File.ReadAllText(RepositorySource.ProjectFileOperationsPath);
             var plcOnlineSource = File.ReadAllText(RepositorySource.PlcOnlineOperationsPath);
+            // The object selector of the marking operations (objects, tagTable) lives in the .Model partial.
+            var multiuserSource = File.ReadAllText(RepositorySource.MultiuserOperationsPath)
+                + File.ReadAllText(RepositorySource.MultiuserOperationsPath.Replace(".cs", ".Model.cs"));
 
             _allConsumedKeys = RepositorySource.ExtractArgumentKeys(_bridgeServiceSource);
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(passwordPolicySource));
@@ -78,6 +81,7 @@ namespace TiaMcpXE.Tests
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(projectFileSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(plcOnlineSource));
             _allConsumedKeys.Add("password"); // TiaPlcOnlineOperations reads it untrimmed with TryGetRaw
+            _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(multiuserSource));
 
             // TiaBridgeService forwards every tia.hw.* method to the switch in TiaOpennessHardwareFeatureOperations
             // and every tia.project.plc.feature.* method to the switch in TiaOpennessPlcSoftwareOperations.Features,
@@ -94,7 +98,7 @@ namespace TiaMcpXE.Tests
                 }
             }
 
-            foreach (var source in new[] { hardwareFeatureSource, plcFeatureSource, hmiClassicSource, versionControlSource, plcSimSource, projectFileSource, plcOnlineSource })
+            foreach (var source in new[] { hardwareFeatureSource, plcFeatureSource, hmiClassicSource, versionControlSource, plcSimSource, projectFileSource, plcOnlineSource, multiuserSource })
             {
                 foreach (var pair in RepositorySource.SplitSwitchHandlerBlocks(source))
                 {

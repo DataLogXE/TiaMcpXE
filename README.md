@@ -77,13 +77,33 @@ The ports can be changed in the window while the server is stopped, or with `--h
 | Area | Tools |
 | --- | --- |
 | Server, instances, jobs | `TiaServer`, `TiaInstance`, `TiaJob`, `TiaBatch` |
-| Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaVersionControl` |
+| Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaVersionControl`, `TiaMultiuser` |
 | Hardware | `TiaDevice`, `TiaDeviceItem`, `TiaCax` |
 | Network | `TiaNetwork`, `TiaNetworkSubnet`, `TiaNetworkNode`, `TiaNetworkIoSystem`, `TiaNetworkProvision` |
 | PLC | `TiaPlcSoftware`, `TiaPlcSim`, `TiaPlcOnline` |
 | HMI | `TiaHmiUnified`, `TiaHmiClassic` |
 | Libraries | `TiaLibrary`, `TiaLibraryContent`, `TiaProjectLibrary` |
 | User management (UMAC) | `TiaUmacUser`, `TiaUmacRole`, `TiaUmacRight` |
+
+### Multiuser Engineering
+
+`TiaMultiuser` covers the Multiuser functions of TIA Portal Openness: project server connections, server groups and
+server projects, local and exclusive sessions, the server project view, the lock state, markings and commit. The
+guide `tia-mcp://docs/multiuser` describes the three ways of working (exclusive session, server project view,
+Multiuser local session). Two things stay with the user:
+
+- **Login:** Openness uses the login stored by the Windows user. Connect to the project server once in the TIA Portal
+  user interface of every TIA Portal version you use and save the login.
+- **Allow list:** changes on a remote project server (add a project, create or delete sessions, open the server project,
+  commit) need the server ticked under *Settings > Safety settings > Allowed project servers*. The ticks are cleared at
+  every start; reading needs no tick, and the local project server needs none.
+
+- **Certificate:** the first server call of a TIA Portal version can show the Windows dialog *Confirm certificate*, also
+  for an instance without user interface; the call waits until it is answered. Check that it is the project server's own
+  certificate and confirm it once per version; waiting calls report the dialog in `blockedBy`.
+
+TIA Portal V19 has no server groups and cannot mark or unmark objects through Openness (TIA marks changed objects itself).
+Openness has no check-in for Multiuser local sessions and cannot delete server projects; do both in TIA Portal.
 
 Call any tool with `operation: "help"` for its operations and arguments. The button **Operations per version…** in the
 window shows which operation works in which installed TIA Portal version.
