@@ -32,6 +32,9 @@ public partial class SafetySettingsDialog : Window
     public SafetySettingsDialog()
     {
         InitializeComponent();
+
+        // The dialog sizes itself to its content; on a small screen it must not grow beyond the work area.
+        MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 24);
         SourceInitialized += (s, e) => MainWindow.ApplyCaptionColors(new WindowInteropHelper(this).Handle);
 
         var allowed = AllowedTargetAddresses.Allowed;

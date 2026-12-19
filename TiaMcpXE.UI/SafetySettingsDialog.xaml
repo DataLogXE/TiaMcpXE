@@ -76,6 +76,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- Both lists together are higher than a small screen: the content scrolls, Save and Cancel stay visible -->
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="22,20,22,22">
             <!-- Allowed addresses (allow list). Automatic answers to TIA Portal dialogs are no UI settings. -->
             <TextBlock Text="Allowed PLC addresses" FontSize="15" FontWeight="SemiBold" />
@@ -334,6 +336,7 @@
                        Foreground="{DynamicResource Brush.Error}"
                        Visibility="Collapsed" />
         </StackPanel>
+        </ScrollViewer>
 
         <!-- Footer -->
         <Border Grid.Row="1"
