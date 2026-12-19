@@ -42,7 +42,8 @@ namespace TiaMcpXE.Bridge
                         PlcSimPrefix + "create",
                         "register new instance",
                         "Register a new instance (SimulationRuntimeManager.RegisterInstance); S7-PLCSIM V21 shows it as an external "
-                        + "PLC. It starts Off: powerOn, then download. Returns: created, instance.",
+                        + "PLC. It starts Off: powerOn, then download. It lives as long as the TiaMcpXE window that created it: after a restart of "
+                        + "TiaMcpXE create it again. Returns: created, instance.",
                         Req("name"),
                         Param("name", PSimName),
                         Param("cpuType", "Optional ECPUType for create and configure, e.g. CPU1515 or CPU1516F; default CPU1500_Unspecified (adopts the downloaded CPU).")),

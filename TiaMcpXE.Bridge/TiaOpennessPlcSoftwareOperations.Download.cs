@@ -179,6 +179,11 @@ namespace TiaMcpXE.Bridge
                         InvokeUnwrapped(goOnline, target.Provider, new[] { customAddress });
                     }
                 }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsUntrustedDeviceError(DescribeOpennessError(ex)))
+                {
+                    // The CPU answers, but TIA Portal does not trust its certificate: not an address or route problem.
+                    throw new TiaMcpException(McpErrorCodes.PermissionDenied, DescribeOpennessError(ex), UntrustedDeviceHint);
+                }
                 catch (Exception ex) when (IsUnreachableTargetError(ex))
                 {
                     // The Openness text ("Changing to online mode failed") would otherwise map to ONLINE_MODE and suggest going offline.
@@ -307,8 +312,25 @@ namespace TiaMcpXE.Bridge
             object result;
             using (OnlineLegitimationScope.Attach(configuration, trustCertificate, legitimation, credentials, legitimationIssues))
             {
-                result = TiaOpennessDownloadSupport.RunReportingCredentialIssues(
-                    () => InvokeUnwrapped(download, provider, new[] { targetConfiguration, pre, post, optionsValue }), log, "Download");
+                try
+                {
+                    result = TiaOpennessDownloadSupport.RunReportingCredentialIssues(
+                        () => InvokeUnwrapped(download, provider, new[] { targetConfiguration, pre, post, optionsValue }), log, "Download");
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsUntrustedDeviceError(DescribeOpennessError(ex)))
+                {
+                    throw new TiaMcpException(McpErrorCodes.PermissionDenied, DescribeOpennessError(ex), UntrustedDeviceHint);
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsConnectToModuleError(DescribeOpennessError(ex)))
+                {
+                    // Openness names no reason here; going online to the same target does.
+                    throw new TiaMcpException(
+                        McpErrorCodes.OpennessError,
+                        DescribeOpennessError(ex),
+                        "The download could not connect and Openness names no reason. Call TiaDevice(goOnline) for the same CPU: it tells "
+                        + "whether the CPU does not answer, its certificate is not trusted (then pass trustCertificate true after "
+                        + "checking the certificate) or a password is missing.");
+                }
             }
 
             var credentialIssues = TiaOpennessDownloadSupport.CredentialIssues(log).Concat(legitimationIssues).ToArray();
@@ -763,6 +785,29 @@ namespace TiaMcpXE.Bridge
         internal static bool IsPlcSimInterface(string pcInterface)
         {
             return (pcInterface ?? string.Empty).IndexOf("PLCSIM", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        internal const string UntrustedDeviceHint =
+            "The CPU answers, but TIA Portal does not trust its certificate (typical for a new CPU or a PLCSIM Advanced instance). "
+            + "Check that the address is the intended CPU, then repeat the call with trustCertificate true; the result lists the "
+            + "certificate under legitimation.";
+
+        /// <summary>True for the Openness text of a device whose certificate the project does not trust.</summary>
+        internal static bool IsUntrustedDeviceError(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && (message.IndexOf("not trusted", StringComparison.OrdinalIgnoreCase) >= 0
+                    || message.IndexOf("nicht vertrauensw", StringComparison.OrdinalIgnoreCase) >= 0
+                    || (message.IndexOf("certificate", StringComparison.OrdinalIgnoreCase) >= 0
+                        && message.IndexOf("trust", StringComparison.OrdinalIgnoreCase) >= 0));
+        }
+
+        /// <summary>True for the Openness text of a download that could not connect ("Connect to module X failed").</summary>
+        internal static bool IsConnectToModuleError(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && message.IndexOf("Connect to module", StringComparison.OrdinalIgnoreCase) >= 0
+                && message.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>True for Openness errors that mean the target CPU did not answer (not reachable, no response).</summary>

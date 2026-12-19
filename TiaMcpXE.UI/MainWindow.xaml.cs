@@ -130,6 +130,7 @@ namespace TiaMcpXE.UI
             DetailPanel.CloseRequested += (s, e) => CloseDetails();
             Closing += (_, e) => e.Cancel = !_closingForUpdate && !ConfirmCloseWithHeadlessInstances();
             Closed += MainWindow_OnClosed;
+            AllowedTargetAddresses.RequestsChanged += OnlineAccessRequestsChanged;
 
             HttpEndpointText.Text = HttpEndpointUrl;
             TcpEndpointText.Text = TiaMcpDefaults.LoopbackHost + ":" + _tcpPort;
@@ -304,6 +305,7 @@ namespace TiaMcpXE.UI
             // Unsubscribe first so the STA is never blocked on Dispatcher.Invoke during Dispose. The log sink stays
             // until the cleanup ended: it only posts to the dispatcher, and the shutdown lines (which TIA Portal
             // closes with the server) must reach the file log.
+            AllowedTargetAddresses.RequestsChanged -= OnlineAccessRequestsChanged;
             _bridge.ConnectionStateChanged -= BridgeOnConnectionStateChanged;
             UiThemes.ThemeChanged -= UiThemes_OnThemeChanged;
             _runningTimer.Stop();
@@ -1532,11 +1534,90 @@ namespace TiaMcpXE.UI
             if (dialog.ShowDialog() == true)
             {
                 var allowed = AllowedTargetAddresses.Allowed;
-                AppendLog("Safety settings saved; allowed in this session: "
+                AppendLog("Online access saved; allowed in this session: "
                     + (allowed.Count == 0 ? "no address" : string.Join(", ", allowed))
                     + "; project servers: " + (AllowedProjectServers.Allowed.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.Allowed))
                     + " (applies to the next call).");
             }
+
+            UpdateOnlineAccessButton();
+        }
+
+        private int _onlineAccessRequestsShown;
+
+        /// <summary>A call was refused for an address, or a request was answered (any thread).</summary>
+        private void OnlineAccessRequestsChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
+            _ = Dispatcher.BeginInvoke(new Action(UpdateOnlineAccessButton), DispatcherPriority.Normal);
+        }
+
+        /// <summary>
+        /// Shows on the Online access button how many addresses calls were refused for: accent style, the count and a
+        /// slow pulse until the user opened the dialog and allowed or removed them. A new address is also logged once
+        /// and flashes the taskbar entry, since the window is often behind the client that made the call.
+        /// </summary>
+        private void UpdateOnlineAccessButton()
+        {
+            var requests = AllowedTargetAddresses.Requests;
+            if (requests.Count == 0)
+            {
+                _onlineAccessRequestsShown = 0;
+                OnlineAccessButtonText.Text = "Online access";
+                OnlineAccessButton.Style = (Style)FindResource("SecondaryButtonStyle");
+                OnlineAccessButton.BeginAnimation(OpacityProperty, null);
+                OnlineAccessButton.ClearValue(BackgroundProperty);
+                OnlineAccessButton.ClearValue(BorderBrushProperty);
+                OnlineAccessButton.ClearValue(BorderThicknessProperty);
+                OnlineAccessButton.ClearValue(PaddingProperty);
+                OnlineAccessButton.ClearValue(ForegroundProperty);
+                OnlineAccessButton.ClearValue(FontWeightProperty);
+                OnlineAccessButton.ToolTip = "PLC addresses that online access may reach (go online, download, upload, TiaPlcOnline). "
+                    + "Nothing is allowed until you tick Allow.";
+                AutomationProperties.SetName(OnlineAccessButton, "Online access");
+                return;
+            }
+
+            var addresses = string.Join(", ", requests.Select(r => r.Address));
+            OnlineAccessButtonText.Text = "Online access (" + requests.Count + ")";
+            OnlineAccessButton.Style = (Style)FindResource("AccentButtonStyle");
+
+            // The accent style alone is too close to the normal button: warning colour as fill, frame and text.
+            var warning = ((SolidColorBrush)FindResource("Brush.Warning")).Color;
+            var fill = new SolidColorBrush(MediaColor.FromArgb(0x59, warning.R, warning.G, warning.B));
+            fill.Freeze();
+            OnlineAccessButton.Background = fill;
+            OnlineAccessButton.SetResourceReference(BorderBrushProperty, "Brush.Warning");
+            OnlineAccessButton.BorderThickness = new Thickness(2);
+            OnlineAccessButton.Padding = new Thickness(11, 5, 11, 5);
+            OnlineAccessButton.FontWeight = FontWeights.SemiBold;
+            OnlineAccessButton.ToolTip = "A call was refused because " + addresses + (requests.Count == 1 ? " is" : " are")
+                + " not allowed. Click to allow " + (requests.Count == 1 ? "it" : "them") + ": the address is already entered, tick Allow and save.";
+            AutomationProperties.SetName(OnlineAccessButton, "Online access, " + requests.Count + " address" + (requests.Count == 1 ? string.Empty : "es") + " waiting");
+            OnlineAccessButton.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(1.0, 0.55, new Duration(TimeSpan.FromMilliseconds(700)))
+                {
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever
+                });
+
+            if (requests.Count > _onlineAccessRequestsShown)
+            {
+                var newest = requests[requests.Count - 1];
+                AppendLog(
+                    "Online access needed: " + (string.IsNullOrEmpty(newest.Operation) ? "a call" : newest.Operation) + " was refused because "
+                    + newest.Address + " is not allowed. Click Online access, tick Allow for the address and save.",
+                    McpActivitySeverity.Warning,
+                    McpActivityCategory.Tia);
+                TaskbarFlash.Flash(this);
+            }
+
+            _onlineAccessRequestsShown = requests.Count;
         }
 
         /// <summary>
@@ -1556,7 +1637,7 @@ namespace TiaMcpXE.UI
 
             // The Allow ticks are never saved, so every start begins with all addresses refused.
             AppendLog(
-                "Safety: go online and download are refused for every PLC address until you tick Allow for it under settings > Safety settings.",
+                "Safety: online access (go online, download, upload, TiaPlcOnline) is refused for every PLC address until you tick Allow for it under Online access.",
                 McpActivitySeverity.Info,
                 McpActivityCategory.Tia);
         }

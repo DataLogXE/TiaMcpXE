@@ -23,12 +23,12 @@ namespace TiaMcpXE.Bridge
         /// <see cref="McpToolRegistry.MaxToolDescriptionLength"/> characters (clients truncate longer text).
         /// </summary>
         public const string ServerConnectionGuideShort =
-            "TIA MCP: " + ProjectFileRuleShort + " Every tool takes an 'operation' argument; its "
-            + "schema description lists all operations with summaries and required args. Operation 'help' with "
+            "TIA MCP: " + ProjectFileRuleShort + " " + PlcOnlineRuleShort + " Every tool takes an 'operation' argument; its "
+            + "schema lists all operations with summaries and required args. Operation 'help' with "
             + "topic=<operation> returns full docs without a TIA session. Results above ~40k chars go to a "
-            + "local JSON file (fullResultPath). Calls running longer than ~25 s return a jobId: fetch the "
+            + "JSON file (fullResultPath). Calls running longer than ~25 s return a jobId: fetch the "
             + "outcome with TiaJob(result) instead of repeating the call; never run two TIA calls on the same instance in parallel. "
-            + "Each MCP client has its own TIA instance binding; calls on different instances run in parallel. If a task needs TIA (create project/library, hardware, network), "
+            + "Each MCP client binds its own TIA instance; different instances run in parallel. If a task needs TIA (create project/library, hardware, network), "
             + "set up a session yourself: TiaInstance(info), then TiaInstance(list); TiaInstance(acquire) binds a free instance (no project, no other client) or starts one, "
             + "TiaInstance(attach) with processId binds a specific one (shared with clients already on it). Default: acquire/start/attach "
             + "with UI (withUserInterface true); headless only if requested. TiaInstance(info) shows "
@@ -122,6 +122,7 @@ namespace TiaMcpXE.Bridge
             CaxResourceUri,
             HmiClassicResourceUri,
             ProjectFileResourceUri,
+            PlcOnlineResourceUri,
             MultiuserResourceUri
         };
 
@@ -198,6 +199,10 @@ namespace TiaMcpXE.Bridge
                     ProjectFileResourceUri,
                     "Project files without TIA Portal",
                     "TiaProjectFile: when to read the saved files instead of Openness; readState, unsavedChanges, saveFirst; search, compare, limits"),
+                DocResource(
+                    PlcOnlineResourceUri,
+                    "CPU without TIA Portal",
+                    "TiaPlcOnline: connect to an S7-1200/1500 by IP address; status, blocks, values, watch, diagnostics, upload, program status; naming of blocks and variables, sequences, errors"),
                 DocResource(
                     MultiuserResourceUri,
                     "Multiuser Engineering",
@@ -339,6 +344,11 @@ namespace TiaMcpXE.Bridge
             if (string.Equals(uri, ProjectFileResourceUri, StringComparison.Ordinal))
             {
                 return ProjectFileGuideMarkdown;
+            }
+
+            if (string.Equals(uri, PlcOnlineResourceUri, StringComparison.Ordinal))
+            {
+                return PlcOnlineGuideMarkdown;
             }
 
             if (string.Equals(uri, MultiuserResourceUri, StringComparison.Ordinal))
@@ -615,7 +625,9 @@ namespace TiaMcpXE.Bridge
             + "- **TiaProject(create)** + **TiaProject(open)** or open an existing .ap* file.\r\n"
             + "- Only reading? **TiaProjectFile** answers from the saved files (project folder or archive) in seconds, without an "
             + "instance and while TIA Portal is busy: structure, content, search, xref, programInfo (memory), compare. "
-            + "Guide: **" + ProjectFileResourceUri + "**.\r\n\r\n"
+            + "Guide: **" + ProjectFileResourceUri + "**.\r\n"
+            + "- A CPU without a project? **TiaPlcOnline** reads state, blocks, values and the diagnostic buffer by IP address "
+            + "(start with **TiaPlcOnline(status)**). Guide: **" + PlcOnlineResourceUri + "**.\r\n\r\n"
             + "### 3 Add hardware (optional)\r\n"
             + "- **TiaDevice(create)** with **orderNumber** + **firmwareVersion** or full **deviceType** id.\r\n"
             + "- **TiaDevice(list)** / **TiaDevice(getDetails)** for station names and DeviceItem tree.\r\n\r\n"
@@ -870,6 +882,9 @@ namespace TiaMcpXE.Bridge
             + "blocks by name list or wildcard, detail summary | interface | full), **search** (text in code, comments, addresses), "
             + "**xref** (who uses what), **programInfo** (load and work memory, call structure, assignment list) and **sources** "
             + "(.scl, .awl, .db, .udt). Changes always go through TiaPlcSoftware. Guide: **" + ProjectFileResourceUri + "**.\r\n\r\n"
+            + "What runs in the CPU itself (state, loaded blocks with source, current values, diagnostic buffer, program status)? "
+            + "**TiaPlcOnline** connects to the CPU by IP address without TIA Portal and without the project; it only reads unless "
+            + "writeValues or setOperatingState is confirmed. Guide: **" + PlcOnlineResourceUri + "**.\r\n\r\n"
             + "### Write code as text (SIMATIC SD) - SCL, LAD and FBD\r\n"
             + "Preferred way to create and change blocks in every language, without XML: **TiaPlcSoftware(networkGet)** returns "
             + "each network as SIMATIC SD code (language, title, comment), **TiaPlcSoftware(networkWrite)** appends, inserts, "
@@ -1787,7 +1802,7 @@ namespace TiaMcpXE.Bridge
             + "### Configuration\r\n\r\n"
             + "Allowed PLC addresses: TiaDevice(goOnline), TiaDevice(download), TiaDevice(upload), online compare, online reads "
             + "and DB snapshot loads reach only IPv4 addresses or CIDR networks that the user put on the allow list in the "
-            + "TiaMcpXE window (settings > Safety settings) and ticked Allow; every other address is refused (PERMISSION_DENIED) "
+            + "TiaMcpXE window (button Online access) and ticked Allow; every other address is refused (PERMISSION_DENIED) "
             + "before TIA is called. The ticks are not saved: after every start of TiaMcpXE nothing is allowed until the user "
             + "ticks the addresses again. Ask the user to allow an address; do not edit the list on the user's behalf. "
             + "Environment variables of the TiaMcpXE.UI process:\r\n\r\n"

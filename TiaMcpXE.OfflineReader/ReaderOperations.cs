@@ -20,6 +20,12 @@ internal static class ReaderOperations
             return;
         }
 
+        if (ReaderOnline.Handles(request.Operation))
+        {
+            ReaderOnline.Run(request, response, cancellationToken);
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(request.Path))
         {
             throw new ReaderArgumentException("The request has no path.");
@@ -45,7 +51,9 @@ internal static class ReaderOperations
         response["data"] = request.Operation switch
         {
             "readState" => (JsonNode?)null,
-            "structure" => Structure(project, cancellationToken),
+            "structure" => TextFormat(request)
+                ? new JsonObject { ["format"] = "text", ["text"] = project.ToText(TiaContent.Structure, cancellationToken) }
+                : Structure(project, cancellationToken),
             "content" => Content(project, request, cancellationToken),
             "xref" => CrossReferences(project, request, cancellationToken),
             "programInfo" => ProgramInfo(project, request, cancellationToken),
@@ -55,9 +63,98 @@ internal static class ReaderOperations
             "kinds" => ReaderObjects.Kinds(Root(project, cancellationToken), request),
             "list" => ReaderObjects.List(Root(project, cancellationToken), request),
             "get" => ReaderObjects.Get(Root(project, cancellationToken), request),
-            "verify" => project.Verify(cancellationToken),
+            "render" => ReaderRender.Run(Root(project, cancellationToken), request),
+            "simaticMl" => SimaticMl(project, request, cancellationToken),
+            "verify" => TextFormat(request)
+                ? new JsonObject
+                {
+                    ["format"] = "text",
+                    ["ok"] = project.IsIntact(cancellationToken),
+                    ["text"] = project.ToText(TiaContent.Integrity, cancellationToken)
+                }
+                : project.Verify(cancellationToken),
             _ => throw new ReaderArgumentException("Unknown operation '" + request.Operation + "'.")
         };
+    }
+
+    /// <summary>format: json (default) or text, the report as OpenPEData prints it (structure, verify).</summary>
+    private static bool TextFormat(ReaderRequest request)
+    {
+        var format = request.Text("format") ?? "json";
+        if (format != "json" && format != "text")
+        {
+            throw new ReaderArgumentException("format must be json or text, not '" + format + "'.");
+        }
+
+        return format == "text";
+    }
+
+    /// <summary>
+    /// simaticMl: the LAD and FBD networks of code blocks as SimaticML (FlgNet, as an Openness export holds them), one
+    /// XML text per network; networks in other languages have no xml.
+    /// </summary>
+    private static JsonObject SimaticMl(TiaProject project, ReaderRequest request, CancellationToken cancellationToken)
+    {
+        var all = project.GetLadFbdSimaticMl(cancellationToken);
+        var names = request.Text("block") is { } blockText ? NameSelector.Parse(blockText) : null;
+        var withXml = all.Where(b => b.Value.Any(n => n != null)).Select(b => b.Key).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        var selected = names == null
+            ? withXml
+            : all.Keys.Where(names.Matches).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        if (names != null && selected.Count == 0)
+        {
+            throw new ReaderNotFoundException("No code block '" + names.Text + "'. Blocks with LAD or FBD networks: "
+                + (withXml.Count == 0 ? "none" : string.Join(", ", withXml.Take(30)) + (withXml.Count > 30 ? ", ..." : string.Empty)) + ".");
+        }
+
+        var maxItems = (int)request.Number("maxItems", 10, 1, 1000);
+        var offset = ReaderObjects.Cursor(request.Text("cursor"), selected.Count);
+        var page = selected.Skip(offset).Take(maxItems).ToList();
+        var result = new JsonObject
+        {
+            ["count"] = selected.Count,
+            ["offset"] = offset,
+            ["returned"] = page.Count,
+            ["items"] = new JsonArray(page.Select(name =>
+            {
+                var networks = all[name];
+                return (JsonNode)new JsonObject
+                {
+                    ["block"] = name,
+                    ["networkCount"] = networks.Count,
+                    ["ladFbdNetworks"] = networks.Count(n => n != null),
+                    ["networks"] = new JsonArray(networks.Select((xml, index) =>
+                    {
+                        var network = new JsonObject { ["number"] = index + 1 };
+                        if (xml != null)
+                        {
+                            network["xml"] = xml;
+                        }
+                        else
+                        {
+                            network["note"] = "no LAD or FBD network (read it with content)";
+                        }
+
+                        return (JsonNode)network;
+                    }).ToArray())
+                };
+            }).ToArray())
+        };
+        if (offset + page.Count < selected.Count)
+        {
+            result["nextCursor"] = (offset + page.Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (names != null)
+        {
+            var missing = names.Missing(all.Keys).ToArray();
+            if (missing.Length > 0)
+            {
+                result["missing"] = new JsonArray(missing.Select(m => (JsonNode)m).ToArray());
+            }
+        }
+
+        return result;
     }
 
     /// <summary>The whole tree of the reader (devices, project lists, library, faceplates); computed once per project.</summary>
@@ -408,7 +505,7 @@ internal static class ReaderOperations
             ["items"] = new JsonArray(matches.Select(m => (JsonNode)new JsonObject
             {
                 ["device"] = m.Owner,
-                ["object"] = Reduce(m.Item.Json, selector, detail)
+                ["object"] = WithResolvedScripts(Reduce(m.Item.Json, selector, detail), selector)
             }).ToArray())
         };
         var missing = names.Missing(matches.Select(m => m.Name)).ToArray();
@@ -418,6 +515,17 @@ internal static class ReaderOperations
         }
 
         return result;
+    }
+
+    /// <summary>Scripts of a screen in the form get gives them: codeResolved always, code only where the raw text differs.</summary>
+    private static JsonNode WithResolvedScripts(JsonNode node, string selector)
+    {
+        if (selector == "screen")
+        {
+            ScriptText.AddResolved(node);
+        }
+
+        return node;
     }
 
     /// <summary>The objects of one kind (block, tagTable, dataType, screen, hmiTagTable) with the PLC or HMI that owns them.</summary>

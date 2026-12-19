@@ -924,6 +924,12 @@ namespace TiaMcpXE.Bridge
                         return await ExecuteProjectFileAsync(normalized, args, state, observer, cancellationToken).ConfigureAwait(false);
                     }
 
+                    if (normalized.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal))
+                    {
+                        // TiaPlcOnline connects to the CPU in an OfflineReader process of the host, without a TIA session.
+                        return await ExecutePlcOnlineAsync(normalized, args, observer, cancellationToken).ConfigureAwait(false);
+                    }
+
                     if (!normalized.StartsWith("tia.instance.", StringComparison.Ordinal))
                     {
                         return await RouteAsync(normalized, callArgs, instanceArg, state, observer, cancellationToken).ConfigureAwait(false);

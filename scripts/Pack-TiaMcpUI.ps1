@@ -281,7 +281,8 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-foreach ($required in @('TiaMcpXE.OfflineReader.exe', 'OpenPEData.dll')) {
+# dictionaries: data files of OpenPEData for the blocks of a CPU (TiaPlcOnline), with their license texts.
+foreach ($required in @('TiaMcpXE.OfflineReader.exe', 'OpenPEData.dll', 'dictionaries\COPYING.LESSER', 'dictionaries\README.txt')) {
     $requiredPath = Join-Path $ReaderPublishDir $required
     if (-not (Test-Path -LiteralPath $requiredPath)) {
         throw "OfflineReader publish did not produce: $requiredPath"

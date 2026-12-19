@@ -74,6 +74,42 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public async Task CallWithoutTiaPortalIsNotReportedAsBlockedByTheDialog()
+        {
+            var release = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dispatcher = new McpJsonRpcDispatcher(Gated(release), "TiaMcpXE-Test", FastOptions());
+            TiaOpennessAccessDialogHandler.SetPendingDialogSinceForTest(DateTime.UtcNow - TimeSpan.FromSeconds(10));
+            try
+            {
+                var (pending, isError) = await CallAsync(dispatcher, "TiaPlcOnline", new { operation = "status", host = "192.0.2.1" }).ConfigureAwait(false);
+                Assert.IsFalse(isError);
+                using (var doc = JsonDocument.Parse(pending))
+                {
+                    Assert.IsTrue(doc.RootElement.TryGetProperty("jobId", out _));
+                    Assert.IsFalse(doc.RootElement.TryGetProperty("blockedBy", out _), "TiaPlcOnline talks to the CPU, not to TIA Portal.");
+                    var hint = doc.RootElement.GetProperty("hint").GetString();
+                    Assert.IsFalse(hint.Contains("Openness access"), hint);
+                    Assert.IsFalse(hint.Contains("TIA Portal"), hint);
+                }
+
+                release.SetResult(new { ok = true });
+            }
+            finally
+            {
+                TiaOpennessAccessDialogHandler.SetPendingDialogSinceForTest(null);
+            }
+        }
+
+        [TestMethod]
+        public void OnlyWindowsOfSiemensProgramsCountAsTheAccessDialog()
+        {
+            Assert.IsFalse(TiaOpennessAccessDialogHandler.IsForeignProcessName("Siemens.Automation.Portal"));
+            Assert.IsTrue(TiaOpennessAccessDialogHandler.IsForeignProcessName("chrome"));
+            Assert.IsTrue(TiaOpennessAccessDialogHandler.IsForeignProcessName("WindowsTerminal"));
+            Assert.IsFalse(TiaOpennessAccessDialogHandler.IsForeignProcessName(null), "an owner that cannot be read may be TIA Portal");
+        }
+
+        [TestMethod]
         public async Task SlowCallReturnsJobAndResultDeliversOutcome()
         {
             var release = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);

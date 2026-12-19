@@ -239,6 +239,7 @@ namespace TiaMcpXE.Bridge
                 BuildTiaCaxTool(),
                 BuildTiaPlcSoftwareTool(),
                 BuildTiaPlcSimTool(),
+                BuildTiaPlcOnlineTool(),
                 BuildTiaHmiUnifiedTool(),
                 BuildTiaHmiClassicTool(),
                 BuildTiaLibraryTool(),

@@ -38,6 +38,165 @@ namespace TiaMcpXE.Bridge
                 .Where(IsValidEntry)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            DropAnsweredRequests();
+        }
+
+        /// <summary>An address a call was refused for, until the user allows it or dismisses the request.</summary>
+        public sealed class AccessRequest
+        {
+            public string Address { get; set; }
+
+            /// <summary>The operation that asked last, e.g. TiaPlcOnline(status).</summary>
+            public string Operation { get; set; }
+
+            public DateTime RequestedUtc { get; set; }
+
+            /// <summary>How often a call was refused for this address.</summary>
+            public int Count { get; set; }
+        }
+
+        /// <summary>Key of the refused addresses in the details of a PERMISSION_DENIED error.</summary>
+        public const string RefusedAddressesKey = "refusedAddresses";
+
+        /// <summary>Key of the refused operation in the details of a PERMISSION_DENIED error.</summary>
+        public const string RefusedOperationKey = "operation";
+
+        private const int MaxRequests = 20;
+        private static readonly object RequestSync = new object();
+        private static readonly List<AccessRequest> RequestList = new List<AccessRequest>();
+
+        /// <summary>Raised (on the thread of the refused call) when the list of open requests changed.</summary>
+        public static event EventHandler RequestsChanged;
+
+        /// <summary>
+        /// The addresses calls were refused for and that are still not allowed, oldest first. The TiaMcpXE window shows
+        /// them to the user as suggestions; nothing is allowed until the user ticks Allow.
+        /// </summary>
+        public static IReadOnlyList<AccessRequest> Requests
+        {
+            get
+            {
+                lock (RequestSync)
+                {
+                    return RequestList
+                        .Select(r => new AccessRequest { Address = r.Address, Operation = r.Operation, RequestedUtc = r.RequestedUtc, Count = r.Count })
+                        .ToList();
+                }
+            }
+        }
+
+        /// <summary>Remembers the addresses of a refused call (also of a call a worker refused) as requests.</summary>
+        public static void NoteRefused(IEnumerable<string> addresses, string operation)
+        {
+            var changed = false;
+            var allowed = _allowed;
+            lock (RequestSync)
+            {
+                foreach (var raw in addresses ?? Enumerable.Empty<string>())
+                {
+                    var address = (raw ?? string.Empty).Trim();
+                    if (address.IndexOf('/') >= 0 || !IsValidEntry(address) || Matches(address, allowed))
+                    {
+                        continue;
+                    }
+
+                    var known = RequestList.FirstOrDefault(r => string.Equals(r.Address, address, StringComparison.OrdinalIgnoreCase));
+                    if (known == null)
+                    {
+                        if (RequestList.Count >= MaxRequests)
+                        {
+                            RequestList.RemoveAt(0);
+                        }
+
+                        known = new AccessRequest { Address = address };
+                        RequestList.Add(known);
+                    }
+
+                    known.Operation = string.IsNullOrWhiteSpace(operation) ? known.Operation : operation.Trim();
+                    known.RequestedUtc = DateTime.UtcNow;
+                    known.Count++;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                RaiseRequestsChanged();
+            }
+        }
+
+        /// <summary>Forgets the given requests (the user removed the suggestion), or all of them when null.</summary>
+        public static void DismissRequests(IEnumerable<string> addresses = null)
+        {
+            int removed;
+            lock (RequestSync)
+            {
+                if (addresses == null)
+                {
+                    removed = RequestList.Count;
+                    RequestList.Clear();
+                }
+                else
+                {
+                    var set = new HashSet<string>(addresses.Where(a => a != null).Select(a => a.Trim()), StringComparer.OrdinalIgnoreCase);
+                    removed = RequestList.RemoveAll(r => set.Contains(r.Address));
+                }
+            }
+
+            if (removed > 0)
+            {
+                RaiseRequestsChanged();
+            }
+        }
+
+        private static void DropAnsweredRequests()
+        {
+            var allowed = _allowed;
+            int removed;
+            lock (RequestSync)
+            {
+                removed = RequestList.RemoveAll(r => Matches(r.Address, allowed));
+            }
+
+            if (removed > 0)
+            {
+                RaiseRequestsChanged();
+            }
+        }
+
+        private static void RaiseRequestsChanged()
+        {
+            try
+            {
+                RequestsChanged?.Invoke(null, EventArgs.Empty);
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                // A listener of the window must never fail the refused call.
+                System.Diagnostics.Trace.TraceWarning("AllowedTargetAddresses.RequestsChanged listener failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Notes the addresses of a PERMISSION_DENIED error that another process (a worker) raised, read from its details.
+        /// </summary>
+        public static void NoteRefusedFromDetails(string errorCode, object details)
+        {
+            if (!string.Equals(errorCode, McpErrorCodes.PermissionDenied, StringComparison.Ordinal)
+                || !(details is System.Text.Json.JsonElement element)
+                || element.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !element.TryGetProperty(RefusedAddressesKey, out var list)
+                || list.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return;
+            }
+
+            var operation = element.TryGetProperty(RefusedOperationKey, out var op) && op.ValueKind == System.Text.Json.JsonValueKind.String
+                ? op.GetString()
+                : null;
+            NoteRefused(
+                list.EnumerateArray().Where(a => a.ValueKind == System.Text.Json.JsonValueKind.String).Select(a => a.GetString()).ToList(),
+                operation);
         }
 
         /// <summary>One line of the allow list file.</summary>
@@ -136,6 +295,12 @@ namespace TiaMcpXE.Bridge
             return false;
         }
 
+        /// <summary>True when the entry (address or CIDR network) is valid and covers <paramref name="address"/>.</summary>
+        public static bool Covers(string entry, string address)
+        {
+            return IsValidEntry(entry) && Matches(address, new[] { entry.Trim() });
+        }
+
         /// <summary>True for a dotted IPv4 address (192.0.2.10) or an IPv4 CIDR network (192.0.2.0/24).</summary>
         public static bool IsValidEntry(string entry)
         {
@@ -168,8 +333,9 @@ namespace TiaMcpXE.Bridge
                 .Where(a => a.IndexOf('/') < 0 && IsValidEntry(a))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            const string hint = "Only addresses that the user ticked Allow for in the TiaMcpXE window (settings > Safety settings) are "
-                + "reachable; the ticks are cleared at every start of TiaMcpXE. Ask the user to allow the address; do not edit the "
+            const string hint = "Only addresses that the user ticked Allow for in the TiaMcpXE window (button Online access) are "
+                + "reachable; the ticks are cleared at every start of TiaMcpXE. Ask the user to click Online access in the TiaMcpXE "
+                + "window, tick Allow for the address (it is already suggested there) and save, then repeat the call; do not edit the "
                 + "allow list on the user's behalf. For tests use a simulation target (e.g. an S7-PLCSIM instance, TiaPlcSim) on an allowed address.";
             if (targets.Count == 0)
             {
@@ -183,11 +349,17 @@ namespace TiaMcpXE.Bridge
             var refused = targets.Where(a => !Matches(a, allowed)).ToList();
             if (refused.Count > 0)
             {
+                NoteRefused(refused, operation);
                 throw new TiaMcpException(
                     McpErrorCodes.PermissionDenied,
                     operation + " refused: " + string.Join(", ", refused) + (refused.Count == 1 ? " is" : " are")
                     + " not allowed (allowed in this session: " + (allowed.Length == 0 ? "none" : string.Join(", ", allowed)) + ").",
-                    hint);
+                    hint,
+                    details: new Dictionary<string, object>
+                    {
+                        [RefusedAddressesKey] = refused.ToArray(),
+                        [RefusedOperationKey] = operation
+                    });
             }
         }
 

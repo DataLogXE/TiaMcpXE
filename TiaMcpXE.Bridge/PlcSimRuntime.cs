@@ -194,9 +194,37 @@ namespace TiaMcpXE.Bridge
             return list;
         }
 
+        /// <summary>
+        /// The interfaces this process holds, by instance ID. An instance created here vanished from the runtime some seconds
+        /// to minutes later when nothing referenced its interface object any more (released with the garbage collection). So
+        /// every interface stays referenced here until TiaPlcSim(delete) or until the instance is gone.
+        /// </summary>
+        private readonly Dictionary<int, (string Name, object Instance)> _held = new Dictionary<int, (string, object)>();
+
         private object Interface(int id)
         {
-            return ManagerCall("CreateInterface", id);
+            var name = RegisteredInstances().FirstOrDefault(i => i.Id == id).Name;
+            if (_held.TryGetValue(id, out var held) && string.Equals(held.Name, name, StringComparison.Ordinal))
+            {
+                return held.Instance;
+            }
+
+            var instance = ManagerCall("CreateInterface", id);
+            _held[id] = (name, instance);
+            return instance;
+        }
+
+        private void Hold(object instance)
+        {
+            _held[Convert.ToInt32(Get(instance, "ID"), CultureInfo.InvariantCulture)] = ((string)Get(instance, "Name"), instance);
+        }
+
+        private void Release(object instance)
+        {
+            foreach (var id in _held.Where(h => ReferenceEquals(h.Value.Instance, instance)).Select(h => h.Key).ToList())
+            {
+                _held.Remove(id);
+            }
         }
 
         /// <summary>The instance named by name (or its numeric ID); without name the only registered instance.</summary>
@@ -304,6 +332,7 @@ namespace TiaMcpXE.Bridge
 
             var cpuType = ParseEnum("ECPUType", args.Get("cpuType", "CPU1500_Unspecified"), "cpuType");
             var instance = ManagerCall("RegisterInstance", cpuType, name);
+            Hold(instance);
             return new { created = true, instance = Describe(instance) };
         }
 
@@ -325,6 +354,7 @@ namespace TiaMcpXE.Bridge
             }
 
             Call(instance, _instance, "UnregisterInstance");
+            Release(instance);
             return new { deleted = true, name, poweredOffFirst = wasOn, storageDeleted = cleanup };
         }
 

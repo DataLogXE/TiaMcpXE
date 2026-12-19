@@ -1,4 +1,5 @@
-TiaMcpXE uses the following third-party components. Except for OpenPEData, each is distributed under the MIT License
+TiaMcpXE uses the following third-party components. Except for OpenPEData and the block dictionaries, each is
+distributed under the MIT License
 (https://opensource.org/licenses/MIT); the license text is reproduced at the end of this file and applies to each
 component with the copyright line given for it.
 
@@ -24,11 +25,29 @@ Microsoft.Bcl.AsyncInterfaces
   The components that the .NET runtime itself includes are listed in
   https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
 
-OpenPEData (reads TIA Portal project files; used by TiaMcpXE.OfflineReader.exe)
+OpenPEData (reads TIA Portal project files and connects to S7-1200 and S7-1500 CPUs; used by
+TiaMcpXE.OfflineReader.exe)
   Copyright (c) 2026 factorybyte64
   https://github.com/factorybyte64/OpenPEData
   Not under the MIT License: distributed unchanged under the Mozilla Public License 2.0
   (https://www.mozilla.org/MPL/2.0/); its source code is available at the address above.
+
+HarpoS7 (compiled into OpenPEData.dll by OpenPEData; used there for the connection to a CPU, which the tool
+TiaPlcOnline uses)
+  Copyright (c) 2024 bonk
+  https://github.com/bonk-dev/HarpoS7
+
+BouncyCastle.Cryptography (used by OpenPEData)
+  Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc.
+  https://github.com/bcgit/bc-csharp
+
+Block dictionaries (files *.bin in the folder OfflineReader\dictionaries; delivered with OpenPEData and read by it
+to decompress program blocks of a CPU)
+  Copyright (C) 2023 Thomas Wiens
+  https://github.com/thomas-v2/S7CommPlusDriver
+  Not under the MIT License: taken unchanged from S7CommPlusDriver and distributed under the GNU Lesser General
+  Public License, version 3 or later. The license texts are next to the files (COPYING.LESSER, COPYING), README.txt
+  there names their origin. The files are separate data files, not part of any program file, and can be replaced.
 
 Siemens TIA Portal Openness and S7-PLCSIM
   TiaMcpXE does not include any Siemens software. The TIA Portal Openness assemblies and the S7-PLCSIM simulation

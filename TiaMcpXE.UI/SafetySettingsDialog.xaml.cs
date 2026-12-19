@@ -16,8 +16,11 @@ using TiaMcpXE.Bridge;
 namespace TiaMcpXE.UI;
 
 /// <summary>
-/// Edits the allow lists of PLC addresses (<see cref="AllowedTargetAddresses"/>) and of Multiuser project servers
-/// (<see cref="AllowedProjectServers"/>). Entries and descriptions are saved to their files; the Allow ticks stay in memory only, so they are cleared at every start of the app. Automatic answers to
+/// Online access: edits the allow lists of PLC addresses (<see cref="AllowedTargetAddresses"/>) and of Multiuser project
+/// servers (<see cref="AllowedProjectServers"/>). Entries and descriptions are saved to their files; the Allow ticks stay
+/// in memory only, so they are cleared at every start of the app. Addresses that calls were refused for
+/// (<see cref="AllowedTargetAddresses.Requests"/>) are entered and marked, never ticked: allowing stays the decision of
+/// the user. Automatic answers to
 /// TIA Portal dialogs are no UI settings (the Openness access dialog is confirmed only by a development switch).
 /// </summary>
 public partial class SafetySettingsDialog : Window
@@ -29,6 +32,9 @@ public partial class SafetySettingsDialog : Window
     public SafetySettingsDialog()
     {
         InitializeComponent();
+
+        // The dialog sizes itself to its content; on a small screen it must not grow beyond the work area.
+        MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 24);
         SourceInitialized += (s, e) => MainWindow.ApplyCaptionColors(new WindowInteropHelper(this).Handle);
 
         var allowed = AllowedTargetAddresses.Allowed;
@@ -68,12 +74,94 @@ public partial class SafetySettingsDialog : Window
             ShowValidation("Reading the project server list failed: " + ex.Message);
         }
 
+        AddRequests();
         AddressGrid.ItemsSource = _rows;
         ServerGrid.ItemsSource = _serverRows;
         OpenFileLink.ToolTip = AllowedTargetAddresses.FilePath;
         _rows.CollectionChanged += (s, e) => UpdateEmptyHint();
         _serverRows.CollectionChanged += (s, e) => UpdateEmptyHint();
         UpdateEmptyHint();
+    }
+
+    /// <summary>
+    /// Marks the rows calls were refused for and adds a row for every refused address the list does not hold yet, so
+    /// the user only has to tick Allow. A request that an entry covers as a network marks that entry.
+    /// </summary>
+    private void AddRequests()
+    {
+        var requests = AllowedTargetAddresses.Requests;
+        if (requests.Count == 0)
+        {
+            return;
+        }
+
+        AllowedAddressRow first = null;
+        foreach (var request in requests)
+        {
+            var note = "Requested by " + (string.IsNullOrEmpty(request.Operation) ? "a call" : request.Operation)
+                + " at " + request.RequestedUtc.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+                + (request.Count > 1 ? " (" + request.Count + " calls)" : string.Empty);
+            var row = _rows.FirstOrDefault(r => !r.Allow && AllowedTargetAddresses.Covers(r.Address, request.Address));
+            if (row == null)
+            {
+                // The description is saved with the entry, so it names only what stays true (not time or count).
+                row = new AllowedAddressRow
+                {
+                    Address = request.Address,
+                    Description = "Requested by " + (string.IsNullOrEmpty(request.Operation) ? "a call" : request.Operation),
+                    Suggested = true
+                };
+                _rows.Add(row);
+            }
+
+            _hadRequests = true;
+            row.Waiting = true;
+            row.RequestNote = note + ". Tick Allow and save to let the call through.";
+            row.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(AllowedAddressRow.Waiting))
+                {
+                    UpdateRequestBanner();
+                }
+            };
+            first ??= row;
+        }
+
+        _rows.CollectionChanged += (s, e) => UpdateRequestBanner();
+        UpdateRequestBanner();
+        Loaded += (s, e) =>
+        {
+            AddressGrid.SelectedItem = first;
+            AddressGrid.ScrollIntoView(first);
+        };
+    }
+
+    private bool _hadRequests;
+
+    /// <summary>Names the rows that still wait for a tick; stays, with a shorter text, once every request is ticked.</summary>
+    private void UpdateRequestBanner()
+    {
+        var waiting = _rows.Where(r => r.Waiting).Select(r => r.Address.Trim()).ToList();
+        if (waiting.Count == 0)
+        {
+            // The banner keeps its place while requested rows are shown: rows that jump up after a tick are easy to miss with the mouse.
+            if (_hadRequests)
+            {
+                RequestBannerText.Text = "Every requested address is ticked. Save to allow them; the refused call can then be repeated.";
+                RequestBanner.Visibility = Visibility.Visible;
+                return;
+            }
+
+            RequestBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var addresses = string.Join(", ", waiting);
+        RequestBannerText.Text = (waiting.Count == 1
+                ? "A call was refused because " + addresses + " is not allowed. The address is marked below: tick Allow and save, then the call can be repeated."
+                : "Calls were refused because these addresses are not allowed: " + addresses + ". They are marked below: tick Allow for the ones you want and save.")
+            + " Saving without a tick declines the request.";
+        RequestBanner.Visibility = Visibility.Visible;
     }
 
     private void UpdateEmptyHint()
@@ -144,7 +232,8 @@ public partial class SafetySettingsDialog : Window
 
     private void Save_OnClick(object sender, RoutedEventArgs e)
     {
-        var rows = _rows.Where(r => !string.IsNullOrWhiteSpace(r.Address)).ToList();
+        // A suggestion the user neither ticked nor described stays a suggestion: it is not written to the file.
+        var rows = _rows.Where(r => !string.IsNullOrWhiteSpace(r.Address) && !(r.Suggested && !r.Allow && !r.Edited)).ToList();
         var invalid = rows.Where(r => !AllowedTargetAddresses.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
         if (invalid.Count > 0)
         {
@@ -182,6 +271,10 @@ public partial class SafetySettingsDialog : Window
         // The ticks are never written to disk: they apply until TiaMcpXE ends.
         AllowedTargetAddresses.SetAllowed(rows.Where(r => r.Allow).Select(r => r.Address));
         AllowedProjectServers.SetAllowed(servers.Where(r => r.Allow).Select(r => r.Address));
+
+        // Save answers every request: ticked rows are allowed, removed and unticked ones are declined. A later call
+        // to a declined address is refused again and asks again.
+        AllowedTargetAddresses.DismissRequests();
         DialogResult = true;
     }
 
@@ -201,23 +294,73 @@ internal sealed class AllowedAddressRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler PropertyChanged;
 
+    private bool _waiting;
+    private string _requestNote;
+
     public bool Allow
     {
         get => _allow;
-        set => Set(ref _allow, value);
+        set
+        {
+            Set(ref _allow, value);
+            if (value)
+            {
+                // Ticked: the row no longer waits for the user.
+                Waiting = false;
+            }
+        }
     }
 
     public string Address
     {
         get => _address;
-        set => Set(ref _address, value ?? string.Empty);
+        set
+        {
+            Edited |= _initialized && !Equals(_address, value ?? string.Empty);
+            Set(ref _address, value ?? string.Empty);
+        }
     }
 
     public string Description
     {
         get => _description;
-        set => Set(ref _description, value ?? string.Empty);
+        set
+        {
+            Edited |= _initialized && !Equals(_description, value ?? string.Empty);
+            Set(ref _description, value ?? string.Empty);
+        }
     }
+
+    /// <summary>A call was refused for this address and the row is not ticked yet (the row is highlighted).</summary>
+    public bool Waiting
+    {
+        get => _waiting;
+        set => Set(ref _waiting, value);
+    }
+
+    /// <summary>Tooltip of a waiting row: which call asked and when.</summary>
+    public string RequestNote
+    {
+        get => _requestNote;
+        set => Set(ref _requestNote, value);
+    }
+
+    /// <summary>The row was entered from a refused call, not by the user or from the file.</summary>
+    public bool Suggested
+    {
+        get => _suggested;
+        set
+        {
+            _suggested = value;
+            _initialized = true;
+        }
+    }
+
+    /// <summary>The user changed address or description of a suggested row, so it is kept even without a tick.</summary>
+    public bool Edited { get; private set; }
+
+    private bool _suggested;
+    private bool _initialized;
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string name = null)
     {

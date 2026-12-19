@@ -20,7 +20,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="OpenPEData" Version="0.0.2" />
+    <!-- The package copies the folder dictionaries (zlib preset dictionaries, LGPL-3.0-or-later, with COPYING and
+         COPYING.LESSER) next to the executable: separate, replaceable files that the online operations blockSource,
+         blockNetworks, upload, monitor, monitorCheck and callPaths need. See THIRD-PARTY-NOTICES.txt. -->
+    <PackageReference Include="OpenPEData" Version="0.0.4" />
   </ItemGroup>
 
 </Project>
