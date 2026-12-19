@@ -68,7 +68,7 @@ namespace TiaMcpXE.Tests
 
             Assert.AreEqual(McpErrorCodes.PermissionDenied, ex.Code);
             StringAssert.Contains(ex.Message, "TiaPlcOnline(status) refused");
-            StringAssert.Contains(ex.Hint, "Allow");
+            StringAssert.Contains(ex.Hint, "tick Read");
         }
 
         [TestMethod]
