@@ -245,11 +245,31 @@ namespace TiaMcpXE.Bridge
             return best.d <= Math.Max(2, unknown.Length / 3) ? best.v : null;
         }
 
-        private static string FirstSentence(string text)
+        /// <summary>The text up to the first full stop that ends a sentence; the stop of "e.g." or "i.e." does not.</summary>
+        internal static string FirstSentence(string text)
         {
             var trimmed = text.Trim();
-            var end = trimmed.IndexOf(". ", StringComparison.Ordinal);
-            return end > 0 ? trimmed.Substring(0, end + 1) : trimmed;
+            var from = 0;
+            while (true)
+            {
+                var end = trimmed.IndexOf(". ", from, StringComparison.Ordinal);
+                if (end <= 0)
+                {
+                    return trimmed;
+                }
+
+                var head = trimmed.Substring(0, end + 1);
+                if (!head.EndsWith("e.g.", StringComparison.OrdinalIgnoreCase)
+                    && !head.EndsWith("i.e.", StringComparison.OrdinalIgnoreCase)
+                    && !head.EndsWith("etc.", StringComparison.OrdinalIgnoreCase)
+                    && !head.EndsWith("max.", StringComparison.OrdinalIgnoreCase)
+                    && !head.EndsWith("min.", StringComparison.OrdinalIgnoreCase))
+                {
+                    return head;
+                }
+
+                from = end + 1;
+            }
         }
 
         private static int Distance(string a, string b)

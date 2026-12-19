@@ -25,6 +25,17 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void MissingArgumentTextIsNotCutAtAnAbbreviation()
+        {
+            Assert.AreEqual("Device name.", McpArgumentValidator.FirstSentence("Device name. Optional in groups."));
+            Assert.AreEqual(
+                "Name in device groups allowed (e.g. Line1/Plc).",
+                McpArgumentValidator.FirstSentence("Name in device groups allowed (e.g. Line1/Plc). Second sentence."));
+            Assert.AreEqual("Optional max. entries per page.", McpArgumentValidator.FirstSentence("Optional max. entries per page."));
+            Assert.AreEqual("No stop at all", McpArgumentValidator.FirstSentence(" No stop at all "));
+        }
+
+        [TestMethod]
         public void HelpTopicThatNamesAnObjectKindListsItsOperations()
         {
             var args = new Dictionary<string, string> { ["operation"] = "help", ["topic"] = "discreteAlarm" };

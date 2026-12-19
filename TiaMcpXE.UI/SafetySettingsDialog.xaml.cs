@@ -25,7 +25,6 @@ namespace TiaMcpXE.UI;
 public partial class SafetySettingsDialog : Window
 {
     private readonly ObservableCollection<AllowedAddressRow> _rows = new();
-    private readonly System.Collections.Generic.List<string> _declined = new();
 
     public SafetySettingsDialog()
     {
@@ -117,7 +116,7 @@ public partial class SafetySettingsDialog : Window
         RequestBannerText.Text = (waiting.Count == 1
                 ? "A call was refused because " + addresses + " is not allowed. The address is marked below: tick Allow and save, then the call can be repeated."
                 : "Calls were refused because these addresses are not allowed: " + addresses + ". They are marked below: tick Allow for the ones you want and save.")
-            + " Remove a row you do not want to allow.";
+            + " Saving without a tick declines the request.";
         RequestBanner.Visibility = Visibility.Visible;
     }
 
@@ -162,11 +161,6 @@ public partial class SafetySettingsDialog : Window
         if (AddressGrid.SelectedItem is AllowedAddressRow row)
         {
             _rows.Remove(row);
-            if (row.Waiting)
-            {
-                // The user does not want this address: the request is answered with no.
-                _declined.Add(row.Address.Trim());
-            }
         }
     }
 
@@ -197,7 +191,10 @@ public partial class SafetySettingsDialog : Window
 
         // The ticks are never written to disk: they apply until TiaMcpXE ends.
         AllowedTargetAddresses.SetAllowed(rows.Where(r => r.Allow).Select(r => r.Address));
-        AllowedTargetAddresses.DismissRequests(_declined);
+
+        // Save answers every request: ticked rows are allowed, removed and unticked ones are declined. A later call
+        // to a declined address is refused again and asks again.
+        AllowedTargetAddresses.DismissRequests();
         DialogResult = true;
     }
 
