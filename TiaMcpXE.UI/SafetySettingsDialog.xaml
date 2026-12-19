@@ -98,8 +98,8 @@
                           Foreground="{DynamicResource Brush.Text}"
                           BorderThickness="0"
                           FontSize="12"
-                          MinHeight="150"
-                          MaxHeight="320"
+                          MinHeight="120"
+                          MaxHeight="260"
                           ColumnHeaderStyle="{StaticResource AddressHeaderStyle}"
                           CellStyle="{StaticResource AddressCellStyle}">
                     <DataGrid.Columns>
@@ -166,6 +166,108 @@
                         MinWidth="90"
                         IsEnabled="False"
                         Click="RemoveRow_OnClick" />
+            </StackPanel>
+
+            <!-- Allowed Multiuser project servers (writing TiaMultiuser operations). -->
+            <TextBlock Text="Allowed project servers" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0" />
+            <TextBlock Margin="0,4,0,12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       FontSize="12"
+                       Text="Multiuser changes on a remote project server (add project, create or delete sessions, open the server project, commit) only for ticked servers. Reading needs no tick; the local project server is always allowed. Ticks reset when TiaMcpXE restarts." />
+            <Border BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <Grid>
+                <DataGrid x:Name="ServerGrid"
+                          SelectionChanged="ServerGrid_OnSelectionChanged"
+                          AutomationProperties.Name="Allowed project servers"
+                          AutoGenerateColumns="False"
+                          HeadersVisibility="Column"
+                          SelectionMode="Single"
+                          SelectionUnit="FullRow"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserReorderColumns="False"
+                          CanUserResizeColumns="True"
+                          CanUserSortColumns="False"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="{DynamicResource Brush.BorderSubtle}"
+                          Background="Transparent"
+                          RowBackground="Transparent"
+                          Foreground="{DynamicResource Brush.Text}"
+                          BorderThickness="0"
+                          FontSize="12"
+                          MinHeight="110"
+                          MaxHeight="240"
+                          ColumnHeaderStyle="{StaticResource AddressHeaderStyle}"
+                          CellStyle="{StaticResource AddressCellStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Allow" Width="64">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Not saved: valid until TiaMcpXE closes." />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Allow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="Allow" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Server" Width="190">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Host name with optional port, e.g. server.example or server.example:8735" />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource CellTextBoxStyle}"
+                                             FontFamily="{StaticResource Font.Mono}"
+                                             AutomationProperties.Name="Project server host and port" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Description" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource CellTextBoxStyle}"
+                                             AutomationProperties.Name="Description" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="ServerEmptyHint"
+                           Text="No project servers yet, e.g. server.example:8735"
+                           FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="0,30,0,0"
+                           IsHitTestVisible="False" />
+                </Grid>
+            </Border>
+            <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                <Button Content="Add"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        MinWidth="90"
+                        AutomationProperties.Name="Add project server"
+                        Click="AddServerRow_OnClick" />
+                <Button x:Name="RemoveServerButton"
+                        Content="Remove"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        MinWidth="90"
+                        IsEnabled="False"
+                        AutomationProperties.Name="Remove project server"
+                        Click="RemoveServerRow_OnClick" />
             </StackPanel>
             <TextBlock x:Name="ValidationText"
                        Margin="0,8,0,0"

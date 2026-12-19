@@ -16,13 +16,15 @@ using TiaMcpXE.Bridge;
 namespace TiaMcpXE.UI;
 
 /// <summary>
-/// Edits the allow list of PLC addresses (<see cref="AllowedTargetAddresses"/>). Addresses and descriptions are saved to
-/// its file; the Allow ticks stay in memory only, so they are cleared at every start of the app. Automatic answers to
+/// Edits the allow lists of PLC addresses (<see cref="AllowedTargetAddresses"/>) and of Multiuser project servers
+/// (<see cref="AllowedProjectServers"/>). Entries and descriptions are saved to their files; the Allow ticks stay in memory only, so they are cleared at every start of the app. Automatic answers to
 /// TIA Portal dialogs are no UI settings (the Openness access dialog is confirmed only by a development switch).
 /// </summary>
 public partial class SafetySettingsDialog : Window
 {
     private readonly ObservableCollection<AllowedAddressRow> _rows = new();
+
+    private readonly ObservableCollection<AllowedAddressRow> _serverRows = new();
 
     public SafetySettingsDialog()
     {
@@ -47,14 +49,57 @@ public partial class SafetySettingsDialog : Window
             ShowValidation("Reading the allow list failed: " + ex.Message);
         }
 
+        var allowedServers = AllowedProjectServers.Allowed;
+        try
+        {
+            foreach (var entry in AllowedProjectServers.ReadFile())
+            {
+                _serverRows.Add(new AllowedAddressRow
+                {
+                    Address = entry.Address,
+                    Description = entry.Description,
+                    Allow = AllowedProjectServers.IsValidEntry(entry.Address)
+                        && allowedServers.Contains(AllowedProjectServers.Normalize(entry.Address), StringComparer.OrdinalIgnoreCase)
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            ShowValidation("Reading the project server list failed: " + ex.Message);
+        }
+
         AddressGrid.ItemsSource = _rows;
+        ServerGrid.ItemsSource = _serverRows;
         OpenFileLink.ToolTip = AllowedTargetAddresses.FilePath;
         _rows.CollectionChanged += (s, e) => UpdateEmptyHint();
+        _serverRows.CollectionChanged += (s, e) => UpdateEmptyHint();
         UpdateEmptyHint();
     }
 
-    private void UpdateEmptyHint() =>
+    private void UpdateEmptyHint()
+    {
         EmptyHint.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ServerEmptyHint.Visibility = _serverRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ServerGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        RemoveServerButton.IsEnabled = ServerGrid.SelectedItem is AllowedAddressRow;
+
+    private void AddServerRow_OnClick(object sender, RoutedEventArgs e)
+    {
+        var row = new AllowedAddressRow();
+        _serverRows.Add(row);
+        ServerGrid.SelectedItem = row;
+        ServerGrid.ScrollIntoView(row);
+    }
+
+    private void RemoveServerRow_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (ServerGrid.SelectedItem is AllowedAddressRow row)
+        {
+            _serverRows.Remove(row);
+        }
+    }
 
     private void AddressGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
         RemoveButton.IsEnabled = AddressGrid.SelectedItem is AllowedAddressRow;
@@ -107,9 +152,22 @@ public partial class SafetySettingsDialog : Window
             return;
         }
 
+        var servers = _serverRows.Where(r => !string.IsNullOrWhiteSpace(r.Address)).ToList();
+        var invalidServers = servers.Where(r => !AllowedProjectServers.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
+        if (invalidServers.Count > 0)
+        {
+            ShowValidation("Not a host name with optional port (e.g. server.example:8735): " + string.Join(", ", invalidServers));
+            return;
+        }
+
         try
         {
             AllowedTargetAddresses.WriteFile(rows.Select(r => new AllowedTargetAddresses.Entry
+            {
+                Address = r.Address.Trim(),
+                Description = r.Description
+            }));
+            AllowedProjectServers.WriteFile(servers.Select(r => new AllowedTargetAddresses.Entry
             {
                 Address = r.Address.Trim(),
                 Description = r.Description
@@ -123,6 +181,7 @@ public partial class SafetySettingsDialog : Window
 
         // The ticks are never written to disk: they apply until TiaMcpXE ends.
         AllowedTargetAddresses.SetAllowed(rows.Where(r => r.Allow).Select(r => r.Address));
+        AllowedProjectServers.SetAllowed(servers.Where(r => r.Allow).Select(r => r.Address));
         DialogResult = true;
     }
 

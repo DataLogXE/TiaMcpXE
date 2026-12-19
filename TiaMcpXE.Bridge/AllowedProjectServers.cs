@@ -78,7 +78,8 @@ namespace TiaMcpXE.Bridge
             return address.Host.Length > 0 && address.Host.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_');
         }
 
-        internal static string Normalize(string entry)
+        /// <summary>Canonical form of an entry: lower-case host with the optional :port.</summary>
+        public static string Normalize(string entry)
         {
             var address = MultiuserServerAddress.Parse(entry);
             return address.Port == null ? address.Host : address.Host + ":" + address.Port;

@@ -131,7 +131,20 @@ namespace TiaMcpXE.Bridge
 
             var server = ResolveServer(portal, portalType, serverKey);
             RefuseLocalServerChange(server, "change");
+            var alias = StringProperty(server, "ServerName");
+            var oldPort = IntProperty(server, "Port");
             var changed = new List<string>();
+
+            // SetProtocol resets the port to the protocol's default (live V21: Http -> 80), so the protocol goes first.
+            if (!string.IsNullOrWhiteSpace(protocolText))
+            {
+                var method = server.GetType().GetMethod("SetProtocol", BindingFlags.Instance | BindingFlags.Public)
+                    ?? throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion, "ProjectServer.SetProtocol is not available in this Openness version.");
+                var value = Enum.Parse(method.GetParameters()[0].ParameterType, ParseProtocol(protocolText, null), true);
+                Call(() => InvokeMethod(method, server, value), "SetProtocol");
+                changed.Add("protocol");
+            }
+
             if (!string.IsNullOrWhiteSpace(host))
             {
                 var address = MultiuserServerAddress.Parse(host);
@@ -146,16 +159,20 @@ namespace TiaMcpXE.Bridge
                 changed.Add("port");
             }
 
-            if (!string.IsNullOrWhiteSpace(protocolText))
+            // The changed object still reports the old values: read the connection again.
+            object Reread() => Enumerate(ProjectServers(portal, portalType))
+                .FirstOrDefault(s => string.Equals(StringProperty(s, "ServerName"), alias, StringComparison.OrdinalIgnoreCase)) ?? server;
+            var updated = Reread();
+
+            // SetHostName and SetProtocol put the port back to the protocol's default (live V21: 80); keep the old port
+            // unless a new one was given.
+            if (string.IsNullOrWhiteSpace(portText) && IntProperty(updated, "Port") != oldPort)
             {
-                var method = server.GetType().GetMethod("SetProtocol", BindingFlags.Instance | BindingFlags.Public)
-                    ?? throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion, "ProjectServer.SetProtocol is not available in this Openness version.");
-                var value = Enum.Parse(method.GetParameters()[0].ParameterType, ParseProtocol(protocolText, null), true);
-                Call(() => InvokeMethod(method, server, value), "SetProtocol");
-                changed.Add("protocol");
+                Call(() => Invoke(updated, "SetPort", oldPort), "SetPort");
+                updated = Reread();
             }
 
-            return new { updated = true, changed, server = DescribeServer(server) };
+            return new { updated = true, changed, server = DescribeServer(updated) };
         }
 
         private static object DeleteServer(object portal, Type portalType, string serverKey)
