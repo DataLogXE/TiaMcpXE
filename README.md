@@ -20,16 +20,16 @@ window.
 7. **Security and safety:** UMAC, safety administration, certificates, know-how protection
 8. **Teamwork:** Multiuser with sessions and commit, version control (VCI)
 9. **Robust:** one worker process per session, V19 to V21 side by side, long operations as jobs
-10. **Safe and guided:** online access only to allowed addresses, 58 prompts and 17 guides
+10. **Safe and guided:** online access only to allowed addresses, 62 prompts and 19 guides
 
 ## Why TiaMcpXE
 
-- **Almost the whole Openness API.** 26 tools with 741 operations cover 97.5 % of the functional sections of the
+- **Almost the whole Openness API.** 28 tools with 784 operations cover 97.5 % of the functional sections of the
   TIA Portal Openness V21 manual (512 of 525). The remaining gaps and the deliberately left-out areas are listed in
   [OpennessV21Coverage.tsv](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv), and a test keeps the coverage from falling.
 - **Built for AI assistants.** Each tool groups related operations and has a `help` operation. Unknown or missing
   arguments are rejected with a clear message before TIA Portal is called. Tools carry the MCP hints read-only and
-  destructive, so clients can ask before changes. 58 prompts and 17 guide documents (MCP resources) describe complete workflows, for example
+  destructive, so clients can ask before changes. 62 prompts and 19 guide documents (MCP resources) describe complete workflows, for example
   creating a PLC with network, I/O system and HMI connection.
 - **Isolated and robust.** Each TIA Portal session runs in its own worker process, which loads exactly one Openness
   version. A hanging or crashing TIA Portal does not take the server down, several TIA Portal instances and versions
