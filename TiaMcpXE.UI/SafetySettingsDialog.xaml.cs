@@ -84,20 +84,41 @@ public partial class SafetySettingsDialog : Window
 
             row.Waiting = true;
             row.RequestNote = note + ". Tick Allow and save to let the call through.";
+            row.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(AllowedAddressRow.Waiting))
+                {
+                    UpdateRequestBanner();
+                }
+            };
             first ??= row;
         }
 
-        var addresses = string.Join(", ", requests.Select(r => r.Address));
-        RequestBannerText.Text = (requests.Count == 1
-                ? "A call was refused because " + addresses + " is not allowed. The address is marked below: tick Allow and save, then the call can be repeated."
-                : "Calls were refused because these addresses are not allowed: " + addresses + ". They are marked below: tick Allow for the ones you want and save.")
-            + " Remove a row you do not want to allow.";
-        RequestBanner.Visibility = Visibility.Visible;
+        _rows.CollectionChanged += (s, e) => UpdateRequestBanner();
+        UpdateRequestBanner();
         Loaded += (s, e) =>
         {
             AddressGrid.SelectedItem = first;
             AddressGrid.ScrollIntoView(first);
         };
+    }
+
+    /// <summary>Names the rows that still wait for a tick; hidden once every request is ticked or removed.</summary>
+    private void UpdateRequestBanner()
+    {
+        var waiting = _rows.Where(r => r.Waiting).Select(r => r.Address.Trim()).ToList();
+        if (waiting.Count == 0)
+        {
+            RequestBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var addresses = string.Join(", ", waiting);
+        RequestBannerText.Text = (waiting.Count == 1
+                ? "A call was refused because " + addresses + " is not allowed. The address is marked below: tick Allow and save, then the call can be repeated."
+                : "Calls were refused because these addresses are not allowed: " + addresses + ". They are marked below: tick Allow for the ones you want and save.")
+            + " Remove a row you do not want to allow.";
+        RequestBanner.Visibility = Visibility.Visible;
     }
 
     private void UpdateEmptyHint() =>
