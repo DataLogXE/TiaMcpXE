@@ -10,16 +10,6 @@ using System.Text;
 
 namespace TiaMcpXE.Bridge
 {
-    /// <summary>The kind of online access an operation needs.</summary>
-    public enum OnlineAccess
-    {
-        /// <summary>Reads from the CPU or panel: go online, upload, online compare, reading values, diagnostics.</summary>
-        Read,
-
-        /// <summary>Changes the CPU or panel: download, writing values, operating state, loading values into the CPU.</summary>
-        Write
-    }
-
     /// <summary>
     /// Allow list of the IPv4 addresses that online and download operations may reach, checked before TIA Portal is
     /// called; every other address is refused. The list (address or CIDR network plus a description) is stored in
@@ -32,6 +22,16 @@ namespace TiaMcpXE.Bridge
     /// </summary>
     public static class AllowedTargetAddresses
     {
+        /// <summary>The kind of online access an operation needs.</summary>
+        public enum OnlineAccess
+        {
+            /// <summary>Reads from the CPU or panel: go online, upload, online compare, reading values, diagnostics.</summary>
+            Read,
+
+            /// <summary>Changes the CPU or panel: download, writing values, operating state, loading values into the CPU.</summary>
+            Write
+        }
+
         public const string FileName = "allowed-addresses.txt";
 
         private static volatile string[] _allowed = Array.Empty<string>();
