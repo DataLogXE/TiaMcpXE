@@ -16,6 +16,8 @@ so it neither changes the version nor starts a release.
 - `mark` and `unmark` check every object first and list the ones that cannot be marked instead of failing.
 - **Allowed project servers** in *Settings > Safety settings*: changes on a remote project server need the server
   ticked; reading and the local project server need no tick.
+- A certificate confirmation or project server login that TIA Portal or Windows shows during a Multiuser call is
+  reported in `blockedBy` of the waiting call, instead of a silent wait.
 - Clear error codes for Multiuser: `MULTIUSER_LOGIN_REQUIRED`, `MULTIUSER_SERVER_UNREACHABLE`,
   `MULTIUSER_PROJECT_LOCKED`, `MULTIUSER_SESSION_OUTDATED`, `MULTIUSER_NOT_MARKABLE`,
   `MULTIUSER_SERVER_PROJECT_NOT_OPEN`.
@@ -31,6 +33,7 @@ so it neither changes the version nor starts a release.
 
 ### Notes
 - Logins to a project server are stored per TIA Portal version: connect once in the TIA Portal user interface of every
-  version you use.
+  version you use, and confirm the server certificate when Windows asks for it.
+- Tested end to end with TIA Portal V19, V20 and V21 against a Multiuser project server.
 - TIA Portal V19 offers no server groups and no `MarkObjects`/`UnmarkObjects`; the version table shows it.
 - Openness has no check-in for local sessions and cannot delete server projects.

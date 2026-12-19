@@ -93,6 +93,11 @@ Multiuser local session). Two things stay with the user:
   commit) need the server ticked under *Settings > Safety settings > Allowed project servers*. The ticks are cleared at
   every start; reading needs no tick, and the local project server needs none.
 
+- **Certificate:** the first server call of a TIA Portal version can show the Windows dialog *Confirm certificate*, also
+  for an instance without user interface; the call waits until it is answered. Check that it is the project server's own
+  certificate and confirm it once per version; waiting calls report the dialog in `blockedBy`.
+
+TIA Portal V19 has no server groups and cannot mark or unmark objects through Openness (TIA marks changed objects itself).
 Openness has no check-in for Multiuser local sessions and cannot delete server projects; do both in TIA Portal.
 
 Call any tool with `operation: "help"` for its operations and arguments. The button **Operations per version…** in the

@@ -26,7 +26,7 @@ namespace TiaMcpXE.Bridge
             + "no tick; the local project server needs none either. Never edit the allow list for the user.\r\n"
             + "- **One project or session per TIA Portal instance**: close the open project first (TiaProject(close)) or use another "
             + "instance.\r\n"
-            + "- **Certificate**: the first server call of a TIA Portal version can show the dialog \"Confirm certificate\" (also for an "
+            + "- **Certificate**: the first server call of a TIA Portal version can show the Windows dialog \"Confirm certificate\" (also for an "
             + "instance without user interface). The call waits until the user confirms the project server's own certificate; "
             + "waiting jobs report it in blockedBy. Confirming it once in the TIA Portal user interface of that version avoids it.\r\n"
             + "- An unreachable server blocks a call for about four minutes before MULTIUSER_SERVER_UNREACHABLE; long calls continue "
