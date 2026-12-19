@@ -138,6 +138,14 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void AnAccessRequestThatNobodyAnsweredTellsWhatToAnswer()
+        {
+            Assert.IsTrue(McpErrorMapper.IsOpennessAccessTimeout("Security error. The operation has timed out."));
+            Assert.IsFalse(McpErrorMapper.IsOpennessAccessTimeout("Security error. Access denied."));
+            StringAssert.Contains(McpErrorMapper.OpennessAccessTimeoutHint, "Openness Firewall");
+        }
+
+        [TestMethod]
         public void AnEntryCoversItsAddressOrNetwork()
         {
             Assert.IsTrue(AllowedTargetAddresses.Covers(First, First));
