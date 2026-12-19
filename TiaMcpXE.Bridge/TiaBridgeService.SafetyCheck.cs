@@ -66,6 +66,37 @@ namespace TiaMcpXE.Bridge
             return "Signatures: " + string.Join(", ", valid.Concat(missing));
         }
 
+        /// <summary>Project calls after which no Multiuser notice applies (the session is closed, saved or only read).</summary>
+        private static readonly HashSet<string> MultiuserNoticeExempt = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "tia.project.open",
+            "tia.project.close",
+            "tia.project.save",
+            "tia.project.create",
+            "tia.project.list",
+            "tia.project.retrieve",
+            "tia.project.archive"
+        };
+
+        /// <summary>
+        /// After a write in a project of a Multiuser session: the uniform notice (local session: objects are marked, check in
+        /// from TIA Portal; server project view or exclusive session: commit) and a warning when the session is not up to date.
+        /// </summary>
+        private void NoteMultiuserWrite(string normalizedMethod, IDictionary<string, string> arguments, bool? readOnly)
+        {
+            if (readOnly != false || _tiaPortalInstance == null
+                || !normalizedMethod.StartsWith("tia.", StringComparison.Ordinal)
+                || normalizedMethod.StartsWith(TiaOpennessMultiuserOperations.MethodPrefix, StringComparison.Ordinal)
+                || normalizedMethod.StartsWith("tia.instance.", StringComparison.Ordinal)
+                || normalizedMethod.StartsWith("tia.library.", StringComparison.Ordinal)
+                || MultiuserNoticeExempt.Contains(normalizedMethod))
+            {
+                return;
+            }
+
+            TiaOpennessMultiuserOperations.AddWriteNotice(_tiaPortalInstance, _tiaPortalType, new StringLookupArgs(arguments).Get("path", null));
+        }
+
         /// <summary>PLC block writes that import with Override and can recreate the main safety block (live V21).</summary>
         private static readonly HashSet<string> BlockImportMethods = new HashSet<string>(StringComparer.Ordinal)
         {

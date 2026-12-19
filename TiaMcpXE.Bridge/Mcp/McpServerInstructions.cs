@@ -121,7 +121,8 @@ namespace TiaMcpXE.Bridge
             RecipesResourceUri,
             CaxResourceUri,
             HmiClassicResourceUri,
-            ProjectFileResourceUri
+            ProjectFileResourceUri,
+            MultiuserResourceUri
         };
 
         /// <summary>Builds the MCP <c>resources/list</c> payload for all documentation resources.</summary>
@@ -196,7 +197,11 @@ namespace TiaMcpXE.Bridge
                 DocResource(
                     ProjectFileResourceUri,
                     "Project files without TIA Portal",
-                    "TiaProjectFile: when to read the saved files instead of Openness; readState, unsavedChanges, saveFirst; search, compare, limits")
+                    "TiaProjectFile: when to read the saved files instead of Openness; readState, unsavedChanges, saveFirst; search, compare, limits"),
+                DocResource(
+                    MultiuserResourceUri,
+                    "Multiuser Engineering",
+                    "TiaMultiuser: project servers, local and exclusive sessions, server project view, markings, commit, login and allow list")
             };
         }
 
@@ -334,6 +339,11 @@ namespace TiaMcpXE.Bridge
             if (string.Equals(uri, ProjectFileResourceUri, StringComparison.Ordinal))
             {
                 return ProjectFileGuideMarkdown;
+            }
+
+            if (string.Equals(uri, MultiuserResourceUri, StringComparison.Ordinal))
+            {
+                return MultiuserGuideMarkdown;
             }
 
             return null;

@@ -32,7 +32,8 @@ namespace TiaMcpXE.Bridge
                         index,
                         name,
                         path,
-                        kind = entry.LocalSession != null ? "localSession" : "project",
+                        kind = entry.LocalSession != null ? TiaOpennessMultiuserOperations.SessionKind(entry.LocalSession) : "project",
+                        upToDate = entry.LocalSession == null ? null : TiaOpennessMultiuserOperations.TryIsUpToDate(entry.LocalSession),
                         unsavedChanges = IsProjectModified(entry.Project)
                     });
                 index++;
@@ -66,8 +67,8 @@ namespace TiaMcpXE.Bridge
                 McpErrorCodes.UnsafeTarget,
                 "'" + Path.GetFileName(fullPath) + "' is a Multiuser file (" + extension + "), not a single-user project; "
                 + "Projects.Open on it ends the TIA process (V21). Nothing was opened.",
-                "Open the Multiuser local session in TIA Portal by hand, then bind it with TiaInstance(attach); the tools work on "
-                + "open local sessions (TiaPortal.LocalSessions).",
+                "Open a Multiuser session with TiaMultiuser(sessionOpen) (or the server project view with "
+                + "TiaMultiuser(serverProjectOpen)) and pass its session folder; the tools then work on the open session.",
                 details: new { path = fullPath, extension });
         }
 
@@ -219,7 +220,17 @@ namespace TiaMcpXE.Bridge
         {
             var prj = ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectPathOrName, out _, out var localSession);
 
-            // Multiuser: MultiuserProject has no Save; the owning LocalSession saves the session.
+            // Multiuser: MultiuserProject has no Save; the owning LocalSession saves the session. The server project view
+            // cannot be saved ("Saving is not supported in the server project"): its changes go to the server with commit.
+            if (localSession != null && TiaOpennessMultiuserOperations.SessionKind(localSession) == "serverProject")
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OperationNotSupported,
+                    "The server project view cannot be saved; nothing was saved.",
+                    "Commit the changes to the server with TiaMultiuser(commit) and a comment, or close with TiaProject(close) and "
+                    + "discardChanges true to drop them.");
+            }
+
             var saveTarget = localSession ?? prj;
             var save = saveTarget.GetType().GetMethod("Save", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
             if (save == null)
@@ -258,6 +269,17 @@ namespace TiaMcpXE.Bridge
             // Openness closes without asking and drops unsaved changes (20 new blocks lost after documentWrite and
             // close); ProjectBase.IsModified tells whether there are any.
             var modified = IsProjectModified(prj);
+            if (localSession != null && TiaOpennessMultiuserOperations.SessionKind(localSession) == "serverProject" && !discardChanges)
+            {
+                // The server project view cannot be saved; Close drops every change that was not committed, without asking.
+                throw new TiaMcpException(
+                    McpErrorCodes.ProjectUnsaved,
+                    "Project '" + (GetStringProperty(prj, "Name") ?? projectPathOrName.Trim()) + "' is the Multiuser server project view: "
+                    + "closing drops every change that was not committed. Nothing was closed.",
+                    "Commit with TiaMultiuser(commit) and a comment (it closes the view), or pass discardChanges true to close without commit.",
+                    details: new { unsavedChanges = modified, kind = "serverProject" });
+            }
+
             if (modified == true && !save && !discardChanges)
             {
                 throw new TiaMcpException(

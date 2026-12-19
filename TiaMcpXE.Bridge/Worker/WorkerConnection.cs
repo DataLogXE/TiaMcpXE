@@ -283,7 +283,8 @@ namespace TiaMcpXE.Bridge
                         ClientId = client?.Id,
                         ClientName = client?.Name,
                         ReadOnly = (observer as ITiaCallControl)?.IsReadOnly,
-                        AllowedAddresses = AllowedTargetAddresses.Allowed.ToArray()
+                        AllowedAddresses = AllowedTargetAddresses.Allowed.ToArray(),
+                        AllowedProjectServers = AllowedProjectServers.Allowed.ToArray()
                     }, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

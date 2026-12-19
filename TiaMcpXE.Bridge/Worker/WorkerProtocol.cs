@@ -134,6 +134,13 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         [JsonPropertyName("allowedAddresses")]
         public string[] AllowedAddresses { get; set; }
+
+        /// <summary>
+        /// O → W with every <see cref="WorkerMessageTypes.Call"/>: the remote Multiuser project servers the user allowed in
+        /// this run of TiaMcpXE.UI (<see cref="AllowedProjectServers"/>); missing means none.
+        /// </summary>
+        [JsonPropertyName("allowedProjectServers")]
+        public string[] AllowedProjectServers { get; set; }
     }
 
     /// <summary>Handshake data of a worker (<c>hello</c>).</summary>

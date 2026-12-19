@@ -233,6 +233,7 @@ namespace TiaMcpXE.Bridge
 
             // The orchestrator sends the current allow list with every call; the latest one applies to all calls of this worker.
             AllowedTargetAddresses.SetAllowed(message.AllowedAddresses);
+            AllowedProjectServers.SetAllowed(message.AllowedProjectServers);
             var observer = new ForwardingObserver(this, callId, ClientFor(message), message.ReadOnly ?? false);
             _ = Task.Run(async () =>
             {

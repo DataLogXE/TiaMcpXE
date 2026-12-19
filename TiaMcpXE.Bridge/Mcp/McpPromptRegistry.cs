@@ -254,7 +254,11 @@ namespace TiaMcpXE.Bridge
                 BuildReadPlcCertificatesGuidePrompt(),
                 BuildReadGettingStartedGuidePrompt(),
                 BuildReadDialogsGuidePrompt(),
-                BuildReadCaxGuidePrompt()
+                BuildReadCaxGuidePrompt(),
+                BuildMultiuserExclusiveSessionPrompt(),
+                BuildMultiuserServerProjectCommitPrompt(),
+                BuildMultiuserLocalSessionPrompt(),
+                BuildReadMultiuserGuidePrompt()
             };
         }
     }
