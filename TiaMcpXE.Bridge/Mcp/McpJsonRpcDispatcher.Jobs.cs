@@ -104,7 +104,7 @@ namespace TiaMcpXE.Bridge
                         }
                     }
 
-                    if (TiaBridgeService.OpennessDialogPendingGuidance() != null)
+                    if (TiaBridgeService.OpennessDialogPendingGuidance() != null || MultiuserServerDialogs.PendingGuidance() != null)
                     {
                         break;
                     }
@@ -345,12 +345,14 @@ namespace TiaMcpXE.Bridge
             }
 
             var blockedBy = status == McpJobStatus.Queued || status == McpJobStatus.Running
-                ? TiaBridgeService.OpennessDialogPendingGuidance()
+                ? TiaBridgeService.OpennessDialogPendingGuidance() ?? MultiuserServerDialogs.PendingGuidance()
                 : null;
             if (withHint)
             {
                 payload["hint"] = blockedBy != null
-                    ? "Waiting for the user: tell the user to answer the \"Openness access\" dialog in TIA Portal, then call "
+                    ? "Waiting for the user: tell the user to answer the "
+                        + (blockedBy.IndexOf("Openness access", StringComparison.Ordinal) >= 0 ? "\"Openness access\" dialog" : "certificate or login dialog")
+                        + " in TIA Portal, then call "
                         + "TiaJob(result) with jobId=" + job.Id + "; do not repeat the original call."
                     : status == McpJobStatus.Queued || status == McpJobStatus.Running
                         ? "Still running in TIA Portal. Call TiaJob(result) with jobId=" + job.Id + " (waits up to "

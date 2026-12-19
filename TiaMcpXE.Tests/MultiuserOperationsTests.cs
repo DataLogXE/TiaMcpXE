@@ -212,6 +212,17 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void ServerDialogs_RecogniseCertificateAndLoginTitles()
+        {
+            Assert.IsTrue(MultiuserServerDialogs.IsServerDialogTitle("Confirm certificate"));
+            Assert.IsTrue(MultiuserServerDialogs.IsServerDialogTitle("Zertifikat bestätigen"));
+            Assert.IsTrue(MultiuserServerDialogs.IsServerDialogTitle("Log on to project server"));
+            Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle("Openness access (0033:000666)"));
+            Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle("Siemens"));
+            Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle(null));
+        }
+
+        [TestMethod]
         public void SessionFile_ReadReturnsNullForMissingFolders()
         {
             Assert.IsNull(MultiuserSessionFile.Read(Path.Combine(Path.GetTempPath(), "TiaMcpXE-no-such-session-" + Guid.NewGuid().ToString("N"))));
