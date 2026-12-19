@@ -110,7 +110,7 @@
                         Margin="8,0,0,0"
                         VerticalAlignment="Center"
                         Click="ShowSafetySettings_OnClick"
-                        ToolTip="PLC addresses that online access may reach (go online, download, upload, TiaPlcOnline). Nothing is allowed until you tick Allow."
+                        ToolTip="PLC addresses that online access may reach (go online, download, upload, TiaPlcOnline). Nothing is allowed until you tick Read or Write."
                         AutomationProperties.Name="Online access">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE968;"

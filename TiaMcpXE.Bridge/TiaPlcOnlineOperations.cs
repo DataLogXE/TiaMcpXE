@@ -51,6 +51,8 @@ namespace TiaMcpXE.Bridge
             var readerArguments = new Dictionary<string, string>(StringComparer.Ordinal);
             string operation;
             var needsHost = true;
+            // Every operation only reads the CPU, except writeValues and setOperatingState, which need Write access.
+            var access = AllowedTargetAddresses.OnlineAccess.Read;
             var minimumTimeoutSeconds = 0;
             var defaultTimeoutSeconds = DefaultTimeoutSeconds;
             switch (method)
@@ -106,12 +108,14 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "values", Required(args.Get("values", null), "values", "a JSON object of variable and value, e.g. {\"Motor_On\":\"TRUE\",\"\\\"Data\\\".Speed\":\"42\"}"));
                     Confirm(args.Get("allowWrite", null), "allowWrite", "writeValues changes values in the running CPU and can move a machine", "Nothing was written.");
                     readerArguments["allowWrite"] = "true";
+                    access = AllowedTargetAddresses.OnlineAccess.Write;
                     break;
                 case "plconline.set_operating_state":
                     operation = "setOperatingState";
                     Pass(readerArguments, "state", Required(args.Get("state", null), "state", "run or stop"));
                     Confirm(args.Get("allowStateChange", null), "allowStateChange", "setOperatingState switches the CPU to RUN or STOP and can stop or start a machine", "Nothing was changed.");
                     readerArguments["allowStateChange"] = "true";
+                    access = AllowedTargetAddresses.OnlineAccess.Write;
                     break;
                 case "plconline.diagnostics":
                     operation = "diagnostics";
@@ -177,7 +181,7 @@ namespace TiaMcpXE.Bridge
             string host = null;
             if (needsHost)
             {
-                host = AllowedAddress(Host(args.Get("host", null)), "TiaPlcOnline(" + operation + ")", context);
+                host = AllowedAddress(Host(args.Get("host", null)), "TiaPlcOnline(" + operation + ")", context, access);
                 readerArguments["host"] = host;
                 Pass(readerArguments, "port", args.Get("port", null));
                 Pass(readerArguments, "userName", args.Get("userName", null));
@@ -252,10 +256,10 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>
         /// The IPv4 address the call connects to: the host itself, or the address its name resolves to. It must be one of
-        /// the addresses the user allowed in the TiaMcpXE window (<see cref="AllowedTargetAddresses"/>), as for every
-        /// other online and download operation; the connection then goes to exactly the checked address.
+        /// the addresses the user allowed for <paramref name="access"/> in the TiaMcpXE window (<see cref="AllowedTargetAddresses"/>),
+        /// as for every other online and download operation; the connection then goes to exactly the checked address.
         /// </summary>
-        internal static string AllowedAddress(string host, string operation, ITiaCallContextSink context)
+        internal static string AllowedAddress(string host, string operation, ITiaCallContextSink context, AllowedTargetAddresses.OnlineAccess access)
         {
             var address = host;
             if (!AllowedTargetAddresses.IsValidEntry(host) || host.IndexOf('/') >= 0)
@@ -286,7 +290,7 @@ namespace TiaMcpXE.Bridge
                 context?.AddNotice("host " + host + " was resolved to " + address + "; the connection goes to that address.");
             }
 
-            AllowedTargetAddresses.Refuse(new[] { address }, operation);
+            AllowedTargetAddresses.Refuse(new[] { address }, operation, access);
             return address;
         }
 

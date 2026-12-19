@@ -17,7 +17,8 @@ namespace TiaMcpXE.UI;
 
 /// <summary>
 /// Online access: edits the allow lists of PLC addresses (<see cref="AllowedTargetAddresses"/>) and of Multiuser project
-/// servers (<see cref="AllowedProjectServers"/>). Entries and descriptions are saved to their files; the Allow ticks stay
+/// servers (<see cref="AllowedProjectServers"/>). Every PLC address has a Read and a Write tick, allowed separately
+/// (<see cref="AllowedTargetAddresses.OnlineAccess"/>). Entries and descriptions are saved to their files; the ticks stay
 /// in memory only, so they are cleared at every start of the app. Addresses that calls were refused for
 /// (<see cref="AllowedTargetAddresses.Requests"/>) are entered and marked, never ticked: allowing stays the decision of
 /// the user. Automatic answers to
@@ -38,6 +39,7 @@ public partial class SafetySettingsDialog : Window
         SourceInitialized += (s, e) => MainWindow.ApplyCaptionColors(new WindowInteropHelper(this).Handle);
 
         var allowed = AllowedTargetAddresses.Allowed;
+        var allowedWrite = AllowedTargetAddresses.AllowedWrite;
         try
         {
             foreach (var entry in AllowedTargetAddresses.ReadFile())
@@ -46,7 +48,8 @@ public partial class SafetySettingsDialog : Window
                 {
                     Address = entry.Address,
                     Description = entry.Description,
-                    Allow = allowed.Contains(entry.Address.Trim(), StringComparer.OrdinalIgnoreCase)
+                    Allow = allowed.Contains(entry.Address.Trim(), StringComparer.OrdinalIgnoreCase),
+                    Write = allowedWrite.Contains(entry.Address.Trim(), StringComparer.OrdinalIgnoreCase)
                 });
             }
         }
@@ -85,7 +88,8 @@ public partial class SafetySettingsDialog : Window
 
     /// <summary>
     /// Marks the rows calls were refused for and adds a row for every refused address the list does not hold yet, so
-    /// the user only has to tick Allow. A request that an entry covers as a network marks that entry.
+    /// the user only has to tick Read or Write, as the refused call needs. A request that an entry covers as a network
+    /// marks that entry.
     /// </summary>
     private void AddRequests()
     {
@@ -98,10 +102,12 @@ public partial class SafetySettingsDialog : Window
         AllowedAddressRow first = null;
         foreach (var request in requests)
         {
+            var ticks = request.NeedsRead && request.NeedsWrite ? "Read and Write" : request.NeedsWrite ? "Write" : "Read";
             var note = "Requested by " + (string.IsNullOrEmpty(request.Operation) ? "a call" : request.Operation)
                 + " at " + request.RequestedUtc.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
                 + (request.Count > 1 ? " (" + request.Count + " calls)" : string.Empty);
-            var row = _rows.FirstOrDefault(r => !r.Allow && AllowedTargetAddresses.Covers(r.Address, request.Address));
+            var row = _rows.FirstOrDefault(r => ((request.NeedsRead && !r.Allow) || (request.NeedsWrite && !r.Write))
+                && AllowedTargetAddresses.Covers(r.Address, request.Address));
             if (row == null)
             {
                 // The description is saved with the entry, so it names only what stays true (not time or count).
@@ -115,8 +121,10 @@ public partial class SafetySettingsDialog : Window
             }
 
             _hadRequests = true;
+            row.NeedsRead |= request.NeedsRead;
+            row.NeedsWrite |= request.NeedsWrite;
             row.Waiting = true;
-            row.RequestNote = note + ". Tick Allow and save to let the call through.";
+            row.RequestNote = note + ". Tick " + ticks + " and save to let the call through.";
             row.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(AllowedAddressRow.Waiting))
@@ -158,8 +166,8 @@ public partial class SafetySettingsDialog : Window
 
         var addresses = string.Join(", ", waiting);
         RequestBannerText.Text = (waiting.Count == 1
-                ? "A call was refused because " + addresses + " is not allowed. The address is marked below: tick Allow and save, then the call can be repeated."
-                : "Calls were refused because these addresses are not allowed: " + addresses + ". They are marked below: tick Allow for the ones you want and save.")
+                ? "A call was refused because " + addresses + " is not allowed. The address is marked below: tick Read (reading) or Write (download, writing values, RUN/STOP) as the row asks and save, then the call can be repeated."
+                : "Calls were refused because these addresses are not allowed: " + addresses + ". They are marked below: tick Read or Write as each row asks for the ones you want and save.")
             + " Saving without a tick declines the request.";
         RequestBanner.Visibility = Visibility.Visible;
     }
@@ -233,7 +241,7 @@ public partial class SafetySettingsDialog : Window
     private void Save_OnClick(object sender, RoutedEventArgs e)
     {
         // A suggestion the user neither ticked nor described stays a suggestion: it is not written to the file.
-        var rows = _rows.Where(r => !string.IsNullOrWhiteSpace(r.Address) && !(r.Suggested && !r.Allow && !r.Edited)).ToList();
+        var rows = _rows.Where(r => !string.IsNullOrWhiteSpace(r.Address) && !(r.Suggested && !r.Allow && !r.Write && !r.Edited)).ToList();
         var invalid = rows.Where(r => !AllowedTargetAddresses.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
         if (invalid.Count > 0)
         {
@@ -269,7 +277,7 @@ public partial class SafetySettingsDialog : Window
         }
 
         // The ticks are never written to disk: they apply until TiaMcpXE ends.
-        AllowedTargetAddresses.SetAllowed(rows.Where(r => r.Allow).Select(r => r.Address));
+        AllowedTargetAddresses.SetAllowed(rows.Where(r => r.Allow).Select(r => r.Address), rows.Where(r => r.Write).Select(r => r.Address));
         AllowedProjectServers.SetAllowed(servers.Where(r => r.Allow).Select(r => r.Address));
 
         // Save answers every request: ticked rows are allowed, removed and unticked ones are declined. A later call
@@ -285,10 +293,14 @@ public partial class SafetySettingsDialog : Window
     }
 }
 
-/// <summary>One row of the allow list grid.</summary>
+/// <summary>
+/// One row of the allow list grids. For a PLC address <see cref="Allow"/> is the Read tick and <see cref="Write"/> the
+/// Write tick; a project server has the Allow tick only.
+/// </summary>
 internal sealed class AllowedAddressRow : INotifyPropertyChanged
 {
     private bool _allow;
+    private bool _write;
     private string _address = string.Empty;
     private string _description = string.Empty;
 
@@ -297,17 +309,43 @@ internal sealed class AllowedAddressRow : INotifyPropertyChanged
     private bool _waiting;
     private string _requestNote;
 
+    /// <summary>Read tick of a PLC address (Allow tick of a project server).</summary>
     public bool Allow
     {
         get => _allow;
         set
         {
             Set(ref _allow, value);
-            if (value)
-            {
-                // Ticked: the row no longer waits for the user.
-                Waiting = false;
-            }
+            UpdateWaiting();
+        }
+    }
+
+    /// <summary>Write tick of a PLC address: download, writing values, operating state, loading values into the CPU.</summary>
+    public bool Write
+    {
+        get => _write;
+        set
+        {
+            Set(ref _write, value);
+            UpdateWaiting();
+        }
+    }
+
+    /// <summary>A reading call was refused for this row's address.</summary>
+    public bool NeedsRead { get; set; }
+
+    /// <summary>A writing call was refused for this row's address.</summary>
+    public bool NeedsWrite { get; set; }
+
+    /// <summary>Ticked as the refused calls need: the row no longer waits for the user.</summary>
+    private void UpdateWaiting()
+    {
+        var readMissing = NeedsRead && !_allow;
+        var writeMissing = NeedsWrite && !_write;
+        // A row from a request that names neither access (no request) ends waiting with any tick, as before.
+        if (!NeedsRead && !NeedsWrite ? (_allow || _write) : (!readMissing && !writeMissing))
+        {
+            Waiting = false;
         }
     }
 

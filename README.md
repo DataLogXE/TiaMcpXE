@@ -45,8 +45,10 @@ window.
   hardware, PROFINET topology, program upload into files and program status of a block. It only reads, except
   writing values and switching RUN or STOP, which each need an explicit confirmation in the call.
 - **Safe by default.**
-  - Online actions (go online, download, upload, online compare, loading start values, `TiaPlcOnline`) reach only the PLC addresses
-    you allow with the Online access button of the window.
+  - Online actions reach only the PLC addresses you allow with the Online access button of the window, and reading and
+    writing are allowed separately per address: **Read** covers going online, upload, online compare, reading values and
+    the reading `TiaPlcOnline` operations; **Write** covers download, writing values, RUN/STOP and loading snapshots or
+    start values into the CPU. The ticks are not saved, so every start of TiaMcpXE begins with nothing allowed.
   - The HTTP endpoint listens on `127.0.0.1` only and refuses requests from web pages (Origin, Host and content-type
     checks).
   - The Siemens "Openness access" dialog is answered by you, not by the server.

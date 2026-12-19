@@ -10,13 +10,25 @@ using System.Text;
 
 namespace TiaMcpXE.Bridge
 {
+    /// <summary>The kind of online access an operation needs.</summary>
+    public enum OnlineAccess
+    {
+        /// <summary>Reads from the CPU or panel: go online, upload, online compare, reading values, diagnostics.</summary>
+        Read,
+
+        /// <summary>Changes the CPU or panel: download, writing values, operating state, loading values into the CPU.</summary>
+        Write
+    }
+
     /// <summary>
     /// Allow list of the IPv4 addresses that online and download operations may reach, checked before TIA Portal is
     /// called; every other address is refused. The list (address or CIDR network plus a description) is stored in
     /// <c>%LOCALAPPDATA%\DataLogXE\TiaMcpXE\allowed-addresses.txt</c>, one entry per line, <c>#</c> starts the description.
-    /// An entry takes effect only after the user ticks Allow for it in the TiaMcpXE window: the ticks live in memory only
-    /// (<see cref="SetAllowed"/>), so every start of TiaMcpXE.UI begins with nothing allowed. The orchestrator passes the
-    /// ticked entries with every call to its workers (<see cref="WorkerMessage.AllowedAddresses"/>).
+    /// Every online operation is either a read or a write (<see cref="OnlineAccess"/>), and the user allows each of them
+    /// separately: an entry takes effect for reading only after the user ticks Read for it in the TiaMcpXE window, and for
+    /// writing only after the user ticks Write. The ticks live in memory only (<see cref="SetAllowed"/>), so every start
+    /// of TiaMcpXE.UI begins with nothing allowed. The orchestrator passes the ticked entries with every call to its
+    /// workers (<see cref="WorkerMessage.AllowedAddresses"/>, <see cref="WorkerMessage.AllowedWriteAddresses"/>).
     /// </summary>
     public static class AllowedTargetAddresses
     {
@@ -24,22 +36,46 @@ namespace TiaMcpXE.Bridge
 
         private static volatile string[] _allowed = Array.Empty<string>();
 
+        private static volatile string[] _allowedWrite = Array.Empty<string>();
+
         public static string FilePath => TiaMcpUserData.FilePath(FileName);
 
-        /// <summary>Entries the user allowed in this run of TiaMcpXE.UI (or that the orchestrator passed to this worker).</summary>
+        /// <summary>Entries the user allowed for reading in this run of TiaMcpXE.UI (or that the orchestrator passed to this worker).</summary>
         public static IReadOnlyList<string> Allowed => _allowed;
 
-        /// <summary>Replaces the allowed entries; invalid and empty entries are dropped. Never persisted.</summary>
-        public static void SetAllowed(IEnumerable<string> entries)
+        /// <summary>Entries the user allowed for writing in this run of TiaMcpXE.UI (or that the orchestrator passed to this worker).</summary>
+        public static IReadOnlyList<string> AllowedWrite => _allowedWrite;
+
+        /// <summary>The entries allowed for <paramref name="access"/>.</summary>
+        public static IReadOnlyList<string> AllowedFor(OnlineAccess access) => access == OnlineAccess.Write ? _allowedWrite : _allowed;
+
+        /// <summary>
+        /// Replaces the entries allowed for reading and, when <paramref name="writeEntries"/> is given, for writing (null
+        /// keeps the write entries); invalid and empty entries are dropped. Never persisted.
+        /// </summary>
+        public static void SetAllowed(IEnumerable<string> readEntries, IEnumerable<string> writeEntries = null)
         {
-            _allowed = (entries ?? Enumerable.Empty<string>())
+            _allowed = Clean(readEntries);
+            if (writeEntries != null)
+            {
+                _allowedWrite = Clean(writeEntries);
+            }
+
+            DropAnsweredRequests();
+        }
+
+        private static string[] Clean(IEnumerable<string> entries)
+        {
+            return (entries ?? Enumerable.Empty<string>())
                 .Where(e => !string.IsNullOrWhiteSpace(e))
                 .Select(e => e.Trim())
                 .Where(IsValidEntry)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            DropAnsweredRequests();
         }
+
+        /// <summary>"read" or "write", as the details of a PERMISSION_DENIED error carry it.</summary>
+        public static string AccessName(OnlineAccess access) => access == OnlineAccess.Write ? "write" : "read";
 
         /// <summary>An address a call was refused for, until the user allows it or dismisses the request.</summary>
         public sealed class AccessRequest
@@ -53,6 +89,12 @@ namespace TiaMcpXE.Bridge
 
             /// <summary>How often a call was refused for this address.</summary>
             public int Count { get; set; }
+
+            /// <summary>A reading call was refused for this address and reading is still not allowed.</summary>
+            public bool NeedsRead { get; set; }
+
+            /// <summary>A writing call was refused for this address and writing is still not allowed.</summary>
+            public bool NeedsWrite { get; set; }
         }
 
         /// <summary>Key of the refused addresses in the details of a PERMISSION_DENIED error.</summary>
@@ -60,6 +102,9 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>Key of the refused operation in the details of a PERMISSION_DENIED error.</summary>
         public const string RefusedOperationKey = "operation";
+
+        /// <summary>Key of the access the refused operation needs ("read" or "write") in the details of a PERMISSION_DENIED error.</summary>
+        public const string RefusedAccessKey = "access";
 
         private const int MaxRequests = 20;
         private static readonly object RequestSync = new object();
@@ -70,7 +115,7 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>
         /// The addresses calls were refused for and that are still not allowed, oldest first. The TiaMcpXE window shows
-        /// them to the user as suggestions; nothing is allowed until the user ticks Allow.
+        /// them to the user as suggestions; nothing is allowed until the user ticks Read or Write.
         /// </summary>
         public static IReadOnlyList<AccessRequest> Requests
         {
@@ -79,17 +124,25 @@ namespace TiaMcpXE.Bridge
                 lock (RequestSync)
                 {
                     return RequestList
-                        .Select(r => new AccessRequest { Address = r.Address, Operation = r.Operation, RequestedUtc = r.RequestedUtc, Count = r.Count })
+                        .Select(r => new AccessRequest
+                        {
+                            Address = r.Address,
+                            Operation = r.Operation,
+                            RequestedUtc = r.RequestedUtc,
+                            Count = r.Count,
+                            NeedsRead = r.NeedsRead,
+                            NeedsWrite = r.NeedsWrite
+                        })
                         .ToList();
                 }
             }
         }
 
         /// <summary>Remembers the addresses of a refused call (also of a call a worker refused) as requests.</summary>
-        public static void NoteRefused(IEnumerable<string> addresses, string operation)
+        public static void NoteRefused(IEnumerable<string> addresses, string operation, OnlineAccess access)
         {
             var changed = false;
-            var allowed = _allowed;
+            var allowed = AllowedFor(access);
             lock (RequestSync)
             {
                 foreach (var raw in addresses ?? Enumerable.Empty<string>())
@@ -115,6 +168,15 @@ namespace TiaMcpXE.Bridge
                     known.Operation = string.IsNullOrWhiteSpace(operation) ? known.Operation : operation.Trim();
                     known.RequestedUtc = DateTime.UtcNow;
                     known.Count++;
+                    if (access == OnlineAccess.Write)
+                    {
+                        known.NeedsWrite = true;
+                    }
+                    else
+                    {
+                        known.NeedsRead = true;
+                    }
+
                     changed = true;
                 }
             }
@@ -152,10 +214,18 @@ namespace TiaMcpXE.Bridge
         private static void DropAnsweredRequests()
         {
             var allowed = _allowed;
+            var allowedWrite = _allowedWrite;
             int removed;
             lock (RequestSync)
             {
-                removed = RequestList.RemoveAll(r => Matches(r.Address, allowed));
+                // A request ends once every access it asked for is allowed; the part still missing stays.
+                foreach (var request in RequestList)
+                {
+                    request.NeedsRead &= !Matches(request.Address, allowed);
+                    request.NeedsWrite &= !Matches(request.Address, allowedWrite);
+                }
+
+                removed = RequestList.RemoveAll(r => !r.NeedsRead && !r.NeedsWrite);
             }
 
             if (removed > 0)
@@ -194,9 +264,14 @@ namespace TiaMcpXE.Bridge
             var operation = element.TryGetProperty(RefusedOperationKey, out var op) && op.ValueKind == System.Text.Json.JsonValueKind.String
                 ? op.GetString()
                 : null;
+            var access = element.TryGetProperty(RefusedAccessKey, out var kind) && kind.ValueKind == System.Text.Json.JsonValueKind.String
+                && string.Equals(kind.GetString(), "write", StringComparison.OrdinalIgnoreCase)
+                    ? OnlineAccess.Write
+                    : OnlineAccess.Read;
             NoteRefused(
                 list.EnumerateArray().Where(a => a.ValueKind == System.Text.Json.JsonValueKind.String).Select(a => a.GetString()).ToList(),
-                operation);
+                operation,
+                access);
         }
 
         /// <summary>One line of the allow list file.</summary>
@@ -321,11 +396,12 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>
-        /// Throws PERMISSION_DENIED unless every IPv4 address of <paramref name="addresses"/> is allowed. Other entries
-        /// (e.g. the PROFIBUS address of a DP interface) are not checked; a list without any IPv4 address is refused,
-        /// because an unknown target cannot be checked.
+        /// Throws PERMISSION_DENIED unless every IPv4 address of <paramref name="addresses"/> is allowed for
+        /// <paramref name="access"/> (ticked Read for a reading operation, Write for a writing one). Other entries (e.g. the
+        /// PROFIBUS address of a DP interface) are not checked; a list without any IPv4 address is refused, because an
+        /// unknown target cannot be checked.
         /// </summary>
-        public static void Refuse(IEnumerable<string> addresses, string operation)
+        public static void Refuse(IEnumerable<string> addresses, string operation, OnlineAccess access)
         {
             var targets = (addresses ?? Enumerable.Empty<string>())
                 .Where(a => !string.IsNullOrWhiteSpace(a))
@@ -333,10 +409,12 @@ namespace TiaMcpXE.Bridge
                 .Where(a => a.IndexOf('/') < 0 && IsValidEntry(a))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            const string hint = "Only addresses that the user ticked Allow for in the TiaMcpXE window (button Online access) are "
-                + "reachable; the ticks are cleared at every start of TiaMcpXE. Ask the user to click Online access in the TiaMcpXE "
-                + "window, tick Allow for the address (it is already suggested there) and save, then repeat the call; do not edit the "
-                + "allow list on the user's behalf. For tests use a simulation target (e.g. an S7-PLCSIM instance, TiaPlcSim) on an allowed address.";
+            var tick = access == OnlineAccess.Write ? "Write" : "Read";
+            var hint = "Only addresses that the user ticked in the TiaMcpXE window (button Online access) are reachable: Read for "
+                + "reading operations, Write for writing ones (download, writing values, operating state, loading values); the ticks "
+                + "are cleared at every start of TiaMcpXE. Ask the user to click Online access in the TiaMcpXE window, tick " + tick
+                + " for the address (it is already suggested there) and save, then repeat the call; do not edit the allow list on the "
+                + "user's behalf. For tests use a simulation target (e.g. an S7-PLCSIM instance, TiaPlcSim) on an allowed address.";
             if (targets.Count == 0)
             {
                 throw new TiaMcpException(
@@ -345,20 +423,23 @@ namespace TiaMcpXE.Bridge
                     "Give the CPU or panel interface an IPv4 address in the project (TiaNetworkNode(setIpv4)). " + hint);
             }
 
-            var allowed = _allowed;
+            var allowed = AllowedFor(access);
             var refused = targets.Where(a => !Matches(a, allowed)).ToList();
             if (refused.Count > 0)
             {
-                NoteRefused(refused, operation);
+                NoteRefused(refused, operation, access);
+                var name = AccessName(access);
                 throw new TiaMcpException(
                     McpErrorCodes.PermissionDenied,
                     operation + " refused: " + string.Join(", ", refused) + (refused.Count == 1 ? " is" : " are")
-                    + " not allowed (allowed in this session: " + (allowed.Length == 0 ? "none" : string.Join(", ", allowed)) + ").",
+                    + " not allowed for " + name + " access (allowed for " + name + " in this session: "
+                    + (allowed.Count == 0 ? "none" : string.Join(", ", allowed)) + ").",
                     hint,
                     details: new Dictionary<string, object>
                     {
                         [RefusedAddressesKey] = refused.ToArray(),
-                        [RefusedOperationKey] = operation
+                        [RefusedOperationKey] = operation,
+                        [RefusedAccessKey] = name
                     });
             }
         }

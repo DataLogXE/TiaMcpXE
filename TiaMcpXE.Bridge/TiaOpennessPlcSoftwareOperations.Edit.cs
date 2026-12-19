@@ -847,7 +847,7 @@ namespace TiaMcpXE.Bridge
             object result;
             if (online)
             {
-                RefuseNotAllowedCpu(sw, tiaPortalType, "Online compare");
+                RefuseNotAllowedCpu(sw, tiaPortalType, "Online compare", AllowedTargetAddresses.OnlineAccess.Read);
                 result = InvokeMethodNamed(sw, "CompareToOnline", new object[0]);
             }
             else

@@ -29,6 +29,7 @@ namespace TiaMcpXE.Tests
         private TiaPlcOnlineOperations _operations;
         private FakeSink _sink;
         private string[] _allowedBefore;
+        private string[] _allowedWriteBefore;
 
         [TestInitialize]
         public void SetUp()
@@ -37,13 +38,14 @@ namespace TiaMcpXE.Tests
             _operations = new TiaPlcOnlineOperations(_reader);
             _sink = new FakeSink();
             _allowedBefore = AllowedTargetAddresses.Allowed.ToArray();
-            AllowedTargetAddresses.SetAllowed(new[] { Local });
+            _allowedWriteBefore = AllowedTargetAddresses.AllowedWrite.ToArray();
+            AllowedTargetAddresses.SetAllowed(new[] { Local }, new string[0]);
         }
 
         [TestCleanup]
         public void TearDown()
         {
-            AllowedTargetAddresses.SetAllowed(_allowedBefore);
+            AllowedTargetAddresses.SetAllowed(_allowedBefore, _allowedWriteBefore);
             _reader.Dispose();
             OfflineReaderProcessTests.AssertNoReaderProcess("after the test");
         }
@@ -67,6 +69,24 @@ namespace TiaMcpXE.Tests
             Assert.AreEqual(McpErrorCodes.PermissionDenied, ex.Code);
             StringAssert.Contains(ex.Message, "TiaPlcOnline(status) refused");
             StringAssert.Contains(ex.Hint, "Allow");
+        }
+
+        [TestMethod]
+        public async Task WritingAndStateChangesNeedTheWriteTickBeforeAnyConnection()
+        {
+            // SetUp allows Local for reading only.
+            var write = await Assert.ThrowsExceptionAsync<TiaMcpException>(
+                () => Run("plconline.write_values", ("host", Local), ("values", "{\"Motor_On\":\"TRUE\"}"), ("allowWrite", "true")));
+            Assert.AreEqual(McpErrorCodes.PermissionDenied, write.Code);
+            StringAssert.Contains(write.Message, "TiaPlcOnline(writeValues) refused");
+            StringAssert.Contains(write.Message, "not allowed for write access");
+            StringAssert.Contains(write.Hint, "tick Write");
+
+            var state = await Assert.ThrowsExceptionAsync<TiaMcpException>(
+                () => Run("plconline.set_operating_state", ("host", Local), ("state", "stop"), ("allowStateChange", "true")));
+            Assert.AreEqual(McpErrorCodes.PermissionDenied, state.Code);
+            StringAssert.Contains(state.Message, "not allowed for write access");
+            AllowedTargetAddresses.DismissRequests();
         }
 
         [TestMethod]
