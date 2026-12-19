@@ -87,6 +87,7 @@ public partial class SafetySettingsDialog : Window
                 _rows.Add(row);
             }
 
+            _hadRequests = true;
             row.Waiting = true;
             row.RequestNote = note + ". Tick Allow and save to let the call through.";
             row.PropertyChanged += (s, e) =>
@@ -108,12 +109,22 @@ public partial class SafetySettingsDialog : Window
         };
     }
 
-    /// <summary>Names the rows that still wait for a tick; hidden once every request is ticked or removed.</summary>
+    private bool _hadRequests;
+
+    /// <summary>Names the rows that still wait for a tick; stays, with a shorter text, once every request is ticked.</summary>
     private void UpdateRequestBanner()
     {
         var waiting = _rows.Where(r => r.Waiting).Select(r => r.Address.Trim()).ToList();
         if (waiting.Count == 0)
         {
+            // The banner keeps its place while requested rows are shown: rows that jump up after a tick are easy to miss with the mouse.
+            if (_hadRequests)
+            {
+                RequestBannerText.Text = "Every requested address is ticked. Save to allow them; the refused call can then be repeated.";
+                RequestBanner.Visibility = Visibility.Visible;
+                return;
+            }
+
             RequestBanner.Visibility = Visibility.Collapsed;
             return;
         }

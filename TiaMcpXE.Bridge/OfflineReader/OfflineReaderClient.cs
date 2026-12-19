@@ -491,6 +491,15 @@ namespace TiaMcpXE.Bridge
                     + "dbValues, tags, readValues, watch, diagnostics, alarms, hardware and profinet work without it.";
             }
 
+            if (text.IndexOf("did not answer in time", StringComparison.OrdinalIgnoreCase) >= 0
+                && text.IndexOf("Could not connect", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "No CPU answered at this address, so a higher requestTimeoutSeconds does not help. Check host and port "
+                    + "(default 102): is the CPU powered and reachable from this computer (firewall, subnet, VPN)? For a "
+                    + "simulated CPU: TiaPlcSim(list) must show the instance powered on. TiaProjectFile(communication) shows the "
+                    + "addresses configured in a project. TiaPlcOnline(status) is the simplest test.";
+            }
+
             if (text.IndexOf("did not answer in time", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 return "The CPU was reached but one request took longer than requestTimeoutSeconds (default 10): pass a higher "

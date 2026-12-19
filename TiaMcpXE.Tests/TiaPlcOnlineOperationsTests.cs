@@ -176,6 +176,7 @@ namespace TiaMcpXE.Tests
         [DataTestMethod]
         [DataRow("Could not connect (192.168.0.1): Connection refused", "Check host and port")]
         [DataRow("Could not read the block: the CPU 192.168.0.1 did not answer in time.", "requestTimeoutSeconds")]
+        [DataRow("Could not connect: the CPU 192.168.0.1 did not answer in time.", "No CPU answered")]
         [DataRow("The dictionary files were not found (folder \"dictionaries\" next to the application).", "install TiaMcpXE again")]
         [DataRow("Motor_On: PLC tag not found.", "TiaPlcOnline(tags)")]
         [DataRow("Data.Speed: the value \"abc\" cannot be written: bad format", "as in the block editors")]
