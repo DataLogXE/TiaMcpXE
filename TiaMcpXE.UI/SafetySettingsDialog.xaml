@@ -85,7 +85,7 @@
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource Brush.TextMuted}"
                        FontSize="12"
-                       Text="Online access only to ticked addresses, allowed separately: Read (go online, upload, compare, reading values) and Write (download, writing values, RUN/STOP). Ticks reset when TiaMcpXE restarts." />
+                       Text="Online access only to ticked addresses; Read and Write are allowed separately. Ticks reset when TiaMcpXE restarts." />
             <!-- Shown while calls were refused: the addresses are already entered below, the user only ticks Read or Write -->
             <Border x:Name="RequestBanner"
                     Visibility="Collapsed"
@@ -166,7 +166,7 @@
                         <DataGridTemplateColumn Header="Read" Width="56">
                             <DataGridTemplateColumn.HeaderStyle>
                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
-                                    <Setter Property="ToolTip" Value="Reading: go online, upload, online compare, reading values, diagnostics, TiaPlcOnline reads. Not saved: valid until TiaMcpXE closes." />
+                                    <Setter Property="ToolTip" Value="Read: go online, upload, online compare, reading values, diagnostics and the reading TiaPlcOnline operations. Not saved: valid until TiaMcpXE closes." />
                                 </Style>
                             </DataGridTemplateColumn.HeaderStyle>
                             <DataGridTemplateColumn.CellTemplate>
@@ -174,6 +174,8 @@
                                     <CheckBox IsChecked="{Binding Allow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
+                                              ToolTip="Read: go online, upload, online compare, reading values, diagnostics and the reading TiaPlcOnline operations."
+                                              ToolTipService.InitialShowDelay="300"
                                               AutomationProperties.Name="Read" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -181,7 +183,7 @@
                         <DataGridTemplateColumn Header="Write" Width="56">
                             <DataGridTemplateColumn.HeaderStyle>
                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
-                                    <Setter Property="ToolTip" Value="Writing: download, writing values, RUN/STOP, loading snapshots or start values into the CPU. Not saved: valid until TiaMcpXE closes." />
+                                    <Setter Property="ToolTip" Value="Write: download, writing values, RUN/STOP, loading snapshots or start values into the CPU. Not saved: valid until TiaMcpXE closes." />
                                 </Style>
                             </DataGridTemplateColumn.HeaderStyle>
                             <DataGridTemplateColumn.CellTemplate>
@@ -189,6 +191,8 @@
                                     <CheckBox IsChecked="{Binding Write, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
+                                              ToolTip="Write: download, writing values, RUN/STOP, loading snapshots or start values into the CPU."
+                                              ToolTipService.InitialShowDelay="300"
                                               AutomationProperties.Name="Write" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
