@@ -77,7 +77,13 @@ public partial class SafetySettingsDialog : Window
             var row = _rows.FirstOrDefault(r => !r.Allow && AllowedTargetAddresses.Covers(r.Address, request.Address));
             if (row == null)
             {
-                row = new AllowedAddressRow { Address = request.Address, Description = note, Suggested = true };
+                // The description is saved with the entry, so it names only what stays true (not time or count).
+                row = new AllowedAddressRow
+                {
+                    Address = request.Address,
+                    Description = "Requested by " + (string.IsNullOrEmpty(request.Operation) ? "a call" : request.Operation),
+                    Suggested = true
+                };
                 _rows.Add(row);
             }
 

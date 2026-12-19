@@ -126,6 +126,18 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void ACertificateThatIsNotTrustedIsNotReportedAsAnUnreachableCpu()
+        {
+            Assert.IsTrue(TiaOpennessPlcSoftwareOperations.IsUntrustedDeviceError(
+                "Connection to device cannot be established. The device is not trusted. Please check the certificate."));
+            Assert.IsFalse(TiaOpennessPlcSoftwareOperations.IsUntrustedDeviceError("Changing to online mode failed."));
+            Assert.IsFalse(TiaOpennessPlcSoftwareOperations.IsUntrustedDeviceError(null));
+            StringAssert.Contains(TiaOpennessPlcSoftwareOperations.UntrustedDeviceHint, "trustCertificate true");
+            Assert.IsTrue(TiaOpennessPlcSoftwareOperations.IsConnectToModuleError("Connect to module SimPlc failed."));
+            Assert.IsFalse(TiaOpennessPlcSoftwareOperations.IsConnectToModuleError("Download failed."));
+        }
+
+        [TestMethod]
         public void AnEntryCoversItsAddressOrNetwork()
         {
             Assert.IsTrue(AllowedTargetAddresses.Covers(First, First));
