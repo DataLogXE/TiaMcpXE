@@ -636,7 +636,8 @@ namespace TiaMcpXE.Bridge
                 }
                 else
                 {
-                    TiaMcpCallContext.AddNotice("Multiuser " + KindLabel(kind) + ": commit the changes with TiaMultiuser(commit) and a comment.");
+                    TiaMcpCallContext.AddNotice("Multiuser " + (kind == "exclusiveSession" ? "exclusive session" : "server project view")
+                        + ": commit the changes with TiaMultiuser(commit) and a comment.");
                 }
 
                 if (TryCall(() => (bool?)Invoke(session, "IsUptoDate")) == false)
