@@ -35,6 +35,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -101,9 +102,28 @@
                         <TextBlock x:Name="UpdateButtonText" Text="Updates" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
+                <!-- PLC addresses that online operations may reach; turns into the accent style and pulses while a call
+                     waits for an address that is not allowed (AllowedTargetAddresses.Requests) -->
+                <Button x:Name="OnlineAccessButton"
+                        Grid.Column="5"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        Click="ShowSafetySettings_OnClick"
+                        ToolTip="PLC addresses that online access may reach (go online, download, upload, TiaPlcOnline). Nothing is allowed until you tick Read or Write."
+                        AutomationProperties.Name="Online access">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE968;"
+                                   FontFamily="{StaticResource Font.Icons}"
+                                   FontSize="13"
+                                   Margin="0,0,7,0"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="OnlineAccessButtonText" Text="Online access" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
 
                 <ToggleButton x:Name="SettingsToggle"
-                              Grid.Column="5"
+                              Grid.Column="6"
                               Margin="8,0,0,0"
                               VerticalAlignment="Center"
                               Content="&#xE713;"
@@ -203,11 +223,11 @@
                                     ToolTip="Show the MCP configuration for Cursor and the Claude Code command (uses the MCP HTTP port)." />
 
                             <TextBlock Text="SAFETY" Style="{StaticResource SectionHeaderStyle}" />
-                            <Button Content="Safety settings&#x2026;"
+                            <Button Content="Online access&#x2026;"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     HorizontalAlignment="Stretch"
                                     Click="ShowSafetySettings_OnClick"
-                                    ToolTip="PLC addresses that go online and download may reach (allow list)" />
+                                    ToolTip="PLC addresses that online access may reach (allow list); same as the Online access button" />
 
                             <TextBlock Text="APPEARANCE" Style="{StaticResource SectionHeaderStyle}" />
                             <!-- Filled with UiThemes.All in BuildThemeOptions -->

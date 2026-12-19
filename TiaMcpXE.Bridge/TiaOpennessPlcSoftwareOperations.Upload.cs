@@ -34,7 +34,7 @@ namespace TiaMcpXE.Bridge
             RequireArg(targetAddress, "targetAddress", method);
             RequireArg(pcInterface, "pcInterface", method);
             // Safety: the upload reads from the target; only allowed addresses are contacted (plant CPUs stay unreachable).
-            AllowedTargetAddresses.Refuse(new[] { targetAddress.Trim() }, "Upload");
+            AllowedTargetAddresses.Refuse(new[] { targetAddress.Trim() }, "Upload", AllowedTargetAddresses.OnlineAccess.Read);
 
             var project = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _);
             var providerType = tiaPortalType.Assembly.GetType(StationUploadProviderTypeName, false)

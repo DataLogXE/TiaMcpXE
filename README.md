@@ -9,14 +9,27 @@ window.
 
 > TiaMcpXE is not affiliated with or endorsed by Siemens AG. Version 0.1 is a pre-release.
 
+## Top 10 reasons
+
+1. **Reads projects without TIA Portal:** blocks, HMI and hardware straight from the project file or archive
+2. **Almost the whole Openness API:** 97.5 % of the V21 functional sections, kept there by a test
+3. **Talks to the CPU without TIA Portal:** data block values, watching, diagnostic buffer, alarms, program status
+4. **The full online cycle:** download, upload, online comparison, PLC simulation control
+5. **Complete HMI:** WinCC Unified and Classic with write access, screens rendered as SVG
+6. **Networks in detail:** subnets, IO systems, MRP, sync domains, I-device
+7. **Security and safety:** UMAC, safety administration, certificates, know-how protection
+8. **Teamwork:** Multiuser with sessions and commit, version control (VCI)
+9. **Robust:** one worker process per session, V19 to V21 side by side, long operations as jobs
+10. **Safe and guided:** online access only to allowed addresses, 62 prompts and 19 guides
+
 ## Why TiaMcpXE
 
-- **Almost the whole Openness API.** 26 tools with 741 operations cover 97.5 % of the functional sections of the
+- **Almost the whole Openness API.** 28 tools with 784 operations cover 97.5 % of the functional sections of the
   TIA Portal Openness V21 manual (512 of 525). The remaining gaps and the deliberately left-out areas are listed in
   [OpennessV21Coverage.tsv](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv), and a test keeps the coverage from falling.
 - **Built for AI assistants.** Each tool groups related operations and has a `help` operation. Unknown or missing
   arguments are rejected with a clear message before TIA Portal is called. Tools carry the MCP hints read-only and
-  destructive, so clients can ask before changes. 58 prompts and 17 guide documents (MCP resources) describe complete workflows, for example
+  destructive, so clients can ask before changes. 62 prompts and 19 guide documents (MCP resources) describe complete workflows, for example
   creating a PLC with network, I/O system and HMI connection.
 - **Isolated and robust.** Each TIA Portal session runs in its own worker process, which loads exactly one Openness
   version. A hanging or crashing TIA Portal does not take the server down, several TIA Portal instances and versions
@@ -25,10 +38,17 @@ window.
 - **Reads projects without TIA Portal.** `TiaProjectFile` reads every object kind of the Openness tools (blocks, tags,
   screens, HMI tags and alarms, text lists, library types, hardware, network, users) straight from the project file or
   archive, also Unified faceplate types with their scripts, which Openness does not offer. The project stays loaded
-  between calls, so follow-up questions answer in milliseconds.
+  between calls, so follow-up questions answer in milliseconds. It also draws screens and faceplates as SVG images
+  and returns LAD and FBD networks as SimaticML.
+- **Talks to the CPU without TIA Portal.** `TiaPlcOnline` connects directly to a real or simulated S7-1200 or S7-1500
+  CPU: operating state, blocks with source, data block values, PLC tags, watching values, diagnostic buffer, alarms,
+  hardware, PROFINET topology, program upload into files and program status of a block. It only reads, except
+  writing values and switching RUN or STOP, which each need an explicit confirmation in the call.
 - **Safe by default.**
-  - Online actions (go online, download, upload, online compare, loading start values) reach only the PLC addresses
-    you allow in the safety settings.
+  - Online actions reach only the PLC addresses you allow with the Online access button of the window, and reading and
+    writing are allowed separately per address: **Read** covers going online, upload, online compare, reading values and
+    the reading `TiaPlcOnline` operations; **Write** covers download, writing values, RUN/STOP and loading snapshots or
+    start values into the CPU. The ticks are not saved, so every start of TiaMcpXE begins with nothing allowed.
   - The HTTP endpoint listens on `127.0.0.1` only and refuses requests from web pages (Origin, Host and content-type
     checks).
   - The Siemens "Openness access" dialog is answered by you, not by the server.
@@ -72,13 +92,33 @@ The ports can be changed in the window while the server is stopped, or with `--h
 | Area | Tools |
 | --- | --- |
 | Server, instances, jobs | `TiaServer`, `TiaInstance`, `TiaJob`, `TiaBatch` |
-| Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaVersionControl` |
+| Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaVersionControl`, `TiaMultiuser` |
 | Hardware | `TiaDevice`, `TiaDeviceItem`, `TiaCax` |
 | Network | `TiaNetwork`, `TiaNetworkSubnet`, `TiaNetworkNode`, `TiaNetworkIoSystem`, `TiaNetworkProvision` |
-| PLC | `TiaPlcSoftware`, `TiaPlcSim` |
+| PLC | `TiaPlcSoftware`, `TiaPlcSim`, `TiaPlcOnline` |
 | HMI | `TiaHmiUnified`, `TiaHmiClassic` |
 | Libraries | `TiaLibrary`, `TiaLibraryContent`, `TiaProjectLibrary` |
 | User management (UMAC) | `TiaUmacUser`, `TiaUmacRole`, `TiaUmacRight` |
+
+### Multiuser Engineering
+
+`TiaMultiuser` covers the Multiuser functions of TIA Portal Openness: project server connections, server groups and
+server projects, local and exclusive sessions, the server project view, the lock state, markings and commit. The
+guide `tia-mcp://docs/multiuser` describes the three ways of working (exclusive session, server project view,
+Multiuser local session). Two things stay with the user:
+
+- **Login:** Openness uses the login stored by the Windows user. Connect to the project server once in the TIA Portal
+  user interface of every TIA Portal version you use and save the login.
+- **Allow list:** changes on a remote project server (add a project, create or delete sessions, open the server project,
+  commit) need the server ticked with the **Online access** button, tab *Project Server*. The ticks are cleared at
+  every start; reading needs no tick, and the local project server needs none.
+
+- **Certificate:** the first server call of a TIA Portal version can show the Windows dialog *Confirm certificate*, also
+  for an instance without user interface; the call waits until it is answered. Check that it is the project server's own
+  certificate and confirm it once per version; waiting calls report the dialog in `blockedBy`.
+
+TIA Portal V19 has no server groups and cannot mark or unmark objects through Openness (TIA marks changed objects itself).
+Openness has no check-in for Multiuser local sessions and cannot delete server projects; do both in TIA Portal.
 
 Call any tool with `operation: "help"` for its operations and arguments. The button **Operations per version…** in the
 window shows which operation works in which installed TIA Portal version.
@@ -100,7 +140,7 @@ The unit tests do not need TIA Portal. Tests against a live TIA Portal are skipp
 | `TiaMcpXE.UI` | Windows application (WPF): MCP endpoint, activity view, settings |
 | `TiaMcpXE.Bridge` | MCP protocol, tool registry and the TIA Portal Openness operations |
 | `TiaMcpXE.Worker` | Worker process for one TIA Portal session |
-| `TiaMcpXE.OfflineReader` | Reads TIA Portal project files without TIA Portal (based on OpenPEData) |
+| `TiaMcpXE.OfflineReader` | Reads TIA Portal project files and connects to a CPU without TIA Portal (based on OpenPEData) |
 | `TiaMcpXE.SetupLauncher` | Installer wrapper, built only by `scripts/Pack-TiaMcpUI.ps1` |
 | `TiaMcpXE.Tests` | Unit tests (MSTest) |
 

@@ -20,7 +20,10 @@ namespace TiaMcpXE.Tests
     [TestClass]
     public sealed class OpennessCoverageMatrixTests
     {
-        /// <summary>Coverage: 512 of 525 counted sections (four server families are documented limits).</summary>
+        /// <summary>
+        /// Coverage: 512 of 525 counted sections; documented limits count as covered, so moving the 19 Multiuser sections from
+        /// limit to op (TiaMultiuser) keeps the figure and raises the share of operations to 417 of 525.
+        /// </summary>
         private const double MinimumCoveragePercent = 97.5;
 
         /// <summary>Number of sections in the snapshot of the V21 table of contents .</summary>
@@ -85,7 +88,13 @@ namespace TiaMcpXE.Tests
 
             Assert.IsTrue(coverage >= MinimumCoveragePercent,
                 "Coverage fell to " + coverage + " % (minimum " + MinimumCoveragePercent + " %).");
+            var operations = rows.Count(r => r.Status == "op");
+            Assert.IsTrue(operations >= MinimumOperationSections,
+                "Sections covered by operations fell to " + operations + " (minimum " + MinimumOperationSections + ").");
         }
+
+        /// <summary>Sections covered by operations (status op); raised to 417 with TiaMultiuser.</summary>
+        private const int MinimumOperationSections = 417;
 
         private static List<Row> ReadRows()
         {

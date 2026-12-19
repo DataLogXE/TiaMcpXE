@@ -43,6 +43,10 @@ namespace TiaMcpXE.Tests
         public static string VersionControlOperationsPath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessVersionControlOperations.cs");
 
+        /// <summary>TiaMultiuser operations dispatched as <c>case "tia.multiuser.*"</c> blocks.</summary>
+        public static string MultiuserOperationsPath =>
+            Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessMultiuserOperations.cs");
+
         /// <summary>TiaPlcSim operations dispatched as <c>case "plcsim.*"</c> blocks of the S7-PLCSIM runtime class.</summary>
         public static string PlcSimRuntimePath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "PlcSimRuntime.cs");
@@ -50,6 +54,10 @@ namespace TiaMcpXE.Tests
         /// <summary>TiaProjectFile operations dispatched as <c>case "projectfile.*"</c> blocks.</summary>
         public static string ProjectFileOperationsPath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaProjectFileOperations.cs");
+
+        /// <summary>TiaPlcOnline operations dispatched as <c>case "plconline.*"</c> blocks.</summary>
+        public static string PlcOnlineOperationsPath =>
+            Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaPlcOnlineOperations.cs");
 
         /// <summary>Multi-client TiaInstance operations dispatched as <c>case "tia.instance.*"</c> blocks of the session router.</summary>
         public static string SessionRouterPath =>

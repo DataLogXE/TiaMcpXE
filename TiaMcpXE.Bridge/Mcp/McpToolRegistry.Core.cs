@@ -265,7 +265,7 @@ namespace TiaMcpXE.Bridge
                         "List projects currently open in the attached TIA Portal (index, name, path per item), including "
                         + "Multiuser local sessions (TiaPortal.LocalSessions) after single-user projects. "
                         + "Use path or index as the project key for other tools; save/close act on the local session. "
-                        + "Returns: count, items[].path, items[].name, items[].kind (project | localSession), "
+                        + "Returns: count, items[].path, items[].name, items[].kind (project | localSession | exclusiveSession | serverProject), items[].upToDate (Multiuser sessions: IsUptoDate), "
                         + "items[].unsavedChanges (ProjectBase.IsModified; null when TIA does not report it). When the project was last "
                         + "saved and what the saved files hold: TiaProjectFile(readState) with items[].path.",
                         Req()),

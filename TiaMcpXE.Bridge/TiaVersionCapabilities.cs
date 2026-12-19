@@ -160,6 +160,17 @@ namespace TiaMcpXE.Bridge
                 CompanionTypeNames = new[] { "Siemens.Engineering.HmiUnified.UI.Dynamization.TagParameterDynamization" }
             },
             new Feature(
+                "multiuserServerGroups",
+                "Multiuser project server groups (ProjectServer.GetProjectServerGroups, ProjectServerGroup).",
+                20, "Siemens.Engineering.Multiuser.ProjectServerGroup", null,
+                "server groups only (groupList, and the group argument of projectList and projectAdd); the server itself works in every version",
+                "tia.multiuser.group.list", "tia.multiuser.project.list", "tia.multiuser.project.add"),
+            new Feature(
+                "multiuserMarkObjects",
+                "Marking and unmarking objects of a Multiuser local session (MarkingService.MarkObjects, UnmarkObjects, IsMarkable).",
+                20, "Siemens.Engineering.Multiuser.MarkingService", "MarkObjects", null,
+                "tia.multiuser.marking.mark", "tia.multiuser.marking.unmark"),
+            new Feature(
                 "alarmTextParameterFields",
                 "Parameter fields ({param1}) in WinCC Unified alarm texts (V19 rejects even the markup its own editor writes).",
                 20, null, null,

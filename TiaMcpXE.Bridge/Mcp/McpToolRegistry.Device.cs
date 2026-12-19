@@ -69,7 +69,7 @@ namespace TiaMcpXE.Bridge
                         + "(pcInterface). On a CPU that is already online the call changes nothing (connection and targetAddress are not applied). "
                         + "While online, Openness export and import of PLC software are blocked; use "
                         + "TiaPlcSoftware(compare) with online true for the online/offline comparison and TiaDevice(goOffline) "
-                        + "afterwards. Refused (PERMISSION_DENIED) unless the address is allowed (settings > Safety settings of TiaMcpXE, see "
+                        + "afterwards. Refused (PERMISSION_DENIED) unless the address is allowed (button Online access of TiaMcpXE, see "
                         + McpServerInstructions.RecipesResourceUri + "). Returns: previousState, state.",
                         Req(),
                         Param("path", PProject),
@@ -91,7 +91,7 @@ namespace TiaMcpXE.Bridge
                         + "ConfigurationAddress, UploadConfigurationDelegate): hardware, software and files. The address is created on "
                         + "the PG/PC interface (pcInterface, mode). Upload dialogs are answered automatically (consistent upload of "
                         + "data from missing products) and listed in configurations; a read-protected CPU needs password. dryRun (default true) only resolves the interface. Refused unless "
-                        + "targetAddress is allowed (Safety settings). Long runs return jobId (TiaJob). Returns: state, uploadedStation, "
+                        + "targetAddress is allowed (Online access). Long runs return jobId (TiaJob). Returns: state, uploadedStation, "
                         + "errorCount, configurations[], messages[].",
                         Req("targetAddress", "pcInterface"),
                         Param("path", PProject),
@@ -113,7 +113,7 @@ namespace TiaMcpXE.Bridge
                         + "configurations; user management data only as userManagementData says; a password request gets only "
                         + "the password argument of its kind. For S7-PLCSIM use pcInterface PLCSIM with a powered-on S7-PLCSIM instance and "
                         + "enable TiaDevice(plcSimulationSet) first. An online connection of the CPU is closed first (Openness downloads offline). The download is refused unless expectedAddress is one of the target "
-                        + "interface addresses, and always when an address is not allowed (Safety settings). Returns: state, targetAddresses, errorCount, configurations[], messages[].",
+                        + "interface addresses, and always when an address is not allowed (Online access). Returns: state, targetAddresses, errorCount, configurations[], messages[].",
                         Req("pcInterface", "expectedAddress"),
                         Param("path", PProject),
                         Param("device", PPlcDevice),

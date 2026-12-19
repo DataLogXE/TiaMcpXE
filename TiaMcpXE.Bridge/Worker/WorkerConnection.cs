@@ -283,7 +283,9 @@ namespace TiaMcpXE.Bridge
                         ClientId = client?.Id,
                         ClientName = client?.Name,
                         ReadOnly = (observer as ITiaCallControl)?.IsReadOnly,
-                        AllowedAddresses = AllowedTargetAddresses.Allowed.ToArray()
+                        AllowedAddresses = AllowedTargetAddresses.Allowed.ToArray(),
+                        AllowedWriteAddresses = AllowedTargetAddresses.AllowedWrite.ToArray(),
+                        AllowedProjectServers = AllowedProjectServers.Allowed.ToArray()
                     }, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -479,6 +481,8 @@ namespace TiaMcpXE.Bridge
                 return new OperationCanceledException(error.Message);
             }
 
+            // A worker refused an address: the window of this process shows it to the user as a suggestion.
+            AllowedTargetAddresses.NoteRefusedFromDetails(error.Code, error.Details.HasValue ? (object)error.Details.Value : null);
             return new TiaMcpException(
                 error.Code,
                 error.Message,

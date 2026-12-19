@@ -147,7 +147,25 @@ public static class McpErrorCodes
     public const string OfflineReaderTimeout = "OFFLINE_READER_TIMEOUT";
     /// <summary>The OfflineReader process exceeded its memory limit and was ended.</summary>
     public const string OfflineReaderMemoryLimit = "OFFLINE_READER_MEMORY_LIMIT";
+    /// <summary>TiaPlcOnline could not reach the CPU, or the CPU did not answer a request as expected.</summary>
+    public const string PlcConnectionFailed = "PLC_CONNECTION_FAILED";
+    /// <summary>The CPU refused the login of TiaPlcOnline, or the access level does not allow the request.</summary>
+    public const string PlcAccessDenied = "PLC_ACCESS_DENIED";
+    /// <summary>TiaPlcOnline refuses the request for this CPU or block (e.g. writing to a fail-safe CPU, monitoring without debug information).</summary>
+    public const string PlcOperationNotAllowed = "PLC_OPERATION_NOT_ALLOWED";
     /// <summary>The OfflineReader process is missing, did not start or ended without a result.</summary>
     public const string OfflineReaderFailed = "OFFLINE_READER_FAILED";
+    /// <summary>The project server needs a login of this Windows user in this TIA Portal version (done once in the TIA Portal UI).</summary>
+    public const string MultiuserLoginRequired = "MULTIUSER_LOGIN_REQUIRED";
+    /// <summary>The Multiuser project server cannot be reached (host, port, network or server service).</summary>
+    public const string MultiuserServerUnreachable = "MULTIUSER_SERVER_UNREACHABLE";
+    /// <summary>The server project is locked (exclusive session of a user) or marked objects conflict with other users.</summary>
+    public const string MultiuserProjectLocked = "MULTIUSER_PROJECT_LOCKED";
+    /// <summary>The Multiuser session is not up to date with the server project.</summary>
+    public const string MultiuserSessionOutdated = "MULTIUSER_SESSION_OUTDATED";
+    /// <summary>The object cannot be marked in a Multiuser local session.</summary>
+    public const string MultiuserNotMarkable = "MULTIUSER_NOT_MARKABLE";
+    /// <summary>The call needs the server project view or an exclusive session (e.g. CloseAndCommit in a local session).</summary>
+    public const string MultiuserServerProjectNotOpen = "MULTIUSER_SERVER_PROJECT_NOT_OPEN";
 }
 }

@@ -129,11 +129,25 @@ namespace TiaMcpXE.Bridge
         public bool? Save { get; set; }
 
         /// <summary>
-        /// O → W with every <see cref="WorkerMessageTypes.Call"/>: the target addresses the user allowed in this run of
-        /// TiaMcpXE.UI (<see cref="AllowedTargetAddresses"/>); missing means none.
+        /// O → W with every <see cref="WorkerMessageTypes.Call"/>: the target addresses the user allowed for reading in
+        /// this run of TiaMcpXE.UI (<see cref="AllowedTargetAddresses"/>); missing means none.
         /// </summary>
         [JsonPropertyName("allowedAddresses")]
         public string[] AllowedAddresses { get; set; }
+
+        /// <summary>
+        /// O → W with every <see cref="WorkerMessageTypes.Call"/>: the target addresses the user allowed for writing in
+        /// this run of TiaMcpXE.UI (<see cref="AllowedTargetAddresses.AllowedWrite"/>); missing means none.
+        /// </summary>
+        [JsonPropertyName("allowedWriteAddresses")]
+        public string[] AllowedWriteAddresses { get; set; }
+
+        /// <summary>
+        /// O → W with every <see cref="WorkerMessageTypes.Call"/>: the remote Multiuser project servers the user allowed in
+        /// this run of TiaMcpXE.UI (<see cref="AllowedProjectServers"/>); missing means none.
+        /// </summary>
+        [JsonPropertyName("allowedProjectServers")]
+        public string[] AllowedProjectServers { get; set; }
     }
 
     /// <summary>Handshake data of a worker (<c>hello</c>).</summary>

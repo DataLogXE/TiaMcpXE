@@ -199,6 +199,31 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public async Task RenderTargetInsideTheProjectFolderIsRefusedAndRenderNeedsKindAndName()
+        {
+            var inside = await Assert.ThrowsExceptionAsync<ArgumentException>(
+                () => Run("projectfile.render", ("path", _folder), ("objectKind", "screen"), ("name", "*"), ("targetPath", Path.Combine(_folder, "Images"))));
+            StringAssert.Contains(inside.Message, "must not lie in the project folder");
+            Assert.IsFalse(Directory.Exists(Path.Combine(_folder, "Images")));
+
+            var noKind = await Assert.ThrowsExceptionAsync<ArgumentException>(() => Run("projectfile.render", ("path", _folder), ("name", "*")));
+            StringAssert.Contains(noKind.Message, "args.objectKind is required");
+            var noName = await Assert.ThrowsExceptionAsync<ArgumentException>(() => Run("projectfile.render", ("path", _folder), ("objectKind", "screen")));
+            StringAssert.Contains(noName.Message, "args.name is required");
+        }
+
+        [TestMethod]
+        public void DefaultFoldersOfRenderAndUploadLieUnderTheTempFolderAndDiffer()
+        {
+            var render = TiaPlcOnlineOperations.DefaultFolder("render");
+            var upload = TiaPlcOnlineOperations.DefaultFolder("upload");
+
+            StringAssert.StartsWith(render, Path.Combine(Path.GetTempPath(), "TiaMcpXE", "render"));
+            StringAssert.StartsWith(upload, Path.Combine(Path.GetTempPath(), "TiaMcpXE", "upload"));
+            Assert.IsFalse(Directory.Exists(render), "the folder is created by the reader, not by naming it");
+        }
+
+        [TestMethod]
         public async Task TimeoutOutsideItsRangeIsRefused()
         {
             await Assert.ThrowsExceptionAsync<ArgumentException>(() => Run("projectfile.probe", ("path", _folder), ("timeoutSeconds", "0")));
@@ -237,6 +262,9 @@ namespace TiaMcpXE.Tests
         [DataRow("NOT_FOUND", McpErrorCodes.NotFound)]
         [DataRow("IO_ERROR", McpErrorCodes.OfflineReaderFailed)]
         [DataRow("INTERNAL", McpErrorCodes.OfflineReaderFailed)]
+        [DataRow("PLC_CONNECTION", McpErrorCodes.PlcConnectionFailed)]
+        [DataRow("PLC_ACCESS_DENIED", McpErrorCodes.PlcAccessDenied)]
+        [DataRow("PLC_NOT_ALLOWED", McpErrorCodes.PlcOperationNotAllowed)]
         public void ReaderErrorsMapToToolErrorsWithMessageAndHint(string readerCode, string expected)
         {
             using (var document = JsonDocument.Parse(

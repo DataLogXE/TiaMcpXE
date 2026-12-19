@@ -122,6 +122,10 @@ namespace TiaMcpXE.Bridge
                 if (typeName == "EngineeringSecurityException")
                 {
                     error.Code = McpErrorCodes.PermissionDenied;
+                    if (error.Hint == null && IsOpennessAccessTimeout(ex?.Message))
+                    {
+                        error.Hint = OpennessAccessTimeoutHint;
+                    }
                 }
                 else if (typeName == "EngineeringNotSupportedException")
                 {
@@ -147,7 +151,7 @@ namespace TiaMcpXE.Bridge
                     : McpErrorCodes.InternalError;
             }
 
-            error.Hint = HintFor(error.Code, toolName, operation);
+            error.Hint = error.Hint ?? HintFor(error.Code, toolName, operation);
             return error;
         }
 
@@ -215,6 +219,19 @@ namespace TiaMcpXE.Bridge
             }
 
             return StaticHints.TryGetValue(code, out var hint) ? hint : null;
+        }
+
+        internal const string OpennessAccessTimeoutHint =
+            "TIA Portal waited for the user and got no answer: the \"Openness access\" dialog of TIA Portal, or the Windows prompt "
+            + "\"TIA Portal Openness Firewall\" (User Account Control) that follows \"Yes to all\", was not answered in time. Ask the user "
+            + "to answer both on the PC (they can lie behind other windows), then repeat the call.";
+
+        /// <summary>True for the Openness security error of an access request that nobody answered in time.</summary>
+        internal static bool IsOpennessAccessTimeout(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && message.IndexOf("Security error", StringComparison.OrdinalIgnoreCase) >= 0
+                && message.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }

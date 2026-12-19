@@ -104,7 +104,7 @@ namespace TiaMcpXE.Bridge
                         }
                     }
 
-                    if (TiaBridgeService.OpennessDialogPendingGuidance() != null)
+                    if (PendingDialogGuidance(job) != null)
                     {
                         break;
                     }
@@ -345,15 +345,17 @@ namespace TiaMcpXE.Bridge
             }
 
             var blockedBy = status == McpJobStatus.Queued || status == McpJobStatus.Running
-                ? TiaBridgeService.OpennessDialogPendingGuidance()
+                ? PendingDialogGuidance(job)
                 : null;
             if (withHint)
             {
                 payload["hint"] = blockedBy != null
-                    ? "Waiting for the user: tell the user to answer the \"Openness access\" dialog in TIA Portal, then call "
+                    ? "Waiting for the user: tell the user to answer the "
+                        + (blockedBy.IndexOf("Openness access", StringComparison.Ordinal) >= 0 ? "\"Openness access\" dialog" : "certificate or login dialog")
+                        + " in TIA Portal, then call "
                         + "TiaJob(result) with jobId=" + job.Id + "; do not repeat the original call."
                     : status == McpJobStatus.Queued || status == McpJobStatus.Running
-                        ? "Still running in TIA Portal. Call TiaJob(result) with jobId=" + job.Id + " (waits up to "
+                        ? (UsesTiaPortal(job) ? "Still running in TIA Portal." : "Still running.") + " Call TiaJob(result) with jobId=" + job.Id + " (waits up to "
                             + (int)_options.SyncWait.TotalSeconds + " s); do not repeat the original call."
                         : "Finished. Call TiaJob(result) with jobId=" + job.Id + " for the outcome.";
             }
@@ -441,6 +443,19 @@ namespace TiaMcpXE.Bridge
         private static string StatusText(McpJobStatus status)
         {
             return status.ToString().ToLowerInvariant();
+        }
+
+        /// <summary>False for a call that never reaches TIA Portal (TiaPlcOnline talks to the CPU itself).</summary>
+        internal static bool UsesTiaPortal(McpJob job)
+        {
+            var method = job?.Call?.BridgeMethod;
+            return method == null || !method.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>The waiting "Openness access" dialog, for a call that it can block; a call without TIA Portal is never blocked by it.</summary>
+        private static string PendingDialogGuidance(McpJob job)
+        {
+            return UsesTiaPortal(job) ? TiaBridgeService.OpennessDialogPendingGuidance() ?? MultiuserServerDialogs.PendingGuidance() : null;
         }
     }
 }

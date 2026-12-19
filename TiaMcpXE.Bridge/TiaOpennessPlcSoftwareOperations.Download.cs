@@ -118,7 +118,7 @@ namespace TiaMcpXE.Bridge
             {
                 RequireArg(pcInterface, "pcInterface", "tia.project.device.go_online with targetAddress");
                 // Safety: the custom address must be allowed like the project address (real CPUs on the LAN stay unreachable).
-                AllowedTargetAddresses.Refuse(new[] { targetAddress.Trim() }, "GoOnline");
+                AllowedTargetAddresses.Refuse(new[] { targetAddress.Trim() }, "GoOnline", AllowedTargetAddresses.OnlineAccess.Read);
                 var pc = ResolvePcInterface(GetProperty(target.Provider, "Configuration"), mode, pcInterface, pcInterfaceNumber, out applied);
                 if (alreadyOnline)
                 {
@@ -156,7 +156,7 @@ namespace TiaMcpXE.Bridge
                 }
 
                 // Safety: connect only to allowed addresses (real CPUs on the LAN stay unreachable); TIA connects to the project address of the CPU.
-                AllowedTargetAddresses.Refuse(CpuInterfaceAddresses(CpuOfOnlineTarget(target)), "GoOnline");
+                AllowedTargetAddresses.Refuse(CpuInterfaceAddresses(CpuOfOnlineTarget(target)), "GoOnline", AllowedTargetAddresses.OnlineAccess.Read);
             }
 
             var state = previous;
@@ -178,6 +178,11 @@ namespace TiaMcpXE.Bridge
                             ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "OnlineProvider.GoOnline(ConfigurationAddress) is not available (Openness V21 or later, S7-1200/1500).");
                         InvokeUnwrapped(goOnline, target.Provider, new[] { customAddress });
                     }
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsUntrustedDeviceError(DescribeOpennessError(ex)))
+                {
+                    // The CPU answers, but TIA Portal does not trust its certificate: not an address or route problem.
+                    throw new TiaMcpException(McpErrorCodes.PermissionDenied, DescribeOpennessError(ex), UntrustedDeviceHint);
                 }
                 catch (Exception ex) when (IsUnreachableTargetError(ex))
                 {
@@ -274,7 +279,7 @@ namespace TiaMcpXE.Bridge
                 // Target interfaces of a never-loaded CPU carry no address: TIA connects to the project address of the CPU.
                 targetAddresses = CpuInterfaceAddresses(cpu).ToArray();
             }
-            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download");
+            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download", AllowedTargetAddresses.OnlineAccess.Write);
             if (!targetAddresses.Contains(expectedAddress.Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 throw new TiaMcpException(
@@ -307,8 +312,25 @@ namespace TiaMcpXE.Bridge
             object result;
             using (OnlineLegitimationScope.Attach(configuration, trustCertificate, legitimation, credentials, legitimationIssues))
             {
-                result = TiaOpennessDownloadSupport.RunReportingCredentialIssues(
-                    () => InvokeUnwrapped(download, provider, new[] { targetConfiguration, pre, post, optionsValue }), log, "Download");
+                try
+                {
+                    result = TiaOpennessDownloadSupport.RunReportingCredentialIssues(
+                        () => InvokeUnwrapped(download, provider, new[] { targetConfiguration, pre, post, optionsValue }), log, "Download");
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsUntrustedDeviceError(DescribeOpennessError(ex)))
+                {
+                    throw new TiaMcpException(McpErrorCodes.PermissionDenied, DescribeOpennessError(ex), UntrustedDeviceHint);
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsConnectToModuleError(DescribeOpennessError(ex)))
+                {
+                    // Openness names no reason here; going online to the same target does.
+                    throw new TiaMcpException(
+                        McpErrorCodes.OpennessError,
+                        DescribeOpennessError(ex),
+                        "The download could not connect and Openness names no reason. Call TiaDevice(goOnline) for the same CPU: it tells "
+                        + "whether the CPU does not answer, its certificate is not trusted (then pass trustCertificate true after "
+                        + "checking the certificate) or a password is missing.");
+                }
             }
 
             var credentialIssues = TiaOpennessDownloadSupport.CredentialIssues(log).Concat(legitimationIssues).ToArray();
@@ -636,14 +658,17 @@ namespace TiaMcpXE.Bridge
             return targets[0];
         }
 
-        /// <summary>Refuses an online operation unless every project address of the CPU of <paramref name="plcSoftware"/> is allowed.</summary>
-        private static void RefuseNotAllowedCpu(object plcSoftware, Type tiaPortalType, string operation)
+        /// <summary>
+        /// Refuses an online operation unless every project address of the CPU of <paramref name="plcSoftware"/> is allowed
+        /// for <paramref name="access"/>.
+        /// </summary>
+        private static void RefuseNotAllowedCpu(object plcSoftware, Type tiaPortalType, string operation, AllowedTargetAddresses.OnlineAccess access)
         {
             // PlcSoftware -> SoftwareContainer -> CPU DeviceItem, as in OnlineProviderOf.
             var container = TiaOpennessDeviceOperations.GetPropertyValue(plcSoftware, "Parent");
             var cpu = TiaOpennessDeviceOperations.GetPropertyValue(container, "Parent");
             // Without a CPU no address can be checked, which the allow list refuses as well.
-            AllowedTargetAddresses.Refuse(cpu == null ? Enumerable.Empty<string>() : CpuInterfaceAddresses(cpu), operation);
+            AllowedTargetAddresses.Refuse(cpu == null ? Enumerable.Empty<string>() : CpuInterfaceAddresses(cpu), operation, access);
         }
 
         private static object CpuOfOnlineTarget(OnlineTarget target)
@@ -763,6 +788,29 @@ namespace TiaMcpXE.Bridge
         internal static bool IsPlcSimInterface(string pcInterface)
         {
             return (pcInterface ?? string.Empty).IndexOf("PLCSIM", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        internal const string UntrustedDeviceHint =
+            "The CPU answers, but TIA Portal does not trust its certificate (typical for a new CPU or a PLCSIM Advanced instance). "
+            + "Check that the address is the intended CPU, then repeat the call with trustCertificate true; the result lists the "
+            + "certificate under legitimation.";
+
+        /// <summary>True for the Openness text of a device whose certificate the project does not trust.</summary>
+        internal static bool IsUntrustedDeviceError(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && (message.IndexOf("not trusted", StringComparison.OrdinalIgnoreCase) >= 0
+                    || message.IndexOf("nicht vertrauensw", StringComparison.OrdinalIgnoreCase) >= 0
+                    || (message.IndexOf("certificate", StringComparison.OrdinalIgnoreCase) >= 0
+                        && message.IndexOf("trust", StringComparison.OrdinalIgnoreCase) >= 0));
+        }
+
+        /// <summary>True for the Openness text of a download that could not connect ("Connect to module X failed").</summary>
+        internal static bool IsConnectToModuleError(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && message.IndexOf("Connect to module", StringComparison.OrdinalIgnoreCase) >= 0
+                && message.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>True for Openness errors that mean the target CPU did not answer (not reachable, no response).</summary>

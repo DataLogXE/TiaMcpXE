@@ -10,7 +10,7 @@ namespace TiaMcpXE.OfflineReader;
 /// <summary>
 /// The script text of WinCC Unified as the TIA Portal editor shows it, from the token text the reader decodes: internal
 /// placeholders of global modules replaced by the module and member names, control characters before method names
-/// removed. The raw text stays in <c>code</c>; this text goes to <c>codeResolved</c>.
+/// removed. This text is always in <c>codeResolved</c>; the raw text stays in <c>code</c> only where it differs.
 /// </summary>
 internal static class ScriptText
 {
@@ -78,40 +78,62 @@ internal static class ScriptText
     }
 
     /// <summary>
-    /// Adds codeResolved next to every string "code" in a tree (scripts of items, events, dynamizations, global
-    /// definitions) where the resolved text differs, and returns how many it added.
+    /// Puts the script text of a node in the form every caller can rely on: <c>codeResolved</c> always (the text as the TIA
+    /// editor shows it); <c>code</c>, the raw text, only where it differs from it. Returns the node.
+    /// </summary>
+    public static JsonObject SetCode(JsonObject node, string? code)
+    {
+        if (code == null)
+        {
+            node.Remove("code");
+            return node;
+        }
+
+        var resolved = Resolve(code)!;
+        node["codeResolved"] = resolved;
+        if (string.Equals(resolved, code, StringComparison.Ordinal))
+        {
+            node.Remove("code");
+        }
+        else
+        {
+            node["code"] = code;
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Applies <see cref="SetCode"/> to every string "code" in a tree (scripts of items, events, dynamizations, global
+    /// definitions) and returns how many scripts it found.
     /// </summary>
     public static int AddResolved(JsonNode? node)
     {
-        var added = 0;
+        var found = 0;
         switch (node)
         {
             case JsonObject item:
                 foreach (var pair in item.ToList())
                 {
-                    added += AddResolved(pair.Value);
+                    found += AddResolved(pair.Value);
                 }
 
                 if (item["code"] is JsonValue code && code.TryGetValue<string>(out var text) && !item.ContainsKey("codeResolved"))
                 {
-                    var resolved = Resolve(text);
-                    if (!string.Equals(resolved, text, StringComparison.Ordinal))
-                    {
-                        item["codeResolved"] = resolved;
-                        added++;
-                    }
+                    SetCode(item, text);
+                    found++;
                 }
 
                 break;
             case JsonArray array:
                 foreach (var element in array)
                 {
-                    added += AddResolved(element);
+                    found += AddResolved(element);
                 }
 
                 break;
         }
 
-        return added;
+        return found;
     }
 }

@@ -392,28 +392,28 @@ Functions for Version Control Interface	Accessing synchronization status of chil
 Functions for Version Control Interface	Creating VCI workspace with workspace language	op	TiaVersionControl(workspaceCreate)
 Functions for Version Control Interface	Initializing VCI object status	op	TiaVersionControl(statusInit)
 Functions for Version Control Interface	Importing Simatic ML with inactive culture	op	TiaProject(settingSet)
-Functions support for Multiuser	Creating project server connection	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Adding project to server	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Editing project server connection	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Deleting project server connection	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting project server connection from TIA Portal Setting	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting project server group	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Adding a project to server	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting server projects	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting available local sessions	op	TiaProject(list)
-Functions support for Multiuser	Creating a local session	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Creating project server connection	op	TiaMultiuser(serverCreate)
+Functions support for Multiuser	Adding project to server	op	TiaMultiuser(projectAdd)
+Functions support for Multiuser	Editing project server connection	op	TiaMultiuser(serverSet)
+Functions support for Multiuser	Deleting project server connection	op	TiaMultiuser(serverDelete)
+Functions support for Multiuser	Getting project server connection from TIA Portal Setting	op	TiaMultiuser(serverList)
+Functions support for Multiuser	Getting project server group	op	TiaMultiuser(groupList)
+Functions support for Multiuser	Adding a project to server	op	TiaMultiuser(projectAdd)
+Functions support for Multiuser	Getting server projects	op	TiaMultiuser(projectList)
+Functions support for Multiuser	Getting available local sessions	op	TiaMultiuser(sessionList), TiaProject(list)
+Functions support for Multiuser	Creating a local session	op	TiaMultiuser(sessionCreate)
 Functions support for Multiuser	Saving a local session	op	TiaProject(save)
-Functions support for Multiuser	Deleting local session from server	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Opening local/exclusive session	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Opening server project	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Checking marked objects	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Deleting local session from server	op	TiaMultiuser(sessionDelete)
+Functions support for Multiuser	Opening local/exclusive session	op	TiaMultiuser(sessionOpen)
+Functions support for Multiuser	Opening server project	op	TiaMultiuser(serverProjectOpen)
+Functions support for Multiuser	Checking marked objects	op	TiaMultiuser(markState), TiaMultiuser(mark), TiaMultiuser(unmark)
 Functions support for Multiuser	Closing local session	op	TiaProject(close)
-Functions support for Multiuser	Commiting server project changes	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting lockstate provider	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Checking project locked	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting lock owner	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Checking session UptoDate	limit	Multiuser server functions not offered: no test environment
-Functions support for Multiuser	Getting markings from local session	limit	Multiuser server functions not offered: no test environment
+Functions support for Multiuser	Commiting server project changes	op	TiaMultiuser(commit)
+Functions support for Multiuser	Getting lockstate provider	op	TiaMultiuser(lockState)
+Functions support for Multiuser	Checking project locked	op	TiaMultiuser(lockState)
+Functions support for Multiuser	Getting lock owner	op	TiaMultiuser(lockState)
+Functions support for Multiuser	Checking session UptoDate	op	TiaMultiuser(sessionState), TiaProject(list)
+Functions support for Multiuser	Getting markings from local session	op	TiaMultiuser(markingList)
 UM / Functions for accessing user, roles and function rights	Protecting Project	op	TiaUmacUser(projectProtect)
 UM / Functions for accessing user, roles and function rights	Engineering Function Rights	op	TiaUmacRight(engineeringList), TiaUmacRight(engineeringGet), TiaUmacRight(engineeringSet)
 UM / Functions for accessing user, roles and function rights	Device Function Rights	op	TiaUmacRight(deviceList), TiaUmacRight(deviceGet), TiaUmacRight(deviceSet)
