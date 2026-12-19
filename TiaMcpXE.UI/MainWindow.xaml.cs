@@ -1568,6 +1568,12 @@ namespace TiaMcpXE.UI
                 OnlineAccessButtonText.Text = "Online access";
                 OnlineAccessButton.Style = (Style)FindResource("SecondaryButtonStyle");
                 OnlineAccessButton.BeginAnimation(OpacityProperty, null);
+                OnlineAccessButton.ClearValue(BackgroundProperty);
+                OnlineAccessButton.ClearValue(BorderBrushProperty);
+                OnlineAccessButton.ClearValue(BorderThicknessProperty);
+                OnlineAccessButton.ClearValue(PaddingProperty);
+                OnlineAccessButton.ClearValue(ForegroundProperty);
+                OnlineAccessButton.ClearValue(FontWeightProperty);
                 OnlineAccessButton.ToolTip = "PLC addresses that online access may reach (go online, download, upload, TiaPlcOnline). "
                     + "Nothing is allowed until you tick Allow.";
                 AutomationProperties.SetName(OnlineAccessButton, "Online access");
@@ -1577,12 +1583,22 @@ namespace TiaMcpXE.UI
             var addresses = string.Join(", ", requests.Select(r => r.Address));
             OnlineAccessButtonText.Text = "Online access (" + requests.Count + ")";
             OnlineAccessButton.Style = (Style)FindResource("AccentButtonStyle");
+
+            // The accent style alone is too close to the normal button: warning colour as fill, frame and text.
+            var warning = ((SolidColorBrush)FindResource("Brush.Warning")).Color;
+            var fill = new SolidColorBrush(MediaColor.FromArgb(0x59, warning.R, warning.G, warning.B));
+            fill.Freeze();
+            OnlineAccessButton.Background = fill;
+            OnlineAccessButton.SetResourceReference(BorderBrushProperty, "Brush.Warning");
+            OnlineAccessButton.BorderThickness = new Thickness(2);
+            OnlineAccessButton.Padding = new Thickness(11, 5, 11, 5);
+            OnlineAccessButton.FontWeight = FontWeights.SemiBold;
             OnlineAccessButton.ToolTip = "A call was refused because " + addresses + (requests.Count == 1 ? " is" : " are")
                 + " not allowed. Click to allow " + (requests.Count == 1 ? "it" : "them") + ": the address is already entered, tick Allow and save.";
             AutomationProperties.SetName(OnlineAccessButton, "Online access, " + requests.Count + " address" + (requests.Count == 1 ? string.Empty : "es") + " waiting");
             OnlineAccessButton.BeginAnimation(
                 OpacityProperty,
-                new DoubleAnimation(1.0, 0.45, new Duration(TimeSpan.FromMilliseconds(700)))
+                new DoubleAnimation(1.0, 0.55, new Duration(TimeSpan.FromMilliseconds(700)))
                 {
                     AutoReverse = true,
                     RepeatBehavior = RepeatBehavior.Forever

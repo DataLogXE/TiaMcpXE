@@ -51,8 +51,17 @@
                     <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                 </Trigger>
+                <!-- An address a call was refused for and that is not ticked yet. Set on the cells and after the
+                     selection trigger: the grid coerces the row background (RowBackground), and the first waiting
+                     row is selected when the dialog opens. -->
+                <DataTrigger Binding="{Binding Waiting}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.WaitingRow}" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Tint of a waiting row: the warning colour of the theme, light enough for the text boxes on it -->
+        <SolidColorBrush x:Key="Brush.WaitingRow" Color="{Binding Color, Source={StaticResource Brush.Warning}}" Opacity="0.28" />
 
         <Style x:Key="CellTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Padding" Value="6,3" />
@@ -118,17 +127,39 @@
                           CellStyle="{StaticResource AddressCellStyle}">
                     <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
-                            <Setter Property="Background" Value="Transparent" />
                             <Style.Triggers>
-                                <!-- An address a call was refused for and that is not ticked yet -->
                                 <DataTrigger Binding="{Binding Waiting}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
                                     <Setter Property="ToolTip" Value="{Binding RequestNote}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="30">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <!-- Marker of a waiting row, also readable without colour -->
+                                    <TextBlock Text="&#xE7BA;"
+                                               FontFamily="{StaticResource Font.Icons}"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource Brush.Warning}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               ToolTip="{Binding RequestNote}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Hidden" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Waiting}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Allow" Width="64">
                             <DataGridTemplateColumn.HeaderStyle>
                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
