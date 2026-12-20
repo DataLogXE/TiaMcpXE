@@ -1538,11 +1538,24 @@ namespace TiaMcpXE.UI
                 AppendLog("Online access saved; read allowed in this session: "
                     + (allowed.Count == 0 ? "no address" : string.Join(", ", allowed))
                     + "; write allowed: " + (allowedWrite.Count == 0 ? "no address" : string.Join(", ", allowedWrite))
-                    + "; project servers: " + (AllowedProjectServers.Allowed.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.Allowed))
                     + " (applies to the next call).");
             }
 
             UpdateOnlineAccessButton();
+        }
+
+        private void ShowProjectServers_OnClick(object sender, RoutedEventArgs e)
+        {
+            SettingsToggle.IsChecked = false;
+            var dialog = new ProjectServersDialog(_bridge) { Owner = this };
+            if (dialog.ShowDialog() == true)
+            {
+                AppendLog("Project servers saved; read allowed: "
+                    + (AllowedProjectServers.Allowed.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.Allowed))
+                    + "; write allowed: " + (AllowedProjectServers.AllowedWrite.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.AllowedWrite))
+                    + "; delete allowed: " + (AllowedProjectServers.AllowedDelete.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.AllowedDelete))
+                    + " (applies to the next call).");
+            }
         }
 
         private int _onlineAccessRequestsShown;

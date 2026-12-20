@@ -1,18 +1,29 @@
 # Builds the TiaMcpXE setup and publishes it as a GitHub release.
 #
-# Release:  push a tag v<Version> whose version equals <Version> in TiaMcpXE.UI\TiaMcpXE.UI.csproj, e.g.
-#             git tag v0.1.0
-#             git push origin v0.1.0
-#           A tag with a suffix (v0.2.0-beta1) becomes a pre-release.
+# Two repositories:
+#   DataLogXE/TiaMcpXE-dev  private development repository with the full history.
+#   DataLogXE/TiaMcpXE      public release repository: one commit "Release <Version>" per release, nothing else.
+#                           Installed copies look for updates in its releases, so it must keep this name.
+#
+# Release:  in the development repository commit release-notes/<Version>.md, then push a tag v<Version> whose version
+#           equals <Version> in TiaMcpXE.UI\TiaMcpXE.UI.csproj, e.g.
+#             git tag v0.2.0
+#             git push origin v0.2.0
+#           The job "mirror" writes the file tree of the tag as one commit "Release <Version>" (author and committer
+#           DataLogXE) onto main of the public repository and pushes the tag there. That push starts this workflow in
+#           the public repository, whose job "release" builds the setup from the public source and publishes the
+#           release with the release notes. A tag with a suffix (v0.2.0-beta1) becomes a pre-release.
 # Test run: Actions > Release > Run workflow builds the setup and keeps it as a workflow artifact only.
-# Release notes: release-notes/<Version>.md (commit it before the tag); without it the commit subjects since the
-#           previous tag are used.
+# Release notes: release-notes/<Version>.md is required for a tag.
+#
+# Secret of the development repository: PUBLIC_REPO_TOKEN, a fine-grained token with "Contents: Read and write" on
+# DataLogXE/TiaMcpXE only (a push with the workflow's own GITHUB_TOKEN would not start the public workflow).
 #
 # The build needs no Siemens Openness assemblies (TIA Portal is loaded at runtime on the user's machine),
 # so a GitHub-hosted Windows runner is enough.
 #
-# Optional code signing: repository secrets SIGN_CERT_PFX_BASE64 (the .pfx as Base64) and SIGN_CERT_PASSWORD.
-# Without them the setup is unsigned.
+# Optional code signing: secrets SIGN_CERT_PFX_BASE64 (the .pfx as Base64) and SIGN_CERT_PASSWORD in the public
+# repository. Without them the setup is unsigned.
 
 name: Release
 
@@ -30,7 +41,64 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  mirror:
+    # Development repository, tag push: copy the tagged file tree to the public repository.
+    if: github.repository != 'DataLogXE/TiaMcpXE' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    env:
+      PUBLIC_REPOSITORY: DataLogXE/TiaMcpXE
+      GIT_AUTHOR_NAME: DataLogXE
+      GIT_AUTHOR_EMAIL: 111972330+DataLogXE@users.noreply.github.com
+      GIT_COMMITTER_NAME: DataLogXE
+      GIT_COMMITTER_EMAIL: 111972330+DataLogXE@users.noreply.github.com
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check version and release notes
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' TiaMcpXE.UI/TiaMcpXE.UI.csproj | head -n 1 | tr -d '[:space:]')
+          tag='${{ github.ref_name }}'
+          if [ "${tag#v}" != "$version" ]; then
+            echo "::error::Tag $tag does not match <Version>$version</Version> in TiaMcpXE.UI.csproj."; exit 1
+          fi
+          if [ ! -s "release-notes/$version.md" ]; then
+            echo "::error::release-notes/$version.md is missing: every release needs release notes."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the tagged tree to the public repository
+        shell: bash
+        env:
+          PUBLIC_REPO_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PUBLIC_REPO_TOKEN" ]; then
+            echo "::error::Secret PUBLIC_REPO_TOKEN is not set."; exit 1
+          fi
+          tag='${{ github.ref_name }}'
+          version='${{ steps.version.outputs.version }}'
+          tree=$(git rev-parse 'HEAD^{tree}')
+          git config --global credential.helper ''
+          remote="https://x-access-token:${PUBLIC_REPO_TOKEN}@github.com/${PUBLIC_REPOSITORY}.git"
+          if git ls-remote --exit-code --tags "$remote" "refs/tags/$tag" > /dev/null; then
+            echo "::error::Tag $tag already exists in $PUBLIC_REPOSITORY."; exit 1
+          fi
+          parent=''
+          if git fetch --depth=1 "$remote" main 2>/dev/null; then
+            parent=$(git rev-parse FETCH_HEAD)
+          fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Release $version")
+          git push "$remote" "$commit:refs/heads/main" "$commit:refs/tags/$tag"
+          echo "Public commit $commit (Release $version) and tag $tag pushed to $PUBLIC_REPOSITORY."
+
   release:
+    # Public repository: tag push publishes the release. Manual run (either repository): test build only.
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'DataLogXE/TiaMcpXE'
     runs-on: windows-latest
     defaults:
       run:
@@ -39,7 +107,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Full history and tags: without release-notes/<Version>.md the notes are the commits since the previous tag.
           fetch-depth: 0
 
       - name: Set up .NET
@@ -57,6 +124,9 @@ jobs:
             if ($tagVersion -ne $version) {
               throw "Tag ${{ github.ref_name }} does not match <Version>$version</Version> in TiaMcpXE.UI.csproj."
             }
+          }
+          if ('${{ github.ref_type }}' -eq 'tag' -and -not (Test-Path -LiteralPath "release-notes\$version.md")) {
+            throw "release-notes\$version.md is missing: every release needs release notes."
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           "prerelease=$([bool]($version -match '-'))".ToLowerInvariant() >> $env:GITHUB_OUTPUT

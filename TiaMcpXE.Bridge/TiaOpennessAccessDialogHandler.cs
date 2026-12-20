@@ -25,37 +25,75 @@ namespace TiaMcpXE.Bridge
         private static string _lastDismissal;
         private static long _lastDismissalTicks;
         private static long _pendingSinceTicks;
+        private static long _pendingSeenTicks;
         private static int _pauseCount;
 
         /// <summary>
         /// UTC time since which an Openness access dialog is visible and the watcher could not confirm it (e.g. on a locked
         /// Windows session, test run 2), or null. Attach calls block until the user answers it.
         /// </summary>
-        public static DateTime? PendingDialogSinceUtc
+        public static DateTime? PendingDialogSinceUtc => GetPendingDialogSince(DateTime.UtcNow);
+
+        /// <summary>
+        /// A scan that saw the dialog counts only this long: when no scan has confirmed it since (watcher stopped, scan
+        /// hangs or keeps failing), the dialog is no longer reported, so calls after the answer are not shown as blocked.
+        /// </summary>
+        internal static TimeSpan PendingSeenLifetime => new TimeSpan(Interlocked.Read(ref _pendingSeenLifetimeTicks));
+
+        private static readonly TimeSpan MinPendingSeenLifetime = TimeSpan.FromSeconds(15);
+        private static long _pendingSeenLifetimeTicks = MinPendingSeenLifetime.Ticks;
+
+        /// <summary>Three idle scans, at least 15 s, so a slow idle interval does not hide a dialog that still waits.</summary>
+        private static void SetPendingSeenLifetime(TimeSpan idlePoll)
         {
-            get
+            var lifetime = TimeSpan.FromTicks(idlePoll.Ticks * 3);
+            Interlocked.Exchange(ref _pendingSeenLifetimeTicks, (lifetime > MinPendingSeenLifetime ? lifetime : MinPendingSeenLifetime).Ticks);
+        }
+
+        internal static DateTime? GetPendingDialogSince(DateTime nowUtc)
+        {
+            var ticks = Interlocked.Read(ref _pendingSinceTicks);
+            if (ticks == 0)
             {
-                var ticks = Interlocked.Read(ref _pendingSinceTicks);
-                return ticks == 0 ? (DateTime?)null : new DateTime(ticks, DateTimeKind.Utc);
+                return null;
             }
+
+            var seen = Interlocked.Read(ref _pendingSeenTicks);
+            if (seen == 0 || nowUtc - new DateTime(seen, DateTimeKind.Utc) > PendingSeenLifetime)
+            {
+                return null;
+            }
+
+            return new DateTime(ticks, DateTimeKind.Utc);
         }
 
         /// <summary>Sets or clears <see cref="PendingDialogSinceUtc"/> as a scan would (unit tests).</summary>
-        internal static void SetPendingDialogSinceForTest(DateTime? sinceUtc)
+        internal static void SetPendingDialogSinceForTest(DateTime? sinceUtc, DateTime? lastSeenUtc = null)
         {
+            Interlocked.Exchange(ref _pendingSeenTicks, sinceUtc.HasValue ? (lastSeenUtc ?? DateTime.UtcNow).Ticks : 0);
             Interlocked.Exchange(ref _pendingSinceTicks, sinceUtc?.Ticks ?? 0);
         }
 
-        private static void RecordScan(bool dialogVisible, bool dismissed)
+        /// <summary>Records the outcome of one scan; a scan that failed counts as "no dialog seen".</summary>
+        internal static void RecordScan(bool dialogVisible, bool dismissed)
         {
             if (!dialogVisible || dismissed)
             {
-                Interlocked.Exchange(ref _pendingSinceTicks, 0);
+                ClearPendingDialog();
             }
             else
             {
-                Interlocked.CompareExchange(ref _pendingSinceTicks, DateTime.UtcNow.Ticks, 0);
+                var now = DateTime.UtcNow.Ticks;
+                Interlocked.Exchange(ref _pendingSeenTicks, now);
+                Interlocked.CompareExchange(ref _pendingSinceTicks, now, 0);
             }
+        }
+
+        /// <summary>Forgets a waiting dialog, e.g. when the watcher that reported it stops.</summary>
+        internal static void ClearPendingDialog()
+        {
+            Interlocked.Exchange(ref _pendingSinceTicks, 0);
+            Interlocked.Exchange(ref _pendingSeenTicks, 0);
         }
 
         /// <summary>Button and method of the most recent dismissed Openness access dialog (diagnostics), or null.</summary>
@@ -258,6 +296,7 @@ namespace TiaMcpXE.Bridge
                 }
 
                 _activeWindow = ClampPositive(options.OpennessAccessDialogActiveWindow, TimeSpan.FromSeconds(60));
+                SetPendingSeenLifetime(_idlePoll);
                 Volatile.Write(ref _lastActivityTicksUtc, DateTime.UtcNow.Ticks);
 
                 log(action == TiaOpennessAccessDialogAction.None
@@ -331,6 +370,9 @@ namespace TiaMcpXE.Bridge
                 {
                     // ignored
                 }
+
+                // No scan reports the dialog any more; a stale value made every later call look blocked by it.
+                ClearPendingDialog();
             }
         }
 
@@ -359,6 +401,8 @@ namespace TiaMcpXE.Bridge
                 }
                 catch (Exception ex)
                 {
+                    // A failed scan cannot confirm the dialog; keeping the old value reported it after it was answered.
+                    RecordScan(false, false);
                     if (!pendingLogged)
                     {
                         log("Openness access dialog: scan error: " + ex.Message);

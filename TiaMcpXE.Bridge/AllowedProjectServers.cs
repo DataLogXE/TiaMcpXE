@@ -9,13 +9,25 @@ using System.Text;
 
 namespace TiaMcpXE.Bridge
 {
+    /// <summary>The kind of access a Multiuser operation needs on a remote project server.</summary>
+    public enum ProjectServerAccess
+    {
+        /// <summary>Groups, server projects, lock state, sessions, markings; creating a Multiuser session.</summary>
+        Read,
+
+        /// <summary>Add project, exclusive session, server project view, mark, unmark, commit.</summary>
+        Write,
+
+        /// <summary>Deleting a local session from the server.</summary>
+        Delete
+    }
+
     /// <summary>
-    /// Allow list of the remote Multiuser project servers that writing TiaMultiuser operations (projectAdd, sessionCreate,
-    /// sessionDelete, serverProjectOpen, commit) may change. Entries are <c>host</c> or <c>host:port</c> plus a description,
-    /// stored in <c>%LOCALAPPDATA%\DataLogXE\TiaMcpXE\allowed-project-servers.txt</c>; like
-    /// <see cref="AllowedTargetAddresses"/>, an entry takes effect only after the user ticks Allow for it in the TiaMcpXE
-    /// window, the ticks live in memory only, and the orchestrator passes them with every call to its workers. The local
-    /// project server of TIA Portal needs no tick.
+    /// Allow list of the remote Multiuser project servers, with a Read, a Write and a Delete tick
+    /// (<see cref="ProjectServerAccess"/>), like the PLC addresses (<see cref="AllowedTargetAddresses"/>). Entries are <c>host</c> or
+    /// <c>host:port</c> plus a description, stored in <c>%LOCALAPPDATA%\DataLogXE\TiaMcpXE\allowed-project-servers.txt</c>;
+    /// an entry takes effect only after the user ticks it in the TiaMcpXE window, the ticks live in memory only, and the
+    /// orchestrator passes them with every call to its workers. The local project server of TIA Portal needs no tick.
     /// </summary>
     public static class AllowedProjectServers
     {
@@ -23,14 +35,45 @@ namespace TiaMcpXE.Bridge
 
         private static volatile string[] _allowed = Array.Empty<string>();
 
+        private static volatile string[] _allowedWrite = Array.Empty<string>();
+
+        private static volatile string[] _allowedDelete = Array.Empty<string>();
+
         public static string FilePath => TiaMcpUserData.FilePath(FileName);
 
+        /// <summary>Entries ticked for reading in this run of TiaMcpXE.UI (or passed to this worker).</summary>
         public static IReadOnlyList<string> Allowed => _allowed;
 
-        /// <summary>Replaces the allowed entries; invalid and empty entries are dropped. Never persisted.</summary>
-        public static void SetAllowed(IEnumerable<string> entries)
+        /// <summary>Entries ticked for changes in this run of TiaMcpXE.UI (or passed to this worker).</summary>
+        public static IReadOnlyList<string> AllowedWrite => _allowedWrite;
+
+        /// <summary>Entries ticked for deleting sessions in this run of TiaMcpXE.UI (or passed to this worker).</summary>
+        public static IReadOnlyList<string> AllowedDelete => _allowedDelete;
+
+        private static string[] For(ProjectServerAccess access) =>
+            access == ProjectServerAccess.Write ? _allowedWrite : access == ProjectServerAccess.Delete ? _allowedDelete : _allowed;
+
+        /// <summary>
+        /// Replaces the entries allowed for reading and, when given, for changes and for deleting (null keeps them);
+        /// invalid and empty entries are dropped. Never persisted.
+        /// </summary>
+        public static void SetAllowed(IEnumerable<string> readEntries, IEnumerable<string> writeEntries = null, IEnumerable<string> deleteEntries = null)
         {
-            _allowed = (entries ?? Enumerable.Empty<string>())
+            _allowed = Clean(readEntries);
+            if (writeEntries != null)
+            {
+                _allowedWrite = Clean(writeEntries);
+            }
+
+            if (deleteEntries != null)
+            {
+                _allowedDelete = Clean(deleteEntries);
+            }
+        }
+
+        private static string[] Clean(IEnumerable<string> entries)
+        {
+            return (entries ?? Enumerable.Empty<string>())
                 .Where(IsValidEntry)
                 .Select(Normalize)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -85,10 +128,10 @@ namespace TiaMcpXE.Bridge
             return address.Port == null ? address.Host : address.Host + ":" + address.Port;
         }
 
-        /// <summary>True when host (with any port, or the given port) is ticked; the local project server is always allowed.</summary>
-        public static bool IsAllowed(string host, int port)
+        /// <summary>True when host (with any port, or the given port) is ticked for the access; the local project server is always allowed.</summary>
+        public static bool IsAllowed(string host, int port, ProjectServerAccess access = ProjectServerAccess.Read)
         {
-            return Matches(host, port, _allowed);
+            return Matches(host, port, For(access));
         }
 
         internal static bool Matches(string host, int port, IEnumerable<string> entries)
@@ -113,13 +156,14 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>
         /// Throws PERMISSION_DENIED unless <paramref name="hostAndPort"/> ("host:port", or "local" for the local project
-        /// server) is allowed. A server that cannot be identified is refused.
+        /// server) is ticked for <paramref name="access"/>. A server that cannot be identified is refused.
         /// </summary>
-        public static void Refuse(string hostAndPort, string operation)
+        public static void Refuse(string hostAndPort, string operation, ProjectServerAccess access = ProjectServerAccess.Write)
         {
-            const string hint = "Only project servers that the user ticked Allow for in the TiaMcpXE window (button Online access, tab "
-                + "Project Server) can be changed; the ticks are cleared at every start of TiaMcpXE. Reading needs no tick. Ask the "
-                + "user to allow the server; do not edit the allow list on the user's behalf. The local project server needs no tick.";
+            var tick = access.ToString();
+            var hint = "Project servers need the " + tick + " tick in the TiaMcpXE window (settings menu, Project servers); "
+                + "ticks are cleared at every start of TiaMcpXE. Ask the user to tick the server; do not edit the allow list on "
+                + "the user's behalf. The local project server needs no tick.";
             if (string.Equals(hostAndPort, MultiuserServerAddress.LocalMarker, StringComparison.Ordinal))
             {
                 return;
@@ -141,12 +185,12 @@ namespace TiaMcpXE.Bridge
                     hint);
             }
 
-            if (!Matches(address.Host, address.Port ?? 0, _allowed))
+            var allowed = For(access);
+            if (!Matches(address.Host, address.Port ?? 0, allowed))
             {
-                var allowed = _allowed;
                 throw new TiaMcpException(McpErrorCodes.PermissionDenied,
-                    operation + " refused: project server " + address.Host + ":" + address.Port + " is not allowed (allowed in this session: "
-                    + (allowed.Length == 0 ? "none" : string.Join(", ", allowed)) + ").",
+                    operation + " refused: project server " + address.Host + ":" + address.Port + " is not ticked for " + tick
+                    + " (" + tick + " in this session: " + (allowed.Length == 0 ? "none" : string.Join(", ", allowed)) + ").",
                     hint);
             }
         }

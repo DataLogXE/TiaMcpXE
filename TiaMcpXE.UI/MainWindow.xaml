@@ -170,6 +170,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="HTTP"
+                                           ToolTip="Other port: start TiaMcpXE with --http-port &lt;port&gt;"
                                            FontSize="12"
                                            Foreground="{DynamicResource Brush.TextMuted}"
                                            VerticalAlignment="Center" />
@@ -179,7 +180,7 @@
                                          TextWrapping="NoWrap"
                                          FontFamily="{StaticResource Font.Mono}"
                                          FontSize="12"
-                                         ToolTip="MCP URL for Cursor, Claude Code and other HTTP clients"
+                                         ToolTip="MCP URL for HTTP clients. Other port: start TiaMcpXE with --http-port &lt;port&gt;"
                                          AutomationProperties.Name="MCP HTTP URL" />
                                 <Button Grid.Column="2"
                                         Style="{StaticResource IconButtonStyle}"
@@ -192,6 +193,7 @@
                                         AutomationProperties.Name="Copy the MCP URL" />
                                 <TextBlock Grid.Row="1"
                                            Text="TCP"
+                                           ToolTip="Other port: start TiaMcpXE with --tcp-port &lt;port&gt;"
                                            Margin="0,6,0,0"
                                            FontSize="12"
                                            Foreground="{DynamicResource Brush.TextMuted}"
@@ -204,30 +206,29 @@
                                          TextWrapping="NoWrap"
                                          FontFamily="{StaticResource Font.Mono}"
                                          FontSize="12"
-                                         ToolTip="Loopback endpoint of the stdio adapter (--port)"
+                                         ToolTip="Endpoint of the stdio adapter. Other port: start TiaMcpXE with --tcp-port &lt;port&gt;"
                                          AutomationProperties.Name="MCP TCP endpoint" />
                             </Grid>
-                            <TextBlock Margin="0,8,0,0"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource Brush.TextMuted}"
-                                       TextWrapping="Wrap">
-                                <Run Text="Other ports: start TiaMcpXE with" /><LineBreak />
-                                <Run Text="--http-port &lt;port&gt; --tcp-port &lt;port&gt;" FontFamily="{StaticResource Font.Mono}" />
-                            </TextBlock>
 
-                            <TextBlock Text="CLIENTS" Style="{StaticResource SectionHeaderStyle}" />
+                            <TextBlock Text="CONNECTIONS" Style="{StaticResource SectionHeaderStyle}" />
                             <Button Content="Connect client&#x2026;"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     HorizontalAlignment="Stretch"
                                     Click="ShowCursorMcpConfig_OnClick"
-                                    ToolTip="Show the MCP configuration for Cursor and the Claude Code command (uses the MCP HTTP port)." />
+                                    ToolTip="MCP configuration for Cursor and Claude Code" />
+                            <Button Content="Project servers&#x2026;"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="0,8,0,0"
+                                    HorizontalAlignment="Stretch"
+                                    Click="ShowProjectServers_OnClick"
+                                    ToolTip="Allowed Multiuser project servers" />
 
                             <TextBlock Text="SAFETY" Style="{StaticResource SectionHeaderStyle}" />
                             <Button Content="Online access&#x2026;"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     HorizontalAlignment="Stretch"
                                     Click="ShowSafetySettings_OnClick"
-                                    ToolTip="PLC addresses that online access may reach (allow list); same as the Online access button" />
+                                    ToolTip="Allowed PLC addresses" />
 
                             <TextBlock Text="APPEARANCE" Style="{StaticResource SectionHeaderStyle}" />
                             <!-- Filled with UiThemes.All in BuildThemeOptions -->

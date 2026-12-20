@@ -1,0 +1,79 @@
+# Keeps THIRD-PARTY-NOTICES-Velopack.txt in step with the Velopack version that the setup ships.
+#
+# Check:      on every push and pull request that touches the Velopack version, the pack script or the notices, the
+#             file is generated again from the Cargo.lock of that Velopack version and compared. The job fails when
+#             the file is out of date or when Pack-TiaMcpUI.ps1 ($VpkVersion) and TiaMcpXE.UI.csproj (Velopack) name
+#             different versions.
+# Regenerate: Actions > Velopack notices > Run workflow on a branch generates the file and commits it to that branch.
+#             Do this after raising the Velopack version.
+
+name: Velopack notices
+
+on:
+  push:
+    paths:
+      - 'TiaMcpXE.UI/TiaMcpXE.UI.csproj'
+      - 'scripts/Pack-TiaMcpUI.ps1'
+      - 'scripts/velopack-notices/**'
+      - 'THIRD-PARTY-NOTICES-Velopack.txt'
+      - '.github/workflows/velopack-notices.yml'
+  pull_request:
+    paths:
+      - 'TiaMcpXE.UI/TiaMcpXE.UI.csproj'
+      - 'scripts/Pack-TiaMcpUI.ps1'
+      - 'scripts/velopack-notices/**'
+      - 'THIRD-PARTY-NOTICES-Velopack.txt'
+      - '.github/workflows/velopack-notices.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: velopack-notices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Velopack versions match
+        id: version
+        run: |
+          package="$(grep -oP '<PackageReference\s+Include="Velopack"\s+Version="\K[^"]+' TiaMcpXE.UI/TiaMcpXE.UI.csproj | head -n1)"
+          tool="$(grep -oP "^\\\$VpkVersion\s*=\s*'\K[^']+" scripts/Pack-TiaMcpUI.ps1 | head -n1)"
+          echo "Velopack package: $package, vpk in Pack-TiaMcpUI.ps1: $tool"
+          if [[ -z "$package" || "$package" != "$tool" ]]; then
+            echo "::error::TiaMcpXE.UI.csproj uses Velopack '$package', Pack-TiaMcpUI.ps1 installs vpk '$tool'. Use the same version in both."
+            exit 1
+          fi
+          echo "velopack=$package" >> "$GITHUB_OUTPUT"
+
+      - name: Cache cargo-about
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-0.9.3-${{ runner.os }}
+
+      - name: Generate notices
+        run: scripts/velopack-notices/generate.sh '${{ steps.version.outputs.velopack }}'
+
+      - name: Compare or commit
+        run: |
+          if git diff --quiet -- THIRD-PARTY-NOTICES-Velopack.txt; then
+            echo "THIRD-PARTY-NOTICES-Velopack.txt is up to date for Velopack ${{ steps.version.outputs.velopack }}."
+            exit 0
+          fi
+          git diff --stat -- THIRD-PARTY-NOTICES-Velopack.txt
+          if [[ '${{ github.event_name }}' != 'workflow_dispatch' ]]; then
+            echo "::error file=THIRD-PARTY-NOTICES-Velopack.txt::Out of date for Velopack ${{ steps.version.outputs.velopack }}. Run Actions > Velopack notices > Run workflow on this branch."
+            exit 1
+          fi
+          git config user.name 'DataLogXE'
+          git config user.email 'DataLogXE@users.noreply.github.com'
+          git add THIRD-PARTY-NOTICES-Velopack.txt
+          git commit -m "Update THIRD-PARTY-NOTICES-Velopack.txt for Velopack ${{ steps.version.outputs.velopack }}"
+          git push origin "HEAD:${{ github.ref_name }}"

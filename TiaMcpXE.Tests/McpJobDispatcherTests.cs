@@ -410,6 +410,46 @@ namespace TiaMcpXE.Tests
             Assert.AreEqual(0, invocations);
         }
 
+        [TestMethod]
+        public async Task DialogNoScanStillSeesDoesNotBlockLaterCalls()
+        {
+            var release = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dispatcher = new McpJsonRpcDispatcher(
+                Gated(release),
+                "TiaMcpXE-Test",
+                new McpDispatcherOptions { SyncWait = TimeSpan.FromSeconds(2) });
+
+            // Answered with "Yes to all" long ago, but no scan cleared the value (watcher stopped or scan failed).
+            var now = DateTime.UtcNow;
+            TiaOpennessAccessDialogHandler.SetPendingDialogSinceForTest(now - TimeSpan.FromHours(2), now - TimeSpan.FromHours(1));
+            try
+            {
+                var started = DateTime.UtcNow;
+                var (pending, isError) = await CallAsync(dispatcher, "TiaProject", new { operation = "compile" }).ConfigureAwait(false);
+                Assert.IsFalse(isError);
+                Assert.IsTrue(DateTime.UtcNow - started >= TimeSpan.FromSeconds(1.5), "Waits the sync time like any running call.");
+                string jobId;
+                using (var doc = JsonDocument.Parse(pending))
+                {
+                    jobId = doc.RootElement.GetProperty("jobId").GetString();
+                    Assert.IsFalse(doc.RootElement.TryGetProperty("blockedBy", out _), "No dialog is open: " + pending);
+                }
+
+                started = DateTime.UtcNow;
+                var (status, _) = await CallAsync(dispatcher, "TiaJob", new { operation = "result", jobId }).ConfigureAwait(false);
+                Assert.IsTrue(DateTime.UtcNow - started >= TimeSpan.FromSeconds(1.5), "TiaJob(result) waits instead of returning at once.");
+                Assert.IsFalse(status.Contains("blockedBy"), status);
+
+                release.SetResult(new { compiled = true });
+                var (outcome, _) = await CallAsync(dispatcher, "TiaJob", new { operation = "result", jobId }).ConfigureAwait(false);
+                StringAssert.Contains(outcome, "\"compiled\":true");
+            }
+            finally
+            {
+                TiaOpennessAccessDialogHandler.SetPendingDialogSinceForTest(null);
+            }
+        }
+
         private static McpJsonRpcDispatcher.TrackedBridgeInvoker Immediate(object result)
         {
             return (call, ct) =>

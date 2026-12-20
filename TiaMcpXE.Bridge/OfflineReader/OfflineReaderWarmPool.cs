@@ -153,13 +153,21 @@ namespace TiaMcpXE.Bridge
                     throw new ObjectDisposedException(nameof(OfflineReaderWarmPool));
                 }
 
-                process = _processes.FirstOrDefault(p => p.Key == key && !p.Ended);
+                process = _processes.FirstOrDefault(p => p.Key == key && !p.Ended && p.MemoryLimitBytes == options.MemoryLimitBytes);
                 if (process != null)
                 {
                     return process;
                 }
 
-                if (_processes.Count >= MaxProcesses)
+                // The memory limit changed (setting): an idle process of this file with the old limit makes way.
+                var outdated = _processes.FirstOrDefault(p => p.Key == key && !p.Ended && p.Lock.CurrentCount > 0);
+                if (outdated != null)
+                {
+                    _processes.Remove(outdated);
+                    evicted = outdated;
+                }
+
+                if (evicted == null && _processes.Count >= MaxProcesses)
                 {
                     // The least recently used idle process makes room; when all are busy, the new one runs alongside.
                     evicted = _processes.Where(p => p.Lock.CurrentCount > 0).OrderBy(p => p.LastUse).FirstOrDefault();
@@ -245,9 +253,10 @@ namespace TiaMcpXE.Bridge
             private readonly StringBuilder _errors = new StringBuilder();
             private int _ended;
 
-            private WarmProcess(string key, Process process, OfflineReaderJobObject job)
+            private WarmProcess(string key, Process process, OfflineReaderJobObject job, long memoryLimitBytes)
             {
                 Key = key;
+                MemoryLimitBytes = memoryLimitBytes;
                 _process = process;
                 _job = job;
                 _stdin = process.StandardInput.BaseStream;
@@ -258,6 +267,9 @@ namespace TiaMcpXE.Bridge
             }
 
             public string Key { get; }
+
+            /// <summary>Memory limit of the job this process runs in.</summary>
+            public long MemoryLimitBytes { get; }
 
             public int ProcessId { get; }
 
@@ -358,7 +370,7 @@ namespace TiaMcpXE.Bridge
                     throw;
                 }
 
-                return new WarmProcess(key, process, job);
+                return new WarmProcess(key, process, job, options.MemoryLimitBytes);
             }
 
             /// <summary>Writes one request frame and reads one response frame; (output, tooLarge).</summary>

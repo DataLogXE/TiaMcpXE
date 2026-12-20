@@ -155,24 +155,39 @@ namespace TiaMcpXE.Tests
                 Assert.IsFalse(AllowedProjectServers.IsValidEntry("server.example:x"));
                 Assert.IsFalse(AllowedProjectServers.IsValidEntry("server example"));
 
-                AllowedProjectServers.SetAllowed(new string[0]);
+                AllowedProjectServers.SetAllowed(new string[0], new string[0], new string[0]);
                 AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Commit");
+                AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Listing the sessions", ProjectServerAccess.Read);
                 var none = Assert.ThrowsException<TiaMcpException>(() => AllowedProjectServers.Refuse("server.example:8735", "Commit"));
                 Assert.AreEqual(McpErrorCodes.PermissionDenied, none.Code);
                 Assert.ThrowsException<TiaMcpException>(() => AllowedProjectServers.Refuse(null, "Commit"));
                 Assert.ThrowsException<TiaMcpException>(() => AllowedProjectServers.Refuse("ProjectServer1", "Commit"));
 
-                AllowedProjectServers.SetAllowed(new[] { "Server.Example", "other.example:9000", "not valid" });
-                CollectionAssert.AreEqual(new[] { "server.example", "other.example:9000" }, AllowedProjectServers.Allowed.ToArray());
+                AllowedProjectServers.SetAllowed(new[] { "Server.Example", "read.example" }, new[] { "Server.Example", "other.example:9000", "not valid" });
+                CollectionAssert.AreEqual(new[] { "server.example", "read.example" }, AllowedProjectServers.Allowed.ToArray());
+                CollectionAssert.AreEqual(new[] { "server.example", "other.example:9000" }, AllowedProjectServers.AllowedWrite.ToArray());
                 AllowedProjectServers.Refuse("server.example:8735", "Commit");
+                AllowedProjectServers.Refuse("read.example:8735", "Listing the sessions", ProjectServerAccess.Read);
+                var readOnly = Assert.ThrowsException<TiaMcpException>(() => AllowedProjectServers.Refuse("read.example:8735", "Commit"));
+                StringAssert.Contains(readOnly.Message, "Write");
+                Assert.ThrowsException<TiaMcpException>(
+                    () => AllowedProjectServers.Refuse("other.example:9000", "Listing the sessions", ProjectServerAccess.Read));
                 AllowedProjectServers.Refuse("other.example:9000", "Commit");
                 Assert.ThrowsException<TiaMcpException>(() => AllowedProjectServers.Refuse("other.example:8735", "Commit"));
                 Assert.IsTrue(AllowedProjectServers.IsAllowed("https://server.example/", 1234));
+                Assert.IsFalse(AllowedProjectServers.IsAllowed("read.example", 8735, ProjectServerAccess.Write));
+
+                AllowedProjectServers.SetAllowed(new[] { "server.example" }, new[] { "server.example" }, new[] { "delete.example" });
+                var noDelete = Assert.ThrowsException<TiaMcpException>(
+                    () => AllowedProjectServers.Refuse("server.example:8735", "Deleting a local session", ProjectServerAccess.Delete));
+                StringAssert.Contains(noDelete.Message, "Delete");
+                AllowedProjectServers.Refuse("delete.example:8735", "Deleting a local session", ProjectServerAccess.Delete);
+                AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Deleting a local session", ProjectServerAccess.Delete);
                 Assert.IsTrue(AllowedProjectServers.IsAllowed("net.tcp://localhost/", 9337));
             }
             finally
             {
-                AllowedProjectServers.SetAllowed(new string[0]);
+                AllowedProjectServers.SetAllowed(new string[0], new string[0], new string[0]);
             }
         }
 

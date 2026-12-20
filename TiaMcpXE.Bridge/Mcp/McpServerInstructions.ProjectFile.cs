@@ -109,8 +109,10 @@ namespace TiaMcpXE.Bridge
             + "**allowUnknownVersion** tries anyway.\r\n"
             + "- Know-how protected blocks: their code is not readable; sources lists them in skipped[].\r\n"
             + "- Images from **render** show design-time values; items the renderer cannot draw are frames named in notRendered.\r\n"
-            + "- A call ends after **timeoutSeconds** (default 60, up to 600; OFFLINE_READER_TIMEOUT) and at 4 GB of memory "
-            + "(OFFLINE_READER_MEMORY_LIMIT). Large results arrive through **fullResultPath**.\r\n"
+            + "- A call ends after **timeoutSeconds** (default 60, up to 600; OFFLINE_READER_TIMEOUT) and at its memory limit "
+            + "(OFFLINE_READER_MEMORY_LIMIT; details carry peakMemoryMb and memoryLimitMb). The limit is three quarters of "
+            + "the installed memory (4 to 16 GB) unless the user sets the environment variable "
+            + "TIAMCPXE_OFFLINE_READER_MEMORY_MB (MB); TiaServer(status) shows it. Large results arrive through **fullResultPath**.\r\n"
             + "- The read runs in its own process (TiaMcpXE.OfflineReader) that ends with every call; at most four run at once.\r\n";
     }
 }

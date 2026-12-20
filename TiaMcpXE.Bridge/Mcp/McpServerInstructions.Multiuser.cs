@@ -21,9 +21,10 @@ namespace TiaMcpXE.Bridge
             + "- **Login**: Openness uses the login that the Windows user stored in the TIA Portal UI. Without it every server call "
             + "fails with MULTIUSER_LOGIN_REQUIRED: ask the user to connect to the server once in the TIA Portal UI of this version "
             + "and save the login. The server never enters credentials.\r\n"
-            + "- **Allow list**: writing calls on a remote server (projectAdd, sessionCreate, sessionDelete, serverProjectOpen, "
-            + "commit) need the server ticked in the TiaMcpXE window (button Online access, tab Project Server). Reading needs "
-            + "no tick; the local project server needs none either. Never edit the allow list for the user.\r\n"
+            + "- **Allow list**: a remote server needs a tick in the TiaMcpXE window (settings menu, Project servers): Read for "
+            + "groupList, projectList, lockState, sessionList, markings, markState and sessionCreate of a Multiuser session; "
+            + "Write for projectAdd, sessionCreate Exclusive, serverProjectOpen, mark, unmark and commit; Delete for sessionDelete. serverList needs none, nor does the local project "
+            + "server. Never edit the allow list for the user.\r\n"
             + "- **One project or session per TIA Portal instance**: close the open project first (TiaProject(close)) or use another "
             + "instance.\r\n"
             + "- **Certificate**: the first server call of a TIA Portal version can show the Windows dialog \"Confirm certificate\" (also for an "
@@ -65,7 +66,7 @@ namespace TiaMcpXE.Bridge
             + "| MULTIUSER_SESSION_OUTDATED | the session lags behind the server | update it in TIA Portal |\r\n"
             + "| MULTIUSER_NOT_MARKABLE | the object cannot be marked | markState; mark the objects inside |\r\n"
             + "| MULTIUSER_SERVER_PROJECT_NOT_OPEN | commit in a local session | serverProjectOpen or check in from TIA Portal |\r\n"
-            + "| PERMISSION_DENIED | remote server not ticked | ask the user to tick it |\r\n\r\n"
+            + "| PERMISSION_DENIED | remote server not ticked for Read, Write or Delete | ask the user to tick it |\r\n\r\n"
             + "Openness cannot delete server projects or check in local sessions; both stay manual in TIA Portal or on the server.\r\n";
     }
 }

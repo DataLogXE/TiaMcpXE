@@ -35,7 +35,7 @@ namespace TiaMcpXE.Bridge
             return new McpToolDefinition(
                 "TiaMultiuser",
                 "Multiuser Engineering: project servers, server projects, local/exclusive sessions, server project view, locks, "
-                + "markings, commit. Login once per TIA version in the TIA UI; remote writes need the server ticked in TiaMcpXE. "
+                + "markings, commit. Login once per TIA version in the TIA UI; remote servers need the Read, Write or Delete tick in TiaMcpXE. "
                 + "Save/close with TiaProject. Guide: " + McpServerInstructions.MultiuserResourceUri + ".",
                 requiresAttachedSession: true,
                 operations: new[]
@@ -45,7 +45,7 @@ namespace TiaMcpXE.Bridge
                         MuPrefix + "server.list",
                         "list project servers",
                         "List the project server connections of this TIA Portal version (TiaPortal.ProjectServers), including the local "
-                        + "project server. Returns: servers[] (alias, host, port, protocol, local, allowed).",
+                        + "project server. Returns: servers[] (alias, host, port, protocol, local, allowedRead, allowedWrite, allowedDelete).",
                         Req()),
                     Op(
                         "serverCreate",
@@ -98,7 +98,7 @@ namespace TiaMcpXE.Bridge
                         MuPrefix + "project.add",
                         "add project to server",
                         "Upload a closed single-user project (.ap*) to the server or to a server group (AddProjectToServer); the "
-                        + "local file stays. Openness cannot delete server projects. Needs the server ticked. Returns: added, serverProject.",
+                        + "local file stays. Openness cannot delete server projects. Needs the Write tick. Returns: added, serverProject.",
                         Req("server", "projectFile"),
                         Param("server", PMuServer),
                         Param("projectFile", "Absolute path of the closed .ap* project file."),
@@ -127,7 +127,7 @@ namespace TiaMcpXE.Bridge
                         "create local session",
                         "Create a local session in an existing folder (CreateLocalSession); it is written to <directory>\\<name>. "
                         + "mode Multiuser (default) works with markings and check-in from TIA Portal; Exclusive locks the whole server "
-                        + "project and is committed with commit. Needs the server ticked. Returns: created, session (sessionId, folder), "
+                        + "project and is committed with commit. Needs the Read tick, Exclusive the Write tick. Returns: created, session (sessionId, folder), "
                         + "lockState, next.",
                         Req("server", "serverProject", "name", "directory"),
                         Param("server", PMuServer),
@@ -140,7 +140,7 @@ namespace TiaMcpXE.Bridge
                         MuPrefix + "session.delete",
                         "delete local session",
                         "Remove a local session from the server (DeleteLocalSessionFromServer); unchecked changes of the session are "
-                        + "lost, the local folder stays. Deleting an exclusive session releases the lock. Needs the server ticked. "
+                        + "lost, the local folder stays. Deleting an exclusive session releases the lock. Needs the Delete tick. "
                         + "Returns: deleted, session, lockState.",
                         Req("server", "serverProject", "session"),
                         Param("server", PMuServer),
@@ -159,7 +159,7 @@ namespace TiaMcpXE.Bridge
                         MuPrefix + "server_project.open",
                         "open server project view",
                         "Open the server project itself through a local session (LocalSessions.OpenServerProject); it locks the server "
-                        + "project. Changes are committed with commit; TiaProject(save) is not possible there. Needs the server ticked. "
+                        + "project. Changes are committed with commit; TiaProject(save) is not possible there. Needs the Write tick. "
                         + "Returns: opened, session.",
                         Req("session"),
                         Param("session", "Folder of a local session of the server project, or its .als* file.")),
@@ -194,7 +194,7 @@ namespace TiaMcpXE.Bridge
                         "mark objects",
                         "Mark objects in a local session (MarkingService.MarkObjects) before changing them; every object is checked "
                         + "first and objects that are not markable are reported in refused instead of failing the call. Needs TIA "
-                        + "Portal V20 or newer. Returns: marked, refused, upToDate.",
+                        + "Portal V20 or newer and the Write tick. Returns: marked, refused, upToDate.",
                         Req(),
                         MuObjectParams()),
                     Op(
@@ -202,7 +202,7 @@ namespace TiaMcpXE.Bridge
                         MuPrefix + "marking.unmark",
                         "unmark objects",
                         "Remove markings of objects in a local session (MarkingService.UnmarkObjects); not markable objects are "
-                        + "reported in refused. Needs TIA Portal V20 or newer. Returns: unmarked, refused, upToDate.",
+                        + "reported in refused. Needs TIA Portal V20 or newer and the Write tick. Returns: unmarked, refused, upToDate.",
                         Req(),
                         MuObjectParams()),
                     Op(
@@ -212,7 +212,7 @@ namespace TiaMcpXE.Bridge
                         "Commit the server project view or an exclusive session to the server and close it (CloseAndCommit). Refused "
                         + "in a local session (check in from TIA Portal), when the session is not up to date, with conflicting "
                         + "markings or with a PLC online. An exclusive session is saved first; its lock stays until the session is "
-                        + "deleted (deleteSession true deletes it right after the commit). Needs the server ticked. Returns: committed, "
+                        + "deleted (deleteSession true deletes it right after the commit). Needs the Write tick. Returns: committed, "
                         + "revision, lockState.",
                         Req("comment"),
                         Param("path", PMuSessionPath),

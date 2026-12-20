@@ -194,6 +194,7 @@ namespace TiaMcpXE.Bridge
         private static object ListGroups(object portal, Type portalType, string serverKey)
         {
             var server = ResolveServer(portal, portalType, serverKey);
+            AllowedProjectServers.Refuse(DescribeAddress(server), "Listing the server groups", ProjectServerAccess.Read);
             if (server.GetType().GetMethod("GetProjectServerGroups", BindingFlags.Instance | BindingFlags.Public) == null)
             {
                 throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion,
@@ -213,6 +214,7 @@ namespace TiaMcpXE.Bridge
         private static object ListServerProjects(object portal, Type portalType, string serverKey, string groupName)
         {
             var server = ResolveServer(portal, portalType, serverKey);
+            AllowedProjectServers.Refuse(DescribeAddress(server), "Listing the server projects", ProjectServerAccess.Read);
             var owner = string.IsNullOrWhiteSpace(groupName) ? server : ResolveGroup(server, groupName);
             var projects = Call(() => Enumerate(Invoke(owner, "GetServerProjects")).ToList(), "GetServerProjects");
             var items = projects.Select(p => new
@@ -270,6 +272,7 @@ namespace TiaMcpXE.Bridge
         private static object GetLockState(object portal, Type portalType, string serverKey, string projectName)
         {
             var server = ResolveServer(portal, portalType, serverKey);
+            AllowedProjectServers.Refuse(DescribeAddress(server), "Reading the lock state", ProjectServerAccess.Read);
             var info = ResolveServerProject(server, projectName);
             return DescribeLock(server, info);
         }
@@ -277,6 +280,7 @@ namespace TiaMcpXE.Bridge
         private static object ListSessions(object portal, Type portalType, string serverKey, string projectName)
         {
             var server = ResolveServer(portal, portalType, serverKey);
+            AllowedProjectServers.Refuse(DescribeAddress(server), "Listing the sessions", ProjectServerAccess.Read);
             var info = ResolveServerProject(server, projectName);
             var sessions = Call(() => Enumerate(Invoke(server, "GetLocalSessions", info)).Select(DescribeSessionInfo).ToList(), "GetLocalSessions");
             return new
@@ -293,7 +297,10 @@ namespace TiaMcpXE.Bridge
             object portal, Type portalType, string serverKey, string projectName, string sessionName, string directory, string modeText)
         {
             var server = ResolveServer(portal, portalType, serverKey);
-            AllowedProjectServers.Refuse(DescribeAddress(server), "Creating a local session");
+            // A Multiuser session only fetches the server project for the user (Read); an exclusive one locks it for everyone (Write).
+            var exclusive = ParseMode(modeText) == "Exclusive";
+            AllowedProjectServers.Refuse(DescribeAddress(server), exclusive ? "Creating an exclusive session" : "Creating a local session",
+                exclusive ? ProjectServerAccess.Write : ProjectServerAccess.Read);
             var info = ResolveServerProject(server, projectName);
             sessionName = sessionName.Trim();
             if (sessionName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -345,7 +352,7 @@ namespace TiaMcpXE.Bridge
         private static object DeleteSession(object portal, Type portalType, string serverKey, string projectName, string sessionKey)
         {
             var server = ResolveServer(portal, portalType, serverKey);
-            AllowedProjectServers.Refuse(DescribeAddress(server), "Deleting a local session");
+            AllowedProjectServers.Refuse(DescribeAddress(server), "Deleting a local session", ProjectServerAccess.Delete);
             var info = ResolveServerProject(server, projectName);
             var sessions = Call(() => Enumerate(Invoke(server, "GetLocalSessions", info)).ToList(), "GetLocalSessions");
             var session = ResolveSessionInfo(sessions, sessionKey);
@@ -407,6 +414,7 @@ namespace TiaMcpXE.Bridge
         private static object ListMarkings(object portal, Type portalType, string projectKey, bool conflictsOnly)
         {
             var session = ResolveOpenSession(portal, portalType, projectKey);
+            AllowedProjectServers.Refuse(SessionServerAddress(portal, portalType, session), "Reading the markings", ProjectServerAccess.Read);
             var markings = Call(() => Invoke(Property(session, "MarkingService"), "GetMarkings"), "GetMarkings");
             var all = Enumerate(Property(markings, "AllMarkings")).Select(DescribeMarking).ToList();
             var conflicted = Enumerate(Property(markings, "ConflictedMarkings")).Select(DescribeMarking).ToList();
@@ -423,6 +431,7 @@ namespace TiaMcpXE.Bridge
         private static object GetMarkStates(object portal, Type portalType, string projectKey, IReadOnlyList<MultiuserObjectSelector> selectors)
         {
             var session = ResolveOpenSession(portal, portalType, projectKey);
+            AllowedProjectServers.Refuse(SessionServerAddress(portal, portalType, session), "Reading the mark state", ProjectServerAccess.Read);
             var service = Property(session, "MarkingService");
             var items = new List<object>();
             foreach (var selector in selectors)
@@ -450,6 +459,9 @@ namespace TiaMcpXE.Bridge
                     "Markings are used in a Multiuser local session; this is " + KindLabel(kind) + ".",
                     kind == "exclusiveSession" ? "An exclusive session locks the whole server project: change objects without marking." : "Use TiaMultiuser(commit) to commit the server project.");
             }
+
+            // TIA reports markings to the server at once, so other users see them: a change on the server.
+            AllowedProjectServers.Refuse(SessionServerAddress(portal, portalType, session), mark ? "Marking objects" : "Unmarking objects");
 
             var service = Property(session, "MarkingService");
             var methodName = mark ? "MarkObjects" : "UnmarkObjects";
@@ -666,8 +678,19 @@ namespace TiaMcpXE.Bridge
                 port,
                 protocol = address.Scheme,
                 local,
-                allowed = local || AllowedProjectServers.IsAllowed(address.Host, port)
+                allowedRead = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Read),
+                allowedWrite = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Write),
+                allowedDelete = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Delete)
             };
+        }
+
+        /// <summary>Address of the project server of an open session or server project, for the allow list check.</summary>
+        private static string SessionServerAddress(object portal, Type portalType, object session)
+        {
+            var folder = SessionFolderOfOpen(session);
+            var address = folder == null ? null : MultiuserSessionFile.Read(folder);
+            var server = TryResolveServerByAlias(portal, portalType, address?.ServerAlias);
+            return server == null ? address?.ServerAlias : DescribeAddress(server);
         }
 
         private static string DescribeAddress(object server)

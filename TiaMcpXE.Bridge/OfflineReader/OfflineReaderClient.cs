@@ -80,7 +80,24 @@ namespace TiaMcpXE.Bridge
         /// <summary>Serve-mode processes that run (tests, status).</summary>
         public int WarmProcessCount => _warm.Count;
 
-        public long MemoryLimitBytes { get; set; } = OfflineReaderRunOptions.DefaultMemoryLimitBytes;
+        private long? _memoryLimitBytes;
+
+        /// <summary>
+        /// Memory limit of each reader process. Unless set (tests), <see cref="OfflineReaderMemorySettings.Resolve()"/>
+        /// on every call: environment variable, else three quarters of the installed memory (4 to 16 GB).
+        /// </summary>
+        public long MemoryLimitBytes
+        {
+            get => _memoryLimitBytes ?? OfflineReaderMemorySettings.Resolve().Bytes;
+            set => _memoryLimitBytes = value;
+        }
+
+        private OfflineReaderMemoryLimit CurrentMemoryLimit()
+        {
+            return _memoryLimitBytes.HasValue
+                ? new OfflineReaderMemoryLimit((int)(_memoryLimitBytes.Value / (1024 * 1024)), "explicit")
+                : OfflineReaderMemorySettings.Resolve();
+        }
 
         /// <summary>Environment variables for the reader process (tests).</summary>
         public IDictionary<string, string> Environment { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -126,11 +143,15 @@ namespace TiaMcpXE.Bridge
                 }
             }
 
+            var memory = CurrentMemoryLimit();
             return new
             {
                 installed,
                 version,
                 supportedTiaVersions = SupportedTiaVersions,
+                memoryLimitMb = memory.Megabytes,
+                memoryLimitSource = memory.Source,
+                memoryLimitWarning = memory.Warning,
                 tool = "TiaProjectFile",
                 note = installed
                     ? "TiaProjectFile reads projects and archives without TIA Portal: use it first for reading (kinds, list, get, search)."
@@ -156,11 +177,13 @@ namespace TiaMcpXE.Bridge
                     "Install TiaMcpXE again (the setup contains the folder " + ExecutableFolderName + "), or build the solution in a development checkout.");
             }
 
+            var memory = CurrentMemoryLimit();
             var options = new OfflineReaderRunOptions
             {
                 ExecutablePath = executable,
                 TimeoutMs = (int)Math.Min(Math.Max(1, timeout.TotalMilliseconds), MaxTimeout.TotalMilliseconds),
-                MemoryLimitBytes = MemoryLimitBytes
+                MemoryLimitBytes = _memoryLimitBytes ?? memory.Bytes,
+                MemoryLimitSource = memory.Source
             };
             foreach (var pair in Environment)
             {
@@ -280,7 +303,7 @@ namespace TiaMcpXE.Bridge
 
             if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
             {
-                throw ReaderError(error, operation, seconds);
+                throw ReaderError(error, operation, seconds, run, options);
             }
 
             throw ProcessFault(run, operation, options, seconds);
@@ -336,13 +359,39 @@ namespace TiaMcpXE.Bridge
                 + "is faster than TiaProjectFile(content) without a selector.");
         }
 
-        private static TiaMcpException MemoryError(string operation, long limitBytes)
+        private static TiaMcpException MemoryError(string operation, OfflineReaderRunResult run, OfflineReaderRunOptions options)
         {
             return new TiaMcpException(
                 McpErrorCodes.OfflineReaderMemoryLimit,
-                "The offline reader needed more than its memory limit of " + (limitBytes / (1024 * 1024)) + " MB for " + operation + " and was ended.",
-                "Narrow the call (TiaProjectFile(structure), or TiaProjectFile(content) with a selector); a very large project "
-                + "is better read in TIA Portal.");
+                "The offline reader needed more than its memory limit of " + (options.MemoryLimitBytes / (1024 * 1024)) + " MB for "
+                + operation + " (peak " + (run.PeakMemoryBytes / (1024 * 1024)) + " MB) and was ended.",
+                MemoryHint(),
+                details: MemoryDetails(run, options, null));
+        }
+
+        /// <summary>How to raise the limit, then how to need less.</summary>
+        private static string MemoryHint()
+        {
+            return "Raise the limit: the user sets the environment variable " + OfflineReaderMemorySettings.Variable + " (MB, for "
+                + "example 8192) and restarts TiaMcpXE; details.installedMemoryMb is the memory of this PC. Or narrow the call "
+                + "(TiaProjectFile(structure), or TiaProjectFile(content) with a selector).";
+        }
+
+        /// <summary>Peak, limit and its source for OFFLINE_READER_MEMORY_LIMIT.</summary>
+        internal static object MemoryDetails(OfflineReaderRunResult run, OfflineReaderRunOptions options, JsonElement? readerError)
+        {
+            return new
+            {
+                peakMemoryMb = run == null ? (long?)null : run.PeakMemoryBytes / (1024 * 1024),
+                memoryLimitMb = options == null ? (long?)null : options.MemoryLimitBytes / (1024 * 1024),
+                memoryLimitSource = options?.MemoryLimitSource,
+                defaultMemoryLimitMb = OfflineReaderMemorySettings.DefaultMegabytes,
+                installedMemoryMb = OfflineReaderMemorySettings.InstalledMemoryMegabytes,
+                variable = OfflineReaderMemorySettings.Variable,
+                readerCode = readerError.HasValue ? Text(readerError.Value, "code") : null,
+                exception = readerError.HasValue ? Text(readerError.Value, "exception") : null,
+                inner = readerError.HasValue ? Text(readerError.Value, "inner") : null
+            };
         }
 
         /// <summary>The process ended without a usable response: exit code and the end of stderr go to the details.</summary>
@@ -356,7 +405,7 @@ namespace TiaMcpXE.Bridge
 
             if (options.MemoryLimitBytes > 0 && run.PeakMemoryBytes >= options.MemoryLimitBytes * 0.9)
             {
-                return MemoryError(operation, options.MemoryLimitBytes);
+                return MemoryError(operation, run, options);
             }
 
             var exitCode = run.ExitCode.HasValue
@@ -377,7 +426,12 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>Maps the error the reader reported (OpenPEData exception or argument fault) to a tool error.</summary>
-        internal static TiaMcpException ReaderError(JsonElement error, string operation, string seconds)
+        internal static TiaMcpException ReaderError(
+            JsonElement error,
+            string operation,
+            string seconds,
+            OfflineReaderRunResult run = null,
+            OfflineReaderRunOptions options = null)
         {
             var code = Text(error, "code");
             var message = Text(error, "message") ?? "The offline reader reported an error.";
@@ -449,9 +503,12 @@ namespace TiaMcpXE.Bridge
                 case "OUT_OF_MEMORY":
                     return new TiaMcpException(
                         McpErrorCodes.OfflineReaderMemoryLimit,
-                        "The offline reader ran out of memory for " + operation + ": " + message,
-                        "Narrow the call (TiaProjectFile(structure), or TiaProjectFile(content) with a selector).",
-                        details: details);
+                        "The offline reader ran out of memory for " + operation
+                        + (options == null ? string.Empty : " (limit " + (options.MemoryLimitBytes / (1024 * 1024)) + " MB"
+                            + (run == null ? string.Empty : ", peak " + (run.PeakMemoryBytes / (1024 * 1024)) + " MB") + ")")
+                        + ": " + message,
+                        MemoryHint(),
+                        details: MemoryDetails(run, options, error));
                 case "INVALID_ARGUMENT":
                     return new TiaMcpException(
                         McpErrorCodes.InvalidArgument,

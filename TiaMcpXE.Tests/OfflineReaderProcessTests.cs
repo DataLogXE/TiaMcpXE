@@ -358,6 +358,14 @@ namespace TiaMcpXE.Tests
                     client.InvokeAsync("selfTest", null, Mode("allocate", ("megabytes", "2048")), TimeSpan.FromSeconds(60), CancellationToken.None));
 
                 Assert.AreEqual(McpErrorCodes.OfflineReaderMemoryLimit, error.Code, error.Message);
+                using (var details = JsonDocument.Parse(JsonSerializer.Serialize(error.Details)))
+                {
+                    Assert.AreEqual(256, details.RootElement.GetProperty("memoryLimitMb").GetInt64(), error.Message);
+                    Assert.IsTrue(details.RootElement.GetProperty("peakMemoryMb").GetInt64() > 0, "Peak in the details: " + details.RootElement);
+                    Assert.AreEqual(OfflineReaderMemorySettings.Variable, details.RootElement.GetProperty("variable").GetString());
+                }
+
+                StringAssert.Contains(error.Hint, OfflineReaderMemorySettings.Variable);
 
                 // Below the limit the same operation works.
                 var ok = await client.InvokeAsync("selfTest", null, Mode("allocate", ("megabytes", "32")), TimeSpan.FromSeconds(60), CancellationToken.None);

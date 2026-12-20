@@ -1,91 +1,90 @@
 # TiaMcpXE
 
-TiaMcpXE connects AI assistants to Siemens TIA Portal. It is a [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP) server that gives an MCP client, such as Claude Code or Cursor, the engineering functions of TIA Portal Openness:
-projects, hardware, networks, PLC software, HMI, libraries, user management and PLC simulation.
+MCP server for Siemens TIA Portal V19 to V21 and S7-1200/S7-1500 CPUs. Any MCP client on the same PC can engineer
+projects through TIA Portal Openness, and read project files and diagnose CPUs even without TIA Portal.
+Every call is shown in the TiaMcpXE window.
 
-The assistant works in the TIA Portal you have open, with your projects, while you watch every call in the TiaMcpXE
-window.
+> [!CAUTION]
+> **Early development stage (version 0.1). Use at your own risk:** unintended actions can cause serious damage to
+> equipment or injury to people. See [Disclaimer](#disclaimer).
 
-> TiaMcpXE is not affiliated with or endorsed by Siemens AG. Version 0.1 is a pre-release.
+## Features
 
-## Top 10 reasons
+### No TIA Portal needed
 
-1. **Reads projects without TIA Portal:** blocks, HMI and hardware straight from the project file or archive
-2. **Almost the whole Openness API:** 97.5 % of the V21 functional sections, kept there by a test
-3. **Talks to the CPU without TIA Portal:** data block values, watching, diagnostic buffer, alarms, program status
-4. **The full online cycle:** download, upload, online comparison, PLC simulation control
-5. **Complete HMI:** WinCC Unified and Classic with write access, screens rendered as SVG
-6. **Networks in detail:** subnets, IO systems, MRP, sync domains, I-device
-7. **Security and safety:** UMAC, safety administration, certificates, know-how protection
-8. **Teamwork:** Multiuser with sessions and commit, version control (VCI)
-9. **Robust:** one worker process per session, V19 to V21 side by side, long operations as jobs
-10. **Safe and guided:** online access only to allowed addresses, 62 prompts and 19 guides
+- **Online diagnostics on the CPU:** `TiaPlcOnline` connects directly to a real or simulated S7-1200 or S7-1500 CPU.
+  Operating state, diagnostic buffer, alarms, data block values and PLC tags, watching values, hardware and PROFINET
+  topology, program upload into files and the **program status** of a block (S7-1500 from firmware V2.5, blocks with
+  debug information). Writing values only with an explicit confirmation.
+- **Reading projects:** `TiaProjectFile` reads project and library files of V19 to V21, also archives: blocks, tags,
+  HMI screens, hardware, network and users. Search, cross references, comparison of project states and screens as SVG.
+  Read-only.
+- **PLC simulation:** `TiaPlcSim` controls S7-PLCSIM V21 instances (needs S7-PLCSIM V21).
 
-## Why TiaMcpXE
+### With TIA Portal installed
 
-- **Almost the whole Openness API.** 28 tools with 784 operations cover 97.5 % of the functional sections of the
-  TIA Portal Openness V21 manual (512 of 525). The remaining gaps and the deliberately left-out areas are listed in
-  [OpennessV21Coverage.tsv](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv), and a test keeps the coverage from falling.
-- **Built for AI assistants.** Each tool groups related operations and has a `help` operation. Unknown or missing
-  arguments are rejected with a clear message before TIA Portal is called. Tools carry the MCP hints read-only and
-  destructive, so clients can ask before changes. 62 prompts and 19 guide documents (MCP resources) describe complete workflows, for example
-  creating a PLC with network, I/O system and HMI connection.
-- **Isolated and robust.** Each TIA Portal session runs in its own worker process, which loads exactly one Openness
-  version. A hanging or crashing TIA Portal does not take the server down, several TIA Portal instances and versions
-  (V19, V20, V21) can be used side by side, and long operations such as compiling continue as jobs that the client
-  checks later.
-- **Reads projects without TIA Portal.** `TiaProjectFile` reads every object kind of the Openness tools (blocks, tags,
-  screens, HMI tags and alarms, text lists, library types, hardware, network, users) straight from the project file or
-  archive, also Unified faceplate types with their scripts, which Openness does not offer. The project stays loaded
-  between calls, so follow-up questions answer in milliseconds. It also draws screens and faceplates as SVG images
-  and returns LAD and FBD networks as SimaticML.
-- **Talks to the CPU without TIA Portal.** `TiaPlcOnline` connects directly to a real or simulated S7-1200 or S7-1500
-  CPU: operating state, blocks with source, data block values, PLC tags, watching values, diagnostic buffer, alarms,
-  hardware, PROFINET topology, program upload into files and program status of a block. It only reads, except
-  writing values and switching RUN or STOP, which each need an explicit confirmation in the call.
-- **Safe by default.**
-  - Online actions reach only the PLC addresses you allow with the Online access button of the window, and reading and
-    writing are allowed separately per address: **Read** covers going online, upload, online compare, reading values and
-    the reading `TiaPlcOnline` operations; **Write** covers download, writing values, RUN/STOP and loading snapshots or
-    start values into the CPU. The ticks are not saved, so every start of TiaMcpXE begins with nothing allowed.
-  - The HTTP endpoint listens on `127.0.0.1` only and refuses requests from web pages (Origin, Host and content-type
-    checks).
-  - The Siemens "Openness access" dialog is answered by you, not by the server.
-- **Transparent.** The window shows every call with arguments, result, duration and problems, per client and per TIA
-  instance. Call transcripts and a diagnostics package (logs of the last minutes in one ZIP file) make problems easy to
-  report. Passwords and other secrets are masked in logs.
+- Almost the whole Openness API: 512 of the 525 functional sections of the Openness V21 manual
+  ([coverage list](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv)). In total TiaMcpXE has 28 tools with 784 operations.
+- Creating and changing projects: hardware, networks, PLC software, WinCC Unified and Classic, libraries, UMAC, safety
+  administration, Multiuser Engineering and Version Control Interface; compile, download, upload and online comparison.
+- One worker process per TIA Portal session: several instances and versions side by side, long operations run as jobs.
+- 62 prompts and 19 guides for complete workflows.
 
 ## Requirements
 
-- Windows (x64) with .NET Framework 4.8
-- TIA Portal V19, V20 or V21 with TIA Portal Openness installed and licensed
-- The Windows user is a member of the local group **Siemens TIA Openness** (TiaMcpXE reports it when this is missing)
-- Optional: S7-PLCSIM V21 for `TiaPlcSim`
-- To build: .NET SDK 10
+- Windows x64 with .NET Framework 4.8. This is enough for `TiaPlcOnline` and `TiaProjectFile`.
+- For all other tools: TIA Portal V19, V20 or V21 (STEP 7 or WinCC). Openness is installed with it by default.
+  Without a version given, the newest installed version is used; `TIA_MCP_TIA_VERSION` (e.g. `20`) changes this
+  default.
+- For Openness, the Windows user is a member of the local group **Siemens TIA Openness** (takes effect after signing in
+  again).
 
-TiaMcpXE contains no Siemens software. It loads the Openness assemblies from the installed TIA Portal at run time and
-picks the newest installed version; the environment variable `TIA_MCP_TIA_VERSION` (e.g. `20`) selects another one.
+Optional:
 
-## Getting started
+| Product | Needed for |
+| --- | --- |
+| S7-PLCSIM V21 | `TiaPlcSim` (S7-1500 instances; S7-PLCSIM Advanced and older versions are not supported). Downloading a program into an instance needs TIA Portal. |
+| WinCC Unified / WinCC Basic, Comfort, Advanced | `TiaHmiUnified` / `TiaHmiClassic` |
+| WinCC Unified Runtime | Download of a Unified HMI to the local simulation |
+| STEP 7 Safety Basic or Advanced | Safety administration in `TiaProjectSecurity` |
+| Multiuser Engineering with a project server | `TiaMultiuser` |
+| HSP and GSD files | Hardware that is not in the standard catalog |
 
-1. Build the solution (see below) or create the installer, and start **TiaMcpXE** (`TiaMcpXE.UI.exe`; its window is titled
-   "TIA MCP Bridge").
-2. Open TIA Portal, or let the assistant start it.
-3. Connect your MCP client to `http://127.0.0.1:47124/mcp`. The button **Connect client…** in the TiaMcpXE window shows
-   the configuration for Cursor and the command for Claude Code:
+TiaMcpXE contains no Siemens software; it loads Openness and the S7-PLCSIM runtime from the installed products.
 
-   ```powershell
-   claude mcp add --transport http --scope local tia-mcp-xe http://127.0.0.1:47124/mcp
-   ```
+## Installation
 
-   `--scope local` registers the server only for you in the current project. Use `--scope user` for all your projects,
-   or `--scope project` to share it through `.mcp.json`; Claude Code asks you to approve such a server on the next start.
-   This repository already contains a matching [.mcp.json](.mcp.json) for Claude Code.
-4. When the server attaches to a TIA Portal instance, TIA Portal may show the Siemens "Openness access" dialog;
-   confirm it there.
+1. Run `TiaMcpXE-Setup-V*.exe` from [Releases](https://github.com/DataLogXE/TiaMcpXE/releases) (per-user, no
+   administrator rights).
+2. Start TiaMcpXE and click **Test TIA connection**. Confirm the Siemens dialog *Openness access* in TIA Portal.
 
-The ports can be changed in the window while the server is stopped, or with `--http-port` and `--tcp-port`.
+**Updates** in the window installs newer or older releases; settings and logs are kept.
+
+## Connecting a client
+
+TiaMcpXE is a standard MCP server with the transport Streamable HTTP at `http://127.0.0.1:47124/mcp`. Any MCP client
+that supports this transport and runs on the same PC can use it, for example a coding assistant, an IDE or an own
+application with an MCP SDK. Clients that only support stdio need an HTTP bridge. Clients that connect to servers
+through the internet (cloud connectors) cannot reach it, because the endpoint accepts local connections only.
+
+**Connect client…** in the settings (gear) shows ready-made configurations for two common clients:
+
+Claude Code ([install](https://code.claude.com/docs/en/setup)), in a terminal:
+
+```powershell
+claude mcp add --transport http --scope user tia-mcp-xe http://127.0.0.1:47124/mcp
+```
+
+`--scope user` registers it for all projects; the command shown by **Connect client…** uses `--scope local`
+(current project only).
+
+Cursor, in `%USERPROFILE%\.cursor\mcp.json`:
+
+```json
+{ "mcpServers": { "tia-mcp-xe": { "url": "http://127.0.0.1:47124/mcp" } } }
+```
+
+Other ports: start TiaMcpXE with `--http-port <port>` and `--tcp-port <port>` (default 47123, stdio adapter).
 
 ## Tools
 
@@ -100,97 +99,40 @@ The ports can be changed in the window while the server is stopped, or with `--h
 | Libraries | `TiaLibrary`, `TiaLibraryContent`, `TiaProjectLibrary` |
 | User management (UMAC) | `TiaUmacUser`, `TiaUmacRole`, `TiaUmacRight` |
 
-### Multiuser Engineering
+`operation: "help"` lists the operations of a tool. **Operations…** in the settings shows which operation works in
+which TIA Portal version.
 
-`TiaMultiuser` covers the Multiuser functions of TIA Portal Openness: project server connections, server groups and
-server projects, local and exclusive sessions, the server project view, the lock state, markings and commit. The
-guide `tia-mcp://docs/multiuser` describes the three ways of working (exclusive session, server project view,
-Multiuser local session). Two things stay with the user:
+Multiuser: Openness uses the login stored for the Windows user, so connect to the project server once in TIA Portal
+(per version) and save the login. Guide: `tia-mcp://docs/multiuser`.
 
-- **Login:** Openness uses the login stored by the Windows user. Connect to the project server once in the TIA Portal
-  user interface of every TIA Portal version you use and save the login.
-- **Allow list:** changes on a remote project server (add a project, create or delete sessions, open the server project,
-  commit) need the server ticked with the **Online access** button, tab *Project Server*. The ticks are cleared at
-  every start; reading needs no tick, and the local project server needs none.
+## Security
 
-- **Certificate:** the first server call of a TIA Portal version can show the Windows dialog *Confirm certificate*, also
-  for an instance without user interface; the call waits until it is answered. Check that it is the project server's own
-  certificate and confirm it once per version; waiting calls report the dialog in `blockedBy`.
-
-TIA Portal V19 has no server groups and cannot mark or unmark objects through Openness (TIA marks changed objects itself).
-Openness has no check-in for Multiuser local sessions and cannot delete server projects; do both in TIA Portal.
-
-Call any tool with `operation: "help"` for its operations and arguments. The button **Operations per version…** in the
-window shows which operation works in which installed TIA Portal version.
-
-## Building and testing
-
-```powershell
-dotnet build TiaMcpXE.slnx -c Release
-```
-
-```powershell
-dotnet test TiaMcpXE.Tests/TiaMcpXE.Tests.csproj -c Release
-```
-
-The unit tests do not need TIA Portal. Tests against a live TIA Portal are skipped when none is installed.
-
-| Project | Purpose |
-| --- | --- |
-| `TiaMcpXE.UI` | Windows application (WPF): MCP endpoint, activity view, settings |
-| `TiaMcpXE.Bridge` | MCP protocol, tool registry and the TIA Portal Openness operations |
-| `TiaMcpXE.Worker` | Worker process for one TIA Portal session |
-| `TiaMcpXE.OfflineReader` | Reads TIA Portal project files and connects to a CPU without TIA Portal (based on OpenPEData) |
-| `TiaMcpXE.SetupLauncher` | Installer wrapper, built only by `scripts/Pack-TiaMcpUI.ps1` |
-| `TiaMcpXE.Tests` | Unit tests (MSTest) |
-
-### Installer
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Pack-TiaMcpUI.ps1
-```
-
-The script publishes `TiaMcpXE.UI`, packs it with [Velopack](https://github.com/velopack/velopack) and creates
-`TiaMcpXE-Setup-V0-1-0.exe` (for version 0.1.0) in `artifacts\Releases`. To sign it, pass `-SignParams` with the signtool arguments
-or set `TIAMCP_SIGN_PARAMS`.
-
-### Updates
-
-The **Updates** button in the header lists the releases of the GitHub repository (`RepositoryUrl` in
-`TiaMcpXE.UI/TiaMcpXE.UI.csproj`) and installs the selected one with Velopack: a newer version, or an older one to go
-back. TiaMcpXE closes, the Velopack updater installs the release and starts TiaMcpXE again; settings and logs are kept.
-At startup TiaMcpXE checks once for a newer release and highlights the button. To publish a release, run the pack
-script with `-PublishGitHub` (token in `GITHUB_TOKEN`, needs write access to releases; `-Prerelease` for a
-pre-release):
-
-```powershell
-.\scripts\Pack-TiaMcpUI.ps1 -Version 0.2.0 -PublishGitHub
-```
-
-Each release carries its own Velopack feed (`releases.win.json` and the full `.nupkg`) plus `TiaMcpXE-Setup-V*.exe`
-for new installations.
-
-The GitHub Actions workflow `.github/workflows/release.yml` does the same on GitHub: set `<Version>` in
-`TiaMcpXE.UI/TiaMcpXE.UI.csproj`, then push a matching tag. A tag with a suffix (`v0.2.0-beta1`) becomes a pre-release.
-
-```powershell
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-The build needs no Siemens assemblies, so it runs on a GitHub-hosted Windows runner. To sign the setup there, add the
-repository secrets `SIGN_CERT_PFX_BASE64` (the `.pfx` file as Base64) and `SIGN_CERT_PASSWORD`.
+- Online actions reach only PLC addresses ticked under **Online access…**, with **Read** (go online, upload, compare,
+  read values) and **Write** (download, write values, RUN/STOP, load snapshots) allowed separately. Reading or changing a
+  remote project server needs a **Read**, **Write** or **Delete** tick under **Settings → Project servers…**, which lists the servers
+  of every installed TIA Portal version. Ticks are cleared at every start.
+- The endpoint listens on `127.0.0.1` only and refuses requests from web pages.
+- The *Openness access* dialog is answered by you, not by the server.
 
 ## Data and logs
 
-TiaMcpXE keeps its settings, logs and call transcripts in `%LOCALAPPDATA%\DataLogXE\TiaMcpXE`; the button **Open log
-folder** opens the logs. Log files are deleted after 14 days. Transcripts (`logs\transcripts`) record the arguments and
-the full results of every call, with secrets masked; set `TIA_MCP_TRANSCRIPTS=off` to switch them off. Nothing is sent anywhere by TiaMcpXE itself; what your MCP client does
-with the results is up to the client.
+Settings, logs and call transcripts are in `%LOCALAPPDATA%\DataLogXE\TiaMcpXE`. Logs are deleted after 14 days;
+secrets are masked. `TIA_MCP_TRANSCRIPTS=off` switches transcripts off. The export button of the activity list saves
+a diagnostics package (logs of the last hour as ZIP). Apart from the update check on GitHub, TiaMcpXE sends
+nothing anywhere.
+
+## Disclaimer
+
+TiaMcpXE is experimental software at an early stage of development. Functions, tools and their arguments can change
+at any time, and errors are to be expected. An AI assistant controls TIA Portal and, once you allow it, real CPUs
+through TiaMcpXE. It can make wrong decisions and carry out actions you did not intend. Machines may behave
+unexpectedly, causing serious damage to equipment or injury to people. You use TiaMcpXE entirely at your own risk.
+
+TiaMcpXE is provided "as is", without any warranty and without any liability, as far as the law allows (sections 6
+and 7 of the [license](LICENSE)). It is not affiliated with or endorsed by Siemens AG.
 
 ## License
 
-Copyright (c) 2026 DataLogXE. TiaMcpXE is licensed under the [Mozilla Public License 2.0](LICENSE). Third-party components and their licenses are
-listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
-
-Siemens, SIMATIC, TIA Portal and WinCC are trademarks of Siemens AG.
+Copyright (c) 2026 DataLogXE. [Mozilla Public License 2.0](LICENSE); third-party components in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Siemens, SIMATIC, TIA Portal and WinCC are trademarks of
+Siemens AG.

@@ -63,40 +63,6 @@
         <!-- Tint of a waiting row: the warning colour of the theme, light enough for the text boxes on it -->
         <SolidColorBrush x:Key="Brush.WaitingRow" Color="{Binding Color, Source={StaticResource Brush.Warning}}" Opacity="0.28" />
 
-        <!-- Tab of the dialog: text with an accent line under the selected tab -->
-        <Style x:Key="DialogTabStyle" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Line"
-                                Background="Transparent"
-                                BorderBrush="Transparent"
-                                BorderThickness="0,0,0,2"
-                                Padding="4,6,4,8"
-                                Margin="0,0,18,0">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource Brush.Hover}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <Style x:Key="CellTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Padding" Value="6,3" />
@@ -113,29 +79,7 @@
 
         <!-- On a small screen the content scrolls, Save and Cancel stay visible -->
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="22,12,22,22">
-            <!-- Two tabs: PLC addresses (Online access) and Multiuser project servers -->
-            <Border BorderBrush="{DynamicResource Brush.BorderSubtle}" BorderThickness="0,0,0,1" Margin="0,0,0,16">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="PlcTab"
-                                 GroupName="SafetyTabs"
-                                 Style="{StaticResource DialogTabStyle}"
-                                 IsChecked="True"
-                                 Checked="Tab_OnChecked"
-                                 AutomationProperties.Name="Online Access tab">
-                        <TextBlock Text="Online Access" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-                    </RadioButton>
-                    <RadioButton x:Name="ServerTab"
-                                 GroupName="SafetyTabs"
-                                 Style="{StaticResource DialogTabStyle}"
-                                 Checked="Tab_OnChecked"
-                                 AutomationProperties.Name="Project Server tab">
-                        <TextBlock Text="Project Server" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-                    </RadioButton>
-                </StackPanel>
-            </Border>
-            <!-- Both pages share one cell: the hidden page keeps its height, so the dialog does not jump between the tabs -->
-            <Grid>
+        <StackPanel Margin="22,18,22,22">
             <StackPanel x:Name="PlcPage">
             <!-- Allowed addresses (allow list). Automatic answers to TIA Portal dialogs are no UI settings. -->
             <TextBlock Text="Allowed PLC addresses" FontSize="15" FontWeight="SemiBold" />
@@ -306,110 +250,6 @@
             </StackPanel>
 
             </StackPanel>
-            <StackPanel x:Name="ServerPage" Visibility="Hidden">
-            <!-- Allowed Multiuser project servers (writing TiaMultiuser operations). -->
-            <TextBlock Text="Allowed project servers" FontSize="15" FontWeight="SemiBold" />
-            <TextBlock Margin="0,4,0,12"
-                       TextWrapping="Wrap"
-                       Foreground="{DynamicResource Brush.TextMuted}"
-                       FontSize="12"
-                       Text="Multiuser changes on a remote project server (add project, create or delete sessions, open the server project, commit) only for ticked servers. Reading needs no tick; the local project server is always allowed. Ticks reset when TiaMcpXE restarts." />
-            <Border BorderBrush="{DynamicResource Brush.BorderSubtle}"
-                    BorderThickness="1"
-                    CornerRadius="6">
-                <Grid>
-                <DataGrid x:Name="ServerGrid"
-                          SelectionChanged="ServerGrid_OnSelectionChanged"
-                          AutomationProperties.Name="Allowed project servers"
-                          AutoGenerateColumns="False"
-                          HeadersVisibility="Column"
-                          SelectionMode="Single"
-                          SelectionUnit="FullRow"
-                          CanUserAddRows="False"
-                          CanUserDeleteRows="False"
-                          CanUserReorderColumns="False"
-                          CanUserResizeColumns="True"
-                          CanUserSortColumns="False"
-                          GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="{DynamicResource Brush.BorderSubtle}"
-                          Background="Transparent"
-                          RowBackground="Transparent"
-                          Foreground="{DynamicResource Brush.Text}"
-                          BorderThickness="0"
-                          FontSize="12"
-                          MinHeight="110"
-                          MaxHeight="240"
-                          ColumnHeaderStyle="{StaticResource AddressHeaderStyle}"
-                          CellStyle="{StaticResource AddressCellStyle}">
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Allow" Width="64">
-                            <DataGridTemplateColumn.HeaderStyle>
-                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
-                                    <Setter Property="ToolTip" Value="Not saved: valid until TiaMcpXE closes." />
-                                </Style>
-                            </DataGridTemplateColumn.HeaderStyle>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <CheckBox IsChecked="{Binding Allow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              AutomationProperties.Name="Allow" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Server" Width="190">
-                            <DataGridTemplateColumn.HeaderStyle>
-                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
-                                    <Setter Property="ToolTip" Value="Host name with optional port, e.g. server.example or server.example:8735" />
-                                </Style>
-                            </DataGridTemplateColumn.HeaderStyle>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBox Text="{Binding Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             Style="{StaticResource CellTextBoxStyle}"
-                                             FontFamily="{StaticResource Font.Mono}"
-                                             AutomationProperties.Name="Project server host and port" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Description" Width="*">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBox Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             Style="{StaticResource CellTextBoxStyle}"
-                                             AutomationProperties.Name="Description" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-                <TextBlock x:Name="ServerEmptyHint"
-                           Text="No project servers yet, e.g. server.example:8735"
-                           FontSize="12"
-                           Foreground="{DynamicResource Brush.TextMuted}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           Margin="0,30,0,0"
-                           IsHitTestVisible="False" />
-                </Grid>
-            </Border>
-            <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
-                <Button Content="Add"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        MinWidth="90"
-                        AutomationProperties.Name="Add project server"
-                        Click="AddServerRow_OnClick" />
-                <Button x:Name="RemoveServerButton"
-                        Content="Remove"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Margin="8,0,0,0"
-                        MinWidth="90"
-                        IsEnabled="False"
-                        AutomationProperties.Name="Remove project server"
-                        Click="RemoveServerRow_OnClick" />
-            </StackPanel>
-            </StackPanel>
-            </Grid>
             <TextBlock x:Name="ValidationText"
                        Margin="0,8,0,0"
                        TextWrapping="Wrap"
@@ -426,11 +266,6 @@
                 BorderBrush="{DynamicResource Brush.BorderSubtle}"
                 BorderThickness="0,1,0,0">
             <Grid>
-            <TextBlock VerticalAlignment="Center" FontSize="12">
-                <Hyperlink x:Name="OpenFileLink"
-                           Foreground="{DynamicResource Brush.Link}"
-                           Click="OpenFile_OnClick">Show file</Hyperlink>
-            </TextBlock>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Cancel"
                         Style="{StaticResource SecondaryButtonStyle}"

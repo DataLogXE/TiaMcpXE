@@ -4,7 +4,6 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -16,8 +15,8 @@ using TiaMcpXE.Bridge;
 namespace TiaMcpXE.UI;
 
 /// <summary>
-/// Online access: edits the allow lists of PLC addresses (<see cref="AllowedTargetAddresses"/>) and of Multiuser project
-/// servers (<see cref="AllowedProjectServers"/>). Every PLC address has a Read and a Write tick, allowed separately
+/// Online access: edits the allow list of PLC addresses (<see cref="AllowedTargetAddresses"/>); the Multiuser project
+/// servers have their own dialog (<see cref="ProjectServersDialog"/>). Every PLC address has a Read and a Write tick, allowed separately
 /// (<see cref="AllowedTargetAddresses.OnlineAccess"/>). Entries and descriptions are saved to their files; the ticks stay
 /// in memory only, so they are cleared at every start of the app. Addresses that calls were refused for
 /// (<see cref="AllowedTargetAddresses.Requests"/>) are entered and marked, never ticked: allowing stays the decision of
@@ -27,8 +26,6 @@ namespace TiaMcpXE.UI;
 public partial class SafetySettingsDialog : Window
 {
     private readonly ObservableCollection<AllowedAddressRow> _rows = new();
-
-    private readonly ObservableCollection<AllowedAddressRow> _serverRows = new();
 
     public SafetySettingsDialog()
     {
@@ -58,31 +55,9 @@ public partial class SafetySettingsDialog : Window
             ShowValidation("Reading the allow list failed: " + ex.Message);
         }
 
-        var allowedServers = AllowedProjectServers.Allowed;
-        try
-        {
-            foreach (var entry in AllowedProjectServers.ReadFile())
-            {
-                _serverRows.Add(new AllowedAddressRow
-                {
-                    Address = entry.Address,
-                    Description = entry.Description,
-                    Allow = AllowedProjectServers.IsValidEntry(entry.Address)
-                        && allowedServers.Contains(AllowedProjectServers.Normalize(entry.Address), StringComparer.OrdinalIgnoreCase)
-                });
-            }
-        }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-        {
-            ShowValidation("Reading the project server list failed: " + ex.Message);
-        }
-
         AddRequests();
         AddressGrid.ItemsSource = _rows;
-        ServerGrid.ItemsSource = _serverRows;
-        OpenFileLink.ToolTip = AllowedTargetAddresses.FilePath;
         _rows.CollectionChanged += (s, e) => UpdateEmptyHint();
-        _serverRows.CollectionChanged += (s, e) => UpdateEmptyHint();
         UpdateEmptyHint();
     }
 
@@ -175,66 +150,10 @@ public partial class SafetySettingsDialog : Window
     private void UpdateEmptyHint()
     {
         EmptyHint.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ServerEmptyHint.Visibility = _serverRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>Shows the page of the selected tab; the other page stays hidden (not collapsed) and keeps the dialog height.</summary>
-    private void Tab_OnChecked(object sender, RoutedEventArgs e)
-    {
-        if (PlcPage == null || ServerPage == null)
-        {
-            return;
-        }
-
-        var servers = ServerTab.IsChecked == true;
-        PlcPage.Visibility = servers ? Visibility.Hidden : Visibility.Visible;
-        ServerPage.Visibility = servers ? Visibility.Visible : Visibility.Hidden;
-        OpenFileLink.ToolTip = servers ? AllowedProjectServers.FilePath : AllowedTargetAddresses.FilePath;
-    }
-
-    private void ServerGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        RemoveServerButton.IsEnabled = ServerGrid.SelectedItem is AllowedAddressRow;
-
-    private void AddServerRow_OnClick(object sender, RoutedEventArgs e)
-    {
-        var row = new AllowedAddressRow();
-        _serverRows.Add(row);
-        ServerGrid.SelectedItem = row;
-        ServerGrid.ScrollIntoView(row);
-    }
-
-    private void RemoveServerRow_OnClick(object sender, RoutedEventArgs e)
-    {
-        if (ServerGrid.SelectedItem is AllowedAddressRow row)
-        {
-            _serverRows.Remove(row);
-        }
     }
 
     private void AddressGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
         RemoveButton.IsEnabled = AddressGrid.SelectedItem is AllowedAddressRow;
-
-    private void OpenFile_OnClick(object sender, RoutedEventArgs e)
-    {
-        var path = ServerTab.IsChecked == true ? AllowedProjectServers.FilePath : AllowedTargetAddresses.FilePath;
-        try
-        {
-            if (File.Exists(path))
-            {
-                Process.Start("explorer.exe", "/select,\"" + path + "\"");
-            }
-            else
-            {
-                var folder = Path.GetDirectoryName(path);
-                Directory.CreateDirectory(folder);
-                Process.Start("explorer.exe", "\"" + folder + "\"");
-            }
-        }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
-        {
-            ShowValidation("Opening the folder failed: " + ex.Message);
-        }
-    }
 
     private void AddRow_OnClick(object sender, RoutedEventArgs e)
     {
@@ -259,28 +178,13 @@ public partial class SafetySettingsDialog : Window
         var invalid = rows.Where(r => !AllowedTargetAddresses.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
         if (invalid.Count > 0)
         {
-            PlcTab.IsChecked = true;
             ShowValidation("Not an IPv4 address or CIDR network: " + string.Join(", ", invalid));
-            return;
-        }
-
-        var servers = _serverRows.Where(r => !string.IsNullOrWhiteSpace(r.Address)).ToList();
-        var invalidServers = servers.Where(r => !AllowedProjectServers.IsValidEntry(r.Address)).Select(r => r.Address.Trim()).ToList();
-        if (invalidServers.Count > 0)
-        {
-            ServerTab.IsChecked = true;
-            ShowValidation("Not a host name with optional port (e.g. server.example:8735): " + string.Join(", ", invalidServers));
             return;
         }
 
         try
         {
             AllowedTargetAddresses.WriteFile(rows.Select(r => new AllowedTargetAddresses.Entry
-            {
-                Address = r.Address.Trim(),
-                Description = r.Description
-            }));
-            AllowedProjectServers.WriteFile(servers.Select(r => new AllowedTargetAddresses.Entry
             {
                 Address = r.Address.Trim(),
                 Description = r.Description
@@ -294,7 +198,6 @@ public partial class SafetySettingsDialog : Window
 
         // The ticks are never written to disk: they apply until TiaMcpXE ends.
         AllowedTargetAddresses.SetAllowed(rows.Where(r => r.Allow).Select(r => r.Address), rows.Where(r => r.Write).Select(r => r.Address));
-        AllowedProjectServers.SetAllowed(servers.Where(r => r.Allow).Select(r => r.Address));
 
         // Save answers every request: ticked rows are allowed, removed and unticked ones are declined. A later call
         // to a declined address is refused again and asks again.
@@ -311,7 +214,7 @@ public partial class SafetySettingsDialog : Window
 
 /// <summary>
 /// One row of the allow list grids. For a PLC address <see cref="Allow"/> is the Read tick and <see cref="Write"/> the
-/// Write tick; a project server has the Allow tick only.
+/// Write tick; a project server has Read (<see cref="Allow"/>), Write and Delete ticks.
 /// </summary>
 internal sealed class AllowedAddressRow : INotifyPropertyChanged
 {
@@ -346,6 +249,15 @@ internal sealed class AllowedAddressRow : INotifyPropertyChanged
             UpdateWaiting();
         }
     }
+
+    /// <summary>Delete tick of a project server: deleting local sessions on the server.</summary>
+    public bool Delete
+    {
+        get => _delete;
+        set => Set(ref _delete, value);
+    }
+
+    private bool _delete;
 
     /// <summary>A reading call was refused for this row's address.</summary>
     public bool NeedsRead { get; set; }
@@ -409,6 +321,15 @@ internal sealed class AllowedAddressRow : INotifyPropertyChanged
             _initialized = true;
         }
     }
+
+    /// <summary>The project server row was read from the connections of a TIA Portal instance (the row is marked).</summary>
+    public bool Discovered
+    {
+        get => _discovered;
+        set => Set(ref _discovered, value);
+    }
+
+    private bool _discovered;
 
     /// <summary>The user changed address or description of a suggested row, so it is kept even without a tick.</summary>
     public bool Edited { get; private set; }

@@ -716,6 +716,108 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>
+        /// UI action of the Online access dialog: reads the project server connections of every TIA Portal version, so the
+        /// user does not have to type them. Only reads; never ticks a server. First from the settings file of each version
+        /// (<see cref="ProjectServerSettingsFile"/>: no TIA Portal needed, also versions that do not run); a running instance
+        /// of a version whose file could not be read is asked through Openness (TiaPortal.ProjectServers). Without
+        /// <paramref name="attach"/> only instances that already have a session are asked (no Openness access dialog);
+        /// with it, the others are attached first, as a call of a client would.
+        /// </summary>
+        public async Task<ProjectServerScanResult> ScanProjectServersAsync(bool attach, CancellationToken cancellationToken = default)
+        {
+            var result = new ProjectServerScanResult();
+            var files = await Task.Run(() => ProjectServerSettingsFile.ReadAll(), cancellationToken).ConfigureAwait(false);
+            result.Servers.AddRange(files.Servers);
+            result.ReadVersions.AddRange(files.ReadVersions);
+            result.Errors.AddRange(files.Errors);
+            var readFromFile = new HashSet<string>(files.ReadVersions, StringComparer.OrdinalIgnoreCase);
+
+            // Openness only for running versions without a readable settings file: listing the processes in detail can
+            // start a discovery worker per version, which is not needed when every file was read.
+            try
+            {
+                if (TiaProcessDiscovery.List().All(p => p.VersionLabel != null && readFromFile.Contains(p.VersionLabel)))
+                {
+                    return result;
+                }
+            }
+            catch (System.Management.ManagementException ex)
+            {
+                Log("Listing TIA Portal processes for the project server list failed: " + ex.Message);
+            }
+
+            PruneDeadSessions();
+            List<TiaProcessSnapshot> processes;
+            try
+            {
+                processes = await ListProcessSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is OutOfMemoryException))
+            {
+                result.Errors.Add("Running TIA Portal instances: " + ex.Message);
+                return result;
+            }
+
+            var opennessVersions = new HashSet<string>(
+                TiaOpennessInstallPaths.GetInstalledInstallations().Select(i => i.VersionLabel),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var process in processes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SessionEntry entry;
+                lock (_gate)
+                {
+                    _sessions.TryGetValue(process.ProcessId, out entry);
+                }
+
+                var version = process.Version ?? "TIA Portal";
+                if (readFromFile.Contains(version))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (entry == null || entry.Ready.Task.Status != TaskStatus.RanToCompletion || entry.Bridge == null || !entry.Bridge.IsPortalConnected)
+                    {
+                        if (!opennessVersions.Contains(version))
+                        {
+                            // Load could never read it: say so instead of offering the button.
+                            result.Errors.Add(version + " (process " + process.ProcessId.ToString(CultureInfo.InvariantCulture)
+                                + "): TIA Portal " + version + " with Openness is not installed.");
+                            continue;
+                        }
+
+                        if (!attach)
+                        {
+                            result.NotAttached++;
+                            continue;
+                        }
+
+                        entry = await GetOrAttachAsync(process.ProcessId, "project server list", null).ConfigureAwait(false);
+                    }
+
+                    var list = await entry.Bridge.ExecuteMcpInstanceMethodAsync(
+                        TiaOpennessMultiuserOperations.MethodPrefix + "server.list",
+                        new Dictionary<string, string>(),
+                        cancellationToken,
+                        null).ConfigureAwait(false);
+                    result.Servers.AddRange(ProjectServerDiscovery.ParseServerList(list, version));
+                    if (!result.ReadVersions.Contains(version, StringComparer.OrdinalIgnoreCase))
+                    {
+                        result.ReadVersions.Add(version);
+                    }
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is OutOfMemoryException))
+                {
+                    result.Errors.Add(version + " (process " + process.ProcessId.ToString(CultureInfo.InvariantCulture) + "): " + ex.Message);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// UI action "Restart worker": ends the session of <paramref name="processId"/> (TIA Portal stays open)
         /// and keeps its clients bound, so their next call attaches again through a new worker. Refused while a call
         /// runs or waits on the instance, because ending a worker in the middle of an Openness call can leave the project

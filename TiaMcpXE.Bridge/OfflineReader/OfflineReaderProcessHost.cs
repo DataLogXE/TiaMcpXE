@@ -30,6 +30,9 @@ namespace TiaMcpXE.Bridge
         /// <summary>Memory limit of the process (Job Object); 0 sets none.</summary>
         public long MemoryLimitBytes { get; set; } = DefaultMemoryLimitBytes;
 
+        /// <summary>Where <see cref="MemoryLimitBytes"/> comes from (environment, default); for error details.</summary>
+        public string MemoryLimitSource { get; set; } = OfflineReaderMemoryLimit.SourceDefault;
+
         /// <summary>Largest accepted stdout; a larger output ends the process.</summary>
         public int MaxOutputBytes { get; set; } = DefaultMaxOutputBytes;
 

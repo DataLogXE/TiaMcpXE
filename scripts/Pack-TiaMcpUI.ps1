@@ -77,7 +77,7 @@ $VpkStagingDir = Join-Path $RepoRoot 'artifacts\_vpk-staging'
 $ReleasesDir = Join-Path $RepoRoot 'artifacts\Releases'
 $PayloadPath = Join-Path $RepoRoot 'TiaMcpXE.SetupLauncher\Embedded\SetupPayload.exe'
 $IconPath = Join-Path $RepoRoot 'TiaMcpXE.UI\Assets\app.ico'
-$VpkVersion = '1.2.0'
+$VpkVersion = '1.2.161'
 
 function Ensure-VpkTool {
     param([string]$ExpectedVersion)
@@ -113,6 +113,77 @@ function Find-SignTool {
         throw 'signtool.exe not found; install the Windows SDK or pass -SignToolPath.'
     }
     return $found.FullName
+}
+
+# Copies LICENSE.TXT and THIRD-PARTY-NOTICES.TXT of the .NET runtime pack named in the reader's deps.json into
+# <ReaderDir>\dotnet-runtime. The pack is looked up in the NuGet global packages folder and in the packs folder of the
+# .NET SDK.
+function Copy-DotNetRuntimeNotices {
+    param([string]$ReaderDir)
+
+    $depsPath = Join-Path $ReaderDir 'TiaMcpXE.OfflineReader.deps.json'
+    if (-not (Test-Path -LiteralPath $depsPath)) {
+        throw "OfflineReader publish did not produce: $depsPath"
+    }
+    $deps = [IO.File]::ReadAllText($depsPath) | ConvertFrom-Json
+    $packKey = @($deps.libraries.PSObject.Properties.Name |
+        Where-Object { $_ -like 'runtimepack.Microsoft.NETCore.App.Runtime.*/*' }) | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($packKey)) {
+        throw "No .NET runtime pack in $depsPath (is the reader still self-contained?)"
+    }
+    $packId, $packVersion = ($packKey -replace '^runtimepack\.', '') -split '/', 2
+
+    $roots = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:NUGET_PACKAGES)) {
+        $roots += Join-Path $env:NUGET_PACKAGES "$($packId.ToLowerInvariant())\$packVersion"
+    }
+    # A native command writing to stderr would stop Windows PowerShell 5.1 with 'Stop'.
+    $ErrorActionPreference = 'Continue'
+    $localsLine = @(dotnet nuget locals global-packages --list 2>$null) | Select-Object -First 1
+    if ($localsLine -match 'global-packages:\s*(.+)$') {
+        $roots += Join-Path $Matches[1].Trim() "$($packId.ToLowerInvariant())\$packVersion"
+    }
+    $roots += Join-Path $env:USERPROFILE ".nuget\packages\$($packId.ToLowerInvariant())\$packVersion"
+    $dotnetExe = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($dotnetExe) {
+        $roots += Join-Path (Split-Path -Parent $dotnetExe.Source) "packs\$packId\$packVersion"
+    }
+
+    $packDir = $roots | Where-Object {
+        (Test-Path -LiteralPath (Join-Path $_ 'LICENSE.TXT')) -and (Test-Path -LiteralPath (Join-Path $_ 'THIRD-PARTY-NOTICES.TXT'))
+    } | Select-Object -First 1
+    if (-not $packDir) {
+        throw "LICENSE.TXT and THIRD-PARTY-NOTICES.TXT of $packId $packVersion not found in: $($roots -join '; ')"
+    }
+
+    $targetDir = Join-Path $ReaderDir 'dotnet-runtime'
+    New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    foreach ($name in @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')) {
+        Copy-Item -LiteralPath (Join-Path $packDir $name) -Destination (Join-Path $targetDir $name) -Force
+    }
+    Write-Output "    .NET runtime notices: $packId $packVersion -> $targetDir"
+}
+
+function Assert-VelopackNoticesVersion {
+    param([string]$ProjectPath, [string]$ToolVersion, [string]$NoticesPath)
+
+    [xml]$proj = Get-Content -LiteralPath $ProjectPath -ErrorAction Stop
+    $packageVersion = @($proj.Project.ItemGroup.PackageReference | Where-Object { $_.Include -eq 'Velopack' } |
+        ForEach-Object { $_.Version }) | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($packageVersion)) {
+        throw "No PackageReference Velopack in $ProjectPath"
+    }
+    if ($packageVersion -ne $ToolVersion) {
+        throw "TiaMcpXE.UI.csproj uses Velopack $packageVersion, but this script installs vpk $ToolVersion. Use the same version in both."
+    }
+    if (-not (Test-Path -LiteralPath $NoticesPath)) {
+        throw "Not found: $NoticesPath"
+    }
+    $firstLine = Get-Content -LiteralPath $NoticesPath -TotalCount 1
+    if ($firstLine -notmatch '^Velopack (\S+):' -or $Matches[1] -ne $packageVersion) {
+        throw ("THIRD-PARTY-NOTICES-Velopack.txt is not for Velopack $packageVersion (first line: '$firstLine'). " +
+            "Regenerate it: GitHub Actions > Velopack notices > Run workflow, or scripts/velopack-notices/generate.sh.")
+    }
 }
 
 function Get-UiProjectVersion {
@@ -253,6 +324,11 @@ else {
     Write-Warning 'Code signing off: pass -SignParams or set TIAMCP_SIGN_PARAMS to sign the setup.'
 }
 
+# THIRD-PARTY-NOTICES-Velopack.txt lists the crates of one Velopack version (first line "Velopack <version>: ...").
+# The Velopack package, vpk and the notices must name the same version; after raising it, regenerate the notices with
+# the GitHub workflow "Velopack notices" (or scripts/velopack-notices/generate.sh).
+Assert-VelopackNoticesVersion -ProjectPath $UiProject -ToolVersion $VpkVersion -NoticesPath (Join-Path $RepoRoot 'THIRD-PARTY-NOTICES-Velopack.txt')
+
 Ensure-VpkTool -ExpectedVersion $VpkVersion
 
 Write-Output "==> Publishing TiaMcpXE.UI ($Configuration) -> $PublishDir"
@@ -286,6 +362,19 @@ foreach ($required in @('TiaMcpXE.OfflineReader.exe', 'OpenPEData.dll', 'diction
     $requiredPath = Join-Path $ReaderPublishDir $required
     if (-not (Test-Path -LiteralPath $requiredPath)) {
         throw "OfflineReader publish did not produce: $requiredPath"
+    }
+}
+
+# License texts of the .NET runtime that the reader brings along (self-contained): LICENSE.TXT (MIT) and
+# THIRD-PARTY-NOTICES.TXT (notices of the components included in the runtime) from the runtime pack that the publish
+# used, into OfflineReader\dotnet-runtime. THIRD-PARTY-NOTICES.txt of TiaMcpXE points there.
+Copy-DotNetRuntimeNotices -ReaderDir $ReaderPublishDir
+
+# Third-party notices that the setup must contain next to TiaMcpXE.UI.exe.
+foreach ($required in @('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Velopack.txt')) {
+    $requiredPath = Join-Path $PublishDir $required
+    if (-not (Test-Path -LiteralPath $requiredPath)) {
+        throw "UI publish did not produce: $requiredPath"
     }
 }
 

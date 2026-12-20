@@ -36,9 +36,9 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <StartupObject>TiaMcpXE.UI.Program</StartupObject>
-    <Version>0.1.4</Version>
-    <AssemblyVersion>0.1.4.0</AssemblyVersion>
-    <FileVersion>0.1.4.0</FileVersion>
+    <Version>0.1.5</Version>
+    <AssemblyVersion>0.1.5.0</AssemblyVersion>
+    <FileVersion>0.1.5.0</FileVersion>
     <!-- GitHub repository whose releases the update dialog lists and installs (Velopack feed per release);
          scripts\Pack-TiaMcpUI.ps1 -PublishGitHub uploads new releases there. -->
     <RepositoryUrl>https://github.com/DataLogXE/TiaMcpXE</RepositoryUrl>
@@ -58,11 +58,12 @@
     <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.txt" LogicalName="TiaMcpXE.THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" />
     <None Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\THIRD-PARTY-NOTICES-Velopack.txt" Link="THIRD-PARTY-NOTICES-Velopack.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="Velopack" Version="1.2.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <!-- Release builds in Visual Studio also create the Velopack setup via scripts\Pack-TiaMcpUI.ps1.

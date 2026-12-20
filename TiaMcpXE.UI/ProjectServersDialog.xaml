@@ -1,0 +1,273 @@
+<Window x:Class="TiaMcpXE.UI.ProjectServersDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Project servers"
+        Width="660"
+        MinWidth="500"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="{DynamicResource Brush.WindowBgSolid}"
+        Icon="pack://application:,,,/Assets/app_icon.png">
+    <Window.Resources>
+        <Style x:Key="AddressHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderSubtle}" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AddressCellStyle" TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="6,4">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </Trigger>
+                <!-- A project server read from TIA Portal and not saved yet. -->
+                <DataTrigger Binding="{Binding Discovered}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.DiscoveredRow}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+
+        <!-- Tint of a project server row read from TIA Portal: the accent colour of the theme -->
+        <SolidColorBrush x:Key="Brush.DiscoveredRow" Color="{StaticResource Color.Accent}" Opacity="0.18" />
+
+
+        <Style x:Key="CellTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- On a small screen the content scrolls, Save and Cancel stay visible -->
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="22,18,22,22">
+            <!-- Allowed Multiuser project servers (writing TiaMultiuser operations). -->
+            <TextBlock Text="Allowed project servers" FontSize="15" FontWeight="SemiBold" />
+            <TextBlock Margin="0,4,0,12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       FontSize="12"
+                       Text="Multiuser access only to ticked servers; Read, Write and Delete are allowed separately. The local server needs no tick. Ticks reset when TiaMcpXE restarts." />
+            <Border BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <Grid>
+                <DataGrid x:Name="ServerGrid"
+                          SelectionChanged="ServerGrid_OnSelectionChanged"
+                          AutomationProperties.Name="Allowed project servers"
+                          AutoGenerateColumns="False"
+                          HeadersVisibility="Column"
+                          SelectionMode="Single"
+                          SelectionUnit="FullRow"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserReorderColumns="False"
+                          CanUserResizeColumns="True"
+                          CanUserSortColumns="False"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="{DynamicResource Brush.BorderSubtle}"
+                          Background="Transparent"
+                          RowBackground="Transparent"
+                          Foreground="{DynamicResource Brush.Text}"
+                          BorderThickness="0"
+                          FontSize="12"
+                          MinHeight="110"
+                          MaxHeight="240"
+                          ColumnHeaderStyle="{StaticResource AddressHeaderStyle}"
+                          CellStyle="{StaticResource AddressCellStyle}">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Discovered}" Value="True">
+                                    <Setter Property="ToolTip" Value="{Binding RequestNote}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Read" Width="56">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Read: groups, server projects, lock state, sessions, markings; create a Multiuser session. Not saved: valid until TiaMcpXE closes." />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Allow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Read: groups, server projects, lock state, sessions, markings; create a Multiuser session."
+                                              ToolTipService.InitialShowDelay="300"
+                                              AutomationProperties.Name="Read" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Write" Width="56">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Write: add project, exclusive sessions, open the server project, mark, commit. Not saved: valid until TiaMcpXE closes." />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Write, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Write: add project, exclusive sessions, open the server project, mark, commit."
+                                              ToolTipService.InitialShowDelay="300"
+                                              AutomationProperties.Name="Write" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Delete" Width="60">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Delete: delete local sessions on the server. Not saved: valid until TiaMcpXE closes." />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Delete, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Delete: delete local sessions on the server."
+                                              ToolTipService.InitialShowDelay="300"
+                                              AutomationProperties.Name="Delete" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Server" Width="190">
+                            <DataGridTemplateColumn.HeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
+                                    <Setter Property="ToolTip" Value="Host name with optional port, e.g. server.example or server.example:8735" />
+                                </Style>
+                            </DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource CellTextBoxStyle}"
+                                             FontFamily="{StaticResource Font.Mono}"
+                                             AutomationProperties.Name="Project server host and port" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Description" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource CellTextBoxStyle}"
+                                             AutomationProperties.Name="Description" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="ServerEmptyHint"
+                           Text="No project servers, e.g. server.example:8735"
+                           FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="0,30,0,0"
+                           IsHitTestVisible="False" />
+                </Grid>
+            </Border>
+            <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                <Button Content="Add"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        MinWidth="90"
+                        AutomationProperties.Name="Add project server"
+                        Click="AddServerRow_OnClick" />
+                <Button x:Name="RemoveServerButton"
+                        Content="Remove"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        MinWidth="90"
+                        IsEnabled="False"
+                        AutomationProperties.Name="Remove project server"
+                        Click="RemoveServerRow_OnClick" />
+                <Button x:Name="LoadServersButton"
+                        Content="Load from TIA Portal"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        MinWidth="90"
+                        ToolTip="Reads the servers of every installed TIA Portal version"
+                        AutomationProperties.Name="Load project servers from TIA Portal"
+                        Click="LoadServers_OnClick" />
+            </StackPanel>
+            <TextBlock x:Name="ServerStatusText"
+                       Margin="0,8,0,0"
+                       TextWrapping="Wrap"
+                       FontSize="12"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       Visibility="Collapsed" />
+            <TextBlock x:Name="ValidationText"
+                       Margin="0,8,0,0"
+                       TextWrapping="Wrap"
+                       FontSize="12"
+                       Foreground="{DynamicResource Brush.Error}"
+                       Visibility="Collapsed" />
+        </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="1"
+                Padding="22,12"
+                Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.BorderSubtle}"
+                BorderThickness="0,1,0,0">
+            <Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsCancel="True"
+                        MinWidth="90" />
+                <Button Content="Save"
+                        Style="{StaticResource AccentButtonStyle}"
+                        IsDefault="True"
+                        Margin="8,0,0,0"
+                        MinWidth="90"
+                        Click="Save_OnClick" />
+            </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
