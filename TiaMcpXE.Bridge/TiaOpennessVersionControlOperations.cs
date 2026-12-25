@@ -12,7 +12,9 @@ using System.Reflection;
 namespace TiaMcpXE.Bridge
 {
     /// <summary>
-    /// Version Control Interface (VCI) of TIA Portal Openness V21: Project.GetService&lt;VersionControlInterface&gt;.
+    /// Version Control Interface (VCI) of TIA Portal Openness: Project.GetService&lt;VersionControlInterface&gt;.
+    /// V19 has another object model: Workspace.Mappings with WorkspaceMapping (LinkedProjectObject, RelativeWorkspacePath) and
+    /// the service IndividualObjectSynchronizationStatus (GetStatus, Synchronize, InitializeStatus). From V20 on:
     /// WorkspaceGroup with Workspaces (Create, Find, Delete, Name, RootPath) and user Groups; per workspace the
     /// MappedObjects (FileFormat, FileNameWithoutExtension, DirectoryPath, EngineeringObject, GetStatus, Synchronize, Delete),
     /// GetSupportedFileFormats, ExportObject and ConnectObject. Objects are PLC blocks, types, tag tables, watch tables,
@@ -145,7 +147,7 @@ namespace TiaMcpXE.Bridge
         private static object DeleteWorkspace(object portal, Type portalType, string projectKey, string name)
         {
             var workspace = RequireWorkspace(portal, portalType, projectKey, name, out _);
-            var mappings = Enumerate(Property(workspace, "MappedObjects")).Count();
+            var mappings = Enumerate(Mappings(workspace)).Count();
             Invoke(workspace, "Delete");
             return new { deleted = true, workspace = name.Trim(), mappingsRemoved = mappings, note = "The files in the workspace folder are kept." };
         }
@@ -155,7 +157,7 @@ namespace TiaMcpXE.Bridge
         private static object ListMappings(object portal, Type portalType, string projectKey, string name, bool withStatus)
         {
             var workspace = RequireWorkspace(portal, portalType, projectKey, name, out _);
-            var items = Enumerate(Property(workspace, "MappedObjects")).Select(m => DescribeMapping(m, withStatus)).ToList();
+            var items = Enumerate(Mappings(workspace)).Select(m => DescribeMapping(m, withStatus)).ToList();
             return new { workspace = name.Trim(), rootPath = (Property(workspace, "RootPath") as DirectoryInfo)?.FullName, count = items.Count, mappings = items };
         }
 
@@ -171,6 +173,11 @@ namespace TiaMcpXE.Bridge
             }
 
             var target = selector.Resolve(portal, portalType, projectKey);
+            if (IsV19Model(workspace))
+            {
+                return MapObjectV19(workspace, name, rootPath, target, selector, relativeDirectory, fileName, format, action);
+            }
+
             var formats = Enumerate(Invoke(workspace, "GetSupportedFileFormats", target)).Select(f => f?.ToString()).Where(f => f != null).ToList();
             if (formats.Count == 0)
             {
@@ -210,6 +217,80 @@ namespace TiaMcpXE.Bridge
             };
         }
 
+        // ----- V19 object model -------------------------------------------------------------------------------------
+
+        private static bool IsV19Model(object workspace)
+        {
+            return workspace.GetType().GetProperty("MappedObjects") == null && workspace.GetType().GetProperty("Mappings") != null;
+        }
+
+        private static object Mappings(object workspace)
+        {
+            return Property(workspace, IsV19Model(workspace) ? "Mappings" : "MappedObjects");
+        }
+
+        private static object LinkedObject(object mapping)
+        {
+            return TryProperty(mapping, "EngineeringObject") ?? TryProperty(mapping, "LinkedProjectObject");
+        }
+
+        /// <summary>The object with GetStatus and Synchronize: the mapping itself, in V19 its service.</summary>
+        private static object StatusOwner(object mapping)
+        {
+            return mapping.GetType().GetMethod("GetStatus", Type.EmptyTypes) != null
+                ? mapping
+                : MappingService(mapping, "IndividualObjectSynchronizationStatus") ?? mapping;
+        }
+
+        /// <summary>V19: WorkspaceMappingComposition.Create(relativePath, object), then Synchronize writes the SimaticML file.</summary>
+        private static object MapObjectV19(
+            object workspace, string name, DirectoryInfo rootPath, object target, ObjectSelector selector, string relativeDirectory,
+            string fileName, string format, string action)
+        {
+            const string Format = "SimaticML";
+            if (!string.IsNullOrWhiteSpace(format) && !string.Equals(format.Trim(), Format, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion, "Format '" + format.Trim() + "' needs TIA Portal V20 or newer; V19 writes " + Format + ".");
+            }
+
+            var file = string.IsNullOrWhiteSpace(fileName) ? selector.Name : fileName.Trim();
+            var relative = Path.Combine(NormalizeRelativeDirectory(relativeDirectory).TrimStart('\\'), file + ".xml");
+            var full = Path.Combine(rootPath.FullName, relative);
+            var export = action == "ExportObject";
+            if (!export && !File.Exists(full))
+            {
+                throw new TiaMcpException(McpErrorCodes.NotFound, "existingFiles is true, but the file does not exist: " + full + ".");
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            var mapping = Invoke(Mappings(workspace), "Create", relative, target);
+            if (export)
+            {
+                try
+                {
+                    var modeType = FindType(VciNamespace + "SynchronizationMode");
+                    Invoke(StatusOwner(mapping), "Synchronize", Enum.Parse(modeType, "ProjectToWorkspace"));
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
+                {
+                    // A mapping without its file would only look like a success.
+                    Invoke(mapping, "Delete");
+                    throw;
+                }
+            }
+
+            return new
+            {
+                mapped = true,
+                action = export ? "exported" : "connected",
+                workspace = name.Trim(),
+                format = Format,
+                formats = new[] { Format },
+                mapping = DescribeMapping(mapping, withStatus: true),
+                rootPath = rootPath.FullName
+            };
+        }
+
         private static object Synchronize(object portal, Type portalType, string projectKey, string name, ObjectSelector selector, string direction)
         {
             var workspace = RequireWorkspace(portal, portalType, projectKey, name, out _);
@@ -218,14 +299,14 @@ namespace TiaMcpXE.Bridge
                 ?? throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion, "SynchronizationMode is not available in this Openness version.");
             var mode = Enum.Parse(modeType, modeName);
             var mappings = selector == null
-                ? Enumerate(Property(workspace, "MappedObjects")).ToList()
+                ? Enumerate(Mappings(workspace)).ToList()
                 : new List<object> { RequireMapping(workspace, selector.Resolve(portal, portalType, projectKey), selector) };
             var results = new List<object>();
             var failed = 0;
             for (var i = 0; i < mappings.Count; i++)
             {
                 var mapping = mappings[i];
-                var label = DescribeEngineeringObject(Property(mapping, "EngineeringObject"));
+                var label = DescribeEngineeringObject(LinkedObject(mapping));
                 TiaMcpCallContext.ReportProgress(i, mappings.Count, label);
                 if (TiaMcpCallContext.StopRequested())
                 {
@@ -241,7 +322,7 @@ namespace TiaMcpXE.Bridge
 
                 try
                 {
-                    Invoke(mapping, "Synchronize", mode);
+                    Invoke(StatusOwner(mapping), "Synchronize", mode);
                     results.Add(new { @object = label, status = "ok", compare = CompareState(mapping) });
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
@@ -283,7 +364,8 @@ namespace TiaMcpXE.Bridge
             var mapping = RequireMapping(workspace, selector.Resolve(portal, portalType, projectKey), selector);
             var before = CompareState(mapping);
             var service = MappingService(mapping, "IndividualObjectSynchronizationStatus")
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "This mapping offers no IndividualObjectSynchronizationStatus service.");
+                ?? throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion, "Only the VCI of TIA Portal V19 can set the status of a mapping; V20 and newer have no such call.",
+                    "From V20 on the state follows from the files: TiaVersionControl(sync) brings both sides together.");
             Invoke(service, "InitializeStatus");
             return new { initialized = true, workspace = name.Trim(), @object = selector.Describe(), statusBefore = before, status = CompareState(mapping) };
         }
@@ -519,7 +601,7 @@ namespace TiaMcpXE.Bridge
 
         private static object RequireMapping(object workspace, object target, ObjectSelector selector)
         {
-            return Invoke(Property(workspace, "MappedObjects"), "Find", target)
+            return Invoke(Mappings(workspace), "Find", target)
                 ?? throw new TiaMcpException(McpErrorCodes.NotFound, selector.Describe() + " is not mapped in this VCI workspace.",
                     "TiaVersionControl(mappingList) shows the mapped objects; map one with TiaVersionControl(objectExport).");
         }
@@ -533,19 +615,22 @@ namespace TiaMcpXE.Bridge
                 rootPath = (TryProperty(workspace, "RootPath") as DirectoryInfo)?.FullName,
                 language = (TryProperty(workspace, "WorkspaceLanguage") as CultureInfo)?.Name,
                 globalLibraryPath = (TryProperty(workspace, "GlobalLibraryPath") as FileInfo)?.FullName,
-                mappingCount = Enumerate(TryProperty(workspace, "MappedObjects")).Count()
+                mappingCount = Enumerate(Mappings(workspace)).Count()
             };
         }
 
         private static object DescribeMapping(object mapping, bool withStatus)
         {
             var directory = TryProperty(mapping, "DirectoryPath") as DirectoryInfo;
+            var relativeV19 = TryProperty(mapping, "RelativeWorkspacePath")?.ToString();
             return new
             {
-                @object = DescribeEngineeringObject(TryProperty(mapping, "EngineeringObject")),
-                fileName = TryProperty(mapping, "FileNameWithoutExtension")?.ToString(),
-                fileFormat = TryProperty(mapping, "FileFormat")?.ToString(),
-                directory = directory?.FullName,
+                @object = DescribeEngineeringObject(LinkedObject(mapping)),
+                fileName = relativeV19 != null ? Path.GetFileNameWithoutExtension(relativeV19) : TryProperty(mapping, "FileNameWithoutExtension")?.ToString(),
+                fileFormat = relativeV19 != null ? "SimaticML" : TryProperty(mapping, "FileFormat")?.ToString(),
+                directory = relativeV19 != null
+                    ? Path.GetDirectoryName(Path.Combine((TryProperty(TryProperty(TryProperty(mapping, "Parent"), "Parent") ?? TryProperty(mapping, "Parent"), "RootPath") as DirectoryInfo)?.FullName ?? string.Empty, relativeV19.TrimStart('\\')))
+                    : directory?.FullName,
                 status = withStatus ? CompareState(mapping) : null,
                 childStatus = withStatus ? ChildState(mapping) : null
             };
@@ -556,7 +641,7 @@ namespace TiaMcpXE.Bridge
         {
             try
             {
-                var result = Invoke(mapping, "GetStatus");
+                var result = Invoke(StatusOwner(mapping), "GetStatus");
                 return (TryProperty(result, "CompareState") ?? TryProperty(result, "State") ?? result)?.ToString();
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))

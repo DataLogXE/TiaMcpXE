@@ -32,6 +32,7 @@ internal static class SelfTest
                 {
                     ["echo"] = request.Text("text"),
                     ["processId"] = Environment.ProcessId,
+                    ["processStarted"] = System.Diagnostics.Process.GetCurrentProcess().StartTime.Ticks,
                     ["payload"] = new string('x', (int)(request.Number("size") ?? 0))
                 };
             case "sleep":
@@ -99,10 +100,10 @@ internal static class SelfTest
                     var selector = ReaderOnline.BlockSelector.Parse(request.Text("block")!);
                     var sampleBlocks = new[]
                     {
-                        new OpenPEData.Online.OnlineBlock("OB", 1, "Main", null),
-                        new OpenPEData.Online.OnlineBlock("FB", 12, "Motor", null),
-                        new OpenPEData.Online.OnlineBlock("FB", 13, "MotorGroup", null),
-                        new OpenPEData.Online.OnlineBlock("DB", 5, "Data", null)
+                        new OpenPEData.Online.S7CommPlus.OnlineBlock("OB", 1, "Main", null),
+                        new OpenPEData.Online.S7CommPlus.OnlineBlock("FB", 12, "Motor", null),
+                        new OpenPEData.Online.S7CommPlus.OnlineBlock("FB", 13, "MotorGroup", null),
+                        new OpenPEData.Online.S7CommPlus.OnlineBlock("DB", 5, "Data", null)
                     };
                     parsed["blocks"] = new JsonArray(sampleBlocks.Where(selector.Matches).Select(b => (JsonNode)(b.Type + b.Number)).ToArray());
                     var missing = selector.Missing(sampleBlocks).ToList();
@@ -114,6 +115,23 @@ internal static class SelfTest
                 if (request.Text("text") != null)
                 {
                     parsed["printable"] = ReaderOnline.Printable(request.Text("text"));
+                }
+
+                if (request.Text("character") != null)
+                {
+                    parsed["character"] = ReaderOnline.CharacterForWriting(request.Text("character")!, request.Text("dataType"));
+                }
+
+                if (request.Text("stateChange") != null)
+                {
+                    parsed["stateChange"] = ReaderOnline.StateChangeText(
+                        "CPU info: Communication initiated request: WARM RESTART", new[] { request.Text("stateChange")! });
+                }
+
+                if (request.Text("seconds") != null)
+                {
+                    parsed["newestFirst"] = new JsonArray(ReaderOnline.NewestFirst(
+                        request.Text("seconds")!.Split(',').Select(int.Parse), s => new DateTime(2020, 1, 1).AddSeconds(s)).Select(s => (JsonNode)s).ToArray());
                 }
 
                 return parsed;

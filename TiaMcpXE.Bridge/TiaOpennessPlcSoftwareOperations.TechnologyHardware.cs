@@ -148,7 +148,18 @@ namespace TiaMcpXE.Bridge
                     + "outputAddress (bit addresses), address, dbMember or plcTag.");
             }
 
-            InvokeConnect(selected.Value, arguments, usedOverload);
+            try
+            {
+                InvokeConnect(selected.Value, arguments, usedOverload);
+            }
+            catch (Exception ex) when (!string.IsNullOrWhiteSpace(target.PlcTag) && string.Equals(selected.Key, "actor", StringComparison.OrdinalIgnoreCase)
+                && !(ex is OutOfMemoryException))
+            {
+                throw new TiaMcpException(McpErrorCodes.OpennessError, TiaOpennessPlcSoftwareOperations.DescribeError(ex),
+                    "A PLC tag drives an analog drive only: set the parameter Actor.Type to 0 (analog) with TiaPlcSoftware(parameterSet) first; "
+                    + "the default 1 is PROFIdrive, which needs a telegram (deviceItem).");
+            }
+
             return new
             {
                 connected = true,

@@ -46,12 +46,7 @@ namespace TiaMcpXE.Bridge
 
             var umac = ResolveUmacConfigurator(engineeringAssembly, tiaPortalInstance, tiaPortalType, projectKey);
             var comp = RequireProperty(umac, "EngineeringFunctionRights");
-            var right = InvokeFind(comp, functionRightKey.Trim());
-            if (right == null)
-            {
-                throw new InvalidOperationException("Engineering function right not found: " + functionRightKey);
-            }
-
+            var right = FindEngineeringFunctionRight(comp, functionRightKey);
             return new
             {
                 name = TiaOpennessProjectOperations.GetStringProperty(right, "Name"),
@@ -76,11 +71,7 @@ namespace TiaMcpXE.Bridge
 
             var umac = ResolveUmacConfigurator(engineeringAssembly, tiaPortalInstance, tiaPortalType, projectKey);
             var comp = RequireProperty(umac, "EngineeringFunctionRights");
-            var right = InvokeFind(comp, (functionRightKey ?? string.Empty).Trim());
-            if (right == null)
-            {
-                throw new InvalidOperationException("Engineering function right not found: " + functionRightKey);
-            }
+            var right = FindEngineeringFunctionRight(comp, functionRightKey);
 
             var coerced = CoerceAttributeValue(valueRaw);
             InvokeSetAttribute(right, attributeName.Trim(), coerced);
@@ -511,8 +502,18 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         private static object FindDeviceFunctionRight(object umacDevice, string functionRightKey)
         {
+            return FindFunctionRight(RequireProperty(umacDevice, "AvailableDeviceFunctionRights"), functionRightKey, "Device", "deviceList");
+        }
+
+        /// <summary>EngineeringFunctionRights.Find knows only the identifier; the display name is matched here.</summary>
+        internal static object FindEngineeringFunctionRight(object engineeringFunctionRights, string functionRightKey)
+        {
+            return FindFunctionRight(engineeringFunctionRights, functionRightKey, "Engineering", "engineeringList");
+        }
+
+        private static object FindFunctionRight(object assoc, string functionRightKey, string label, string listOperation)
+        {
             var key = (functionRightKey ?? string.Empty).Trim();
-            var assoc = RequireProperty(umacDevice, "AvailableDeviceFunctionRights");
             var right = key.Length == 0 ? null : InvokeFind(assoc, key);
             if (right != null)
             {
@@ -537,9 +538,9 @@ namespace TiaMcpXE.Bridge
             throw new TiaMcpException(
                 McpErrorCodes.NotFound,
                 byName.Count > 1
-                    ? "Device function right '" + key + "' is ambiguous; pass its identifier."
-                    : "Device function right not found: " + key + "." + (similar.Count > 0 ? " Similar: " + string.Join(", ", similar) + "." : string.Empty),
-                "TiaUmacRight(deviceList) lists name and identifier of every device function right; both are accepted.");
+                    ? label + " function right '" + key + "' is ambiguous; pass its identifier."
+                    : label + " function right not found: " + key + "." + (similar.Count > 0 ? " Similar: " + string.Join(", ", similar) + "." : string.Empty),
+                "TiaUmacRight(" + listOperation + ") lists name and identifier of every " + label.ToLowerInvariant() + " function right; both are accepted.");
         }
         private static void InvokeCustomRoleAssignOrUnassignDeviceFunctionRight(
             object customRole,
@@ -954,10 +955,11 @@ namespace TiaMcpXE.Bridge
                 return new { active = false };
             }
 
+            // The user object stays after DeactivateAnonymousUser; only its IsActive tells the state.
             var rolesAssoc = RequireProperty(anonymousUser, "Roles");
             return new
             {
-                active = true,
+                active = GetBoolProperty(anonymousUser, "IsActive") ?? true,
                 user = SummarizeProjectUser(anonymousUser),
                 roleCount = EnumerateRoles(rolesAssoc).Count
             };

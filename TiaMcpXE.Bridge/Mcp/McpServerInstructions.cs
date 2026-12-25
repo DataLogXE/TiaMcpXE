@@ -123,6 +123,7 @@ namespace TiaMcpXE.Bridge
             HmiClassicResourceUri,
             ProjectFileResourceUri,
             PlcOnlineResourceUri,
+            Step7ProjectResourceUri,
             MultiuserResourceUri
         };
 
@@ -202,7 +203,11 @@ namespace TiaMcpXE.Bridge
                 DocResource(
                     PlcOnlineResourceUri,
                     "CPU without TIA Portal",
-                    "TiaPlcOnline: connect to an S7-1200/1500 by IP address; status, blocks, values, watch, diagnostics, upload, program status; naming of blocks and variables, sequences, errors"),
+                    "TiaPlcOnline: connect to an S7-1200/1500 or S7-300/400 by IP address; status, blocks, values, watch, diagnostics, upload, program status; naming of blocks and variables, sequences, errors"),
+                DocResource(
+                    Step7ProjectResourceUri,
+                    "STEP 7 V5 projects",
+                    "TiaStep7Project: read S7-300/400 projects (.s7p, .s7l, .zip) without STEP 7; blocks, symbols, sources, hardware, networks; with TiaPlcOnline protocol s7comm"),
                 DocResource(
                     MultiuserResourceUri,
                     "Multiuser Engineering",
@@ -349,6 +354,11 @@ namespace TiaMcpXE.Bridge
             if (string.Equals(uri, PlcOnlineResourceUri, StringComparison.Ordinal))
             {
                 return PlcOnlineGuideMarkdown;
+            }
+
+            if (string.Equals(uri, Step7ProjectResourceUri, StringComparison.Ordinal))
+            {
+                return Step7ProjectGuideMarkdown;
             }
 
             if (string.Equals(uri, MultiuserResourceUri, StringComparison.Ordinal))
@@ -627,7 +637,8 @@ namespace TiaMcpXE.Bridge
             + "instance and while TIA Portal is busy: structure, content, search, xref, programInfo (memory), compare. "
             + "Guide: **" + ProjectFileResourceUri + "**.\r\n"
             + "- A CPU without a project? **TiaPlcOnline** reads state, blocks, values and the diagnostic buffer by IP address "
-            + "(start with **TiaPlcOnline(status)**). Guide: **" + PlcOnlineResourceUri + "**.\r\n\r\n"
+            + "(start with **TiaPlcOnline(status)**). Guide: **" + PlcOnlineResourceUri + "**.\r\n"
+            + "- A STEP 7 V5 project (.s7p, S7-300/400)? **TiaStep7Project(overview)** reads it without STEP 7. Guide: **" + Step7ProjectResourceUri + "**.\r\n\r\n"
             + "### 3 Add hardware (optional)\r\n"
             + "- **TiaDevice(create)** with **orderNumber** + **firmwareVersion** or full **deviceType** id.\r\n"
             + "- **TiaDevice(list)** / **TiaDevice(getDetails)** for station names and DeviceItem tree.\r\n\r\n"

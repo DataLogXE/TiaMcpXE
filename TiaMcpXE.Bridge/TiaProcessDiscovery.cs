@@ -132,12 +132,15 @@ namespace TiaMcpXE.Bridge
                     using (item)
                     {
                         var created = item["CreationDate"] as string;
+                        var processId = Convert.ToInt32(item["ProcessId"], CultureInfo.InvariantCulture);
                         result.Add(new RawProcess
                         {
-                            ProcessId = Convert.ToInt32(item["ProcessId"], CultureInfo.InvariantCulture),
+                            ProcessId = processId,
                             ParentProcessId = Convert.ToInt32(item["ParentProcessId"], CultureInfo.InvariantCulture),
                             CommandLine = item["CommandLine"] as string,
-                            ExecutablePath = item["ExecutablePath"] as string,
+                            // WMI leaves the path out for a process with higher rights; without it the version is unknown
+                            // and the session would get the Openness of the default version.
+                            ExecutablePath = item["ExecutablePath"] as string ?? ProcessLiveness.ExecutablePath(processId),
                             StartTime = string.IsNullOrEmpty(created) ? (DateTime?)null : ManagementDateTimeConverter.ToDateTime(created)
                         });
                     }

@@ -16,7 +16,7 @@ namespace TiaMcpXE.UI;
 
 /// <summary>
 /// Project servers (settings menu): edits the allow list of Multiuser project servers (<see cref="AllowedProjectServers"/>),
-/// with a Read, a Write and a Delete tick per server. Entries and descriptions are saved to the file; the ticks stay
+/// with a Read and a Write tick per server. Entries and descriptions are saved to the file; the ticks stay
 /// in memory only, so they are cleared at every start of the app. The connections of every TIA Portal version are read
 /// (<see cref="TiaSessionRouter.ScanProjectServersAsync"/>: settings files, else running instances) and added unticked and
 /// marked, one row per host:port.
@@ -43,7 +43,6 @@ public partial class ProjectServersDialog : Window
 
         var allowedRead = AllowedProjectServers.Allowed;
         var allowedWrite = AllowedProjectServers.AllowedWrite;
-        var allowedDelete = AllowedProjectServers.AllowedDelete;
         try
         {
             foreach (var entry in AllowedProjectServers.ReadFile())
@@ -55,9 +54,7 @@ public partial class ProjectServersDialog : Window
                     Allow = AllowedProjectServers.IsValidEntry(entry.Address)
                         && allowedRead.Contains(AllowedProjectServers.Normalize(entry.Address), StringComparer.OrdinalIgnoreCase),
                     Write = AllowedProjectServers.IsValidEntry(entry.Address)
-                        && allowedWrite.Contains(AllowedProjectServers.Normalize(entry.Address), StringComparer.OrdinalIgnoreCase),
-                    Delete = AllowedProjectServers.IsValidEntry(entry.Address)
-                        && allowedDelete.Contains(AllowedProjectServers.Normalize(entry.Address), StringComparer.OrdinalIgnoreCase)
+                        && allowedWrite.Contains(AllowedProjectServers.Normalize(entry.Address), StringComparer.OrdinalIgnoreCase)
                 });
             }
         }
@@ -229,8 +226,7 @@ public partial class ProjectServersDialog : Window
         // The ticks are never written to disk: they apply until TiaMcpXE ends.
         AllowedProjectServers.SetAllowed(
             servers.Where(r => r.Allow).Select(r => r.Address),
-            servers.Where(r => r.Write).Select(r => r.Address),
-            servers.Where(r => r.Delete).Select(r => r.Address));
+            servers.Where(r => r.Write).Select(r => r.Address));
         DialogResult = true;
     }
 

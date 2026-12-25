@@ -210,10 +210,26 @@ namespace TiaMcpXE.Bridge
             }
 
             var channel = matches[0];
+            var interruptBlocks = TakeInterruptBlockNames(attributes)
+                .Select(pair => (pair.Key, Name: pair.Value, Block: ResolveInterruptBlock(project, portalType, deviceKey, pair.Value)))
+                .ToList();
             return RunFeatureWrite(portal, project, "Set channel attributes", () =>
             {
                 var rejected = false;
                 var results = ApplyDeviceItemAttributeWrites(channel, attributes, ref rejected);
+                foreach (var (name, blockName, block) in interruptBlocks)
+                {
+                    if (WritesAreDiscarded(rejected))
+                    {
+                        results.Add(new { name, ok = false, value = (object)null, error = WriteSkippedAfterRejectedWrite });
+                        continue;
+                    }
+
+                    var ok = TiaOpennessProjectOperations.TryInvokeAnyCatching(channel, "SetAttribute", out _, out var error, name, block);
+                    rejected = rejected || !ok;
+                    results.Add(new { name, ok, value = (object)blockName, error = ok ? null : error ?? "SetAttribute(string,object) failed" });
+                }
+
                 return new
                 {
                     deviceItemPath = ownerPath,
@@ -224,6 +240,67 @@ namespace TiaMcpXE.Bridge
                     summary = "Attributes ok/fail: " + results.Count(ResultRowIsOk) + "/" + results.Count(r => !ResultRowIsOk(r)) + "."
                 };
             });
+        }
+
+        /// <summary>
+        /// Takes the attributes that link a hardware interrupt to its OB (HardwareInterrupt...Interrupt, e.g.
+        /// HardwareInterruptRisingEdgeInterrupt) out of <paramref name="attributes"/>. Openness wants the OB object there.
+        /// </summary>
+        internal static List<KeyValuePair<string, string>> TakeInterruptBlockNames(JsonObject attributes)
+        {
+            var names = attributes
+                .Where(p => p.Key.StartsWith("HardwareInterrupt", StringComparison.Ordinal)
+                    && p.Key.EndsWith("Interrupt", StringComparison.Ordinal)
+                    && p.Key.Length > "HardwareInterrupt".Length
+                    && p.Value is JsonValue value
+                    && value.TryGetValue<string>(out var text)
+                    && !string.IsNullOrWhiteSpace(text))
+                .Select(p => new KeyValuePair<string, string>(p.Key, p.Value.GetValue<string>().Trim()))
+                .ToList();
+            foreach (var pair in names)
+            {
+                attributes.Remove(pair.Key);
+            }
+
+            return names;
+        }
+
+        /// <summary>OB by name in the PLC of the module's station, or by "station/OB" for a module of a distributed station.</summary>
+        private static object ResolveInterruptBlock(object project, Type portalType, string deviceKey, string blockName)
+        {
+            object Find(string station, string name)
+            {
+                if (!TiaOpennessDeviceOperations.TryFindDeviceInProject(project, station, out var device, out _))
+                {
+                    return null;
+                }
+
+                object software;
+                try
+                {
+                    software = TiaOpennessPlcSoftwareOperations.FindPlcSoftwareOnStation(device, station, portalType);
+                }
+                catch (TiaMcpException ex) when (ex.Code == McpErrorCodes.NoPlcSoftware)
+                {
+                    return null;
+                }
+
+                return FindInPlcGroupTree(GetPropertyValue(software, "BlockGroup"), "Blocks", name);
+            }
+
+            var slash = blockName.LastIndexOf('/');
+            var block = Find(deviceKey, blockName)
+                ?? (slash > 0 ? Find(blockName.Substring(0, slash), blockName.Substring(slash + 1)) : null)
+                ?? throw new TiaMcpException(
+                    McpErrorCodes.NotFound,
+                    "Organization block not found: " + blockName + ".",
+                    "Pass the OB name; for a module of a distributed I/O station put the PLC station first, e.g. PLC_1/Hardware interrupt.");
+            if (!string.Equals(block.GetType().Name, "OB", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("'" + blockName + "' is a " + block.GetType().Name + ", not an organization block.");
+            }
+
+            return block;
         }
 
         private static IEnumerable<object> FilterChannels(IEnumerable<object> channels, int? channelNumber, string channelType, string ioType)
@@ -376,6 +453,16 @@ namespace TiaMcpXE.Bridge
                 .ToList() ?? new List<object>();
             if (rows.Count == 0)
             {
+                // A module (DI_1) carries its addresses on the submodule; with a single one there is no doubt which is meant.
+                var carriers = AsEnumerable(GetPropertyValue(owner, "DeviceItems") as IEnumerable).Cast<object>()
+                    .Where(i => (GetPropertyValue(i, "Addresses") as IEnumerable)?.Cast<object>().Any() == true)
+                    .ToList();
+                if (carriers.Count == 1)
+                {
+                    return SelectAddress(
+                        carriers[0], ownerPath + "/" + TiaOpennessProjectOperations.GetStringProperty(carriers[0], "Name"), ioType, addressIndex, out selectedIndex);
+                }
+
                 throw new TiaMcpException(McpErrorCodes.NotFound, "'" + ownerPath + "' carries no matching I/O address.", "TiaDeviceItem(addressList) shows which submodules carry addresses.");
             }
 

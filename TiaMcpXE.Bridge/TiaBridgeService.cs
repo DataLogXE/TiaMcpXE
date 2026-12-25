@@ -354,6 +354,10 @@ namespace TiaMcpXE.Bridge
             {
                 return ExecuteWithContentHashGuard(normalizedMethod, args);
             }
+            catch (Exception ex) when (LogUnexpectedError(normalizedMethod, ex))
+            {
+                throw;
+            }
             catch (Exception ex) when (_tiaPortalInstance != null
                 && (TiaOpennessExceptionClassifier.IsSessionLoss(ex) || HasAttachedProcessExited()))
             {
@@ -372,6 +376,21 @@ namespace TiaMcpXE.Bridge
                     NotifyOpennessDialogActivityEnd();
                 }
             }
+        }
+
+        /// <summary>
+        /// Exception filter that never catches: writes an operating system error with its stack trace to the log. Its
+        /// message alone ("Access is denied") does not tell which step failed.
+        /// </summary>
+        private bool LogUnexpectedError(string method, Exception ex)
+        {
+            var inner = TiaOpennessExceptionClassifier.Unwrap(ex);
+            if (inner is System.ComponentModel.Win32Exception)
+            {
+                WriteLog("Unexpected error in " + method + ": " + inner);
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -2461,7 +2480,8 @@ namespace TiaMcpXE.Bridge
                     args.Get("pcInterface", null),
                     args.AsInt("pcInterfaceNumber") ?? 0,
                     args.AsBool("dryRun", true),
-                    TiaOpennessDownloadSupport.CpuCredentials.From(args.Get("password", null), args.Get("userName", null), args.Get("userType", null)));
+                    TiaOpennessDownloadSupport.CpuCredentials.From(args.Get("password", null), args.Get("userName", null), args.Get("userType", null)),
+                    args.AsBool("trustCertificate", false));
             }
 
             if (normalizedMethod == "tia.project.device.download")
@@ -6553,7 +6573,7 @@ namespace TiaMcpXE.Bridge
             try
             {
                 var process = Process.GetProcessById(processId);
-                if (!process.HasExited)
+                if (!ProcessLiveness.HasExited(process))
                 {
                     process.Kill();
                     process.WaitForExit(5000);

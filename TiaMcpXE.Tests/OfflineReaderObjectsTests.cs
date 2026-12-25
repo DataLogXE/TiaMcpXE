@@ -413,6 +413,34 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public async Task SingleCharacterGetsQuotesOnlyForCharacterVariables()
+        {
+            async Task<string> Written(string text, string dataType) =>
+                (await SelfTestAsync(("mode", "onlineArguments"), ("character", text), ("dataType", dataType))).GetProperty("character").GetString();
+
+            Assert.AreEqual("'5'", await Written("5", "Char"), "5 is the character, not character code 5");
+            Assert.AreEqual("'y'", await Written("y", "WChar"));
+            Assert.AreEqual("5", await Written("5", "Int"));
+            Assert.AreEqual("'y'", await Written("'y'", "Char"));
+        }
+
+        [TestMethod]
+        public async Task DiagnosticsBufferIsNewestFirstAndNamesTheStopRequest()
+        {
+            async Task<int[]> Order(string seconds) =>
+                (await SelfTestAsync(("mode", "onlineArguments"), ("seconds", seconds))).GetProperty("newestFirst").EnumerateArray().Select(v => v.GetInt32()).ToArray();
+
+            CollectionAssert.AreEqual(new[] { 9, 7, 7, 2 }, await Order("2,7,7,9"), "the order of an S7-1200 is reversed");
+            CollectionAssert.AreEqual(new[] { 9, 7, 2 }, await Order("9,7,2"), "the order of an S7-1500 stays");
+            CollectionAssert.AreEqual(new[] { 3, 1, 9, 7, 2 }, await Order("3,1,9,7,2"), "a clock set back does not change the order");
+
+            var stop = await SelfTestAsync(("mode", "onlineArguments"), ("stateChange", "CPU changes from RUN to STOP mode"));
+            StringAssert.EndsWith(stop.GetProperty("stateChange").GetString(), "initiated request: STOP");
+            var run = await SelfTestAsync(("mode", "onlineArguments"), ("stateChange", "CPU changes from STARTUP to RUN mode"));
+            StringAssert.EndsWith(run.GetProperty("stateChange").GetString(), "WARM RESTART");
+        }
+
+        [TestMethod]
         public async Task NotFoundNamesTheKindThatHasTheName()
         {
             var ex = await ExpectToolErrorAsync(ObjectsAsync("get", ("objectKind", "screen"), ("name", "FP_Motor")));

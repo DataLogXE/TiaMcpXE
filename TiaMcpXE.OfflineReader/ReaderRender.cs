@@ -4,8 +4,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using OpenPEData.Rendering;
-using OpenPEData.Rendering.Elements;
+using OpenPEData.Projects.Tia.Rendering;
+using OpenPEData.Projects.Tia.Rendering.Elements;
 
 namespace TiaMcpXE.OfflineReader;
 

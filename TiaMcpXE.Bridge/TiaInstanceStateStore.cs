@@ -145,7 +145,7 @@ namespace TiaMcpXE.Bridge
             {
                 using (var process = Process.GetProcessById(processId))
                 {
-                    return process.HasExited ? (DateTime?)null : process.StartTime;
+                    return ProcessLiveness.HasExited(process) ? (DateTime?)null : process.StartTime;
                 }
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)

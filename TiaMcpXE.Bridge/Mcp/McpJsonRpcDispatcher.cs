@@ -180,6 +180,10 @@ namespace TiaMcpXE.Bridge
                 var result = await HandleMethodAsync(method, parameters, client, requestCts.Token).ConfigureAwait(false);
                 return JsonRpcSuccessResponse(idCopy, result);
             }
+            catch (McpMethodNotFoundException ex)
+            {
+                return JsonRpcErrorResponse(idCopy, JsonRpcErrorCodes.MethodNotFound, ex.Message);
+            }
             catch (McpToolInvocationException ex)
             {
                 var toolErrorResult = new
@@ -356,7 +360,7 @@ namespace TiaMcpXE.Bridge
                 return await HandleToolCallAsync(parameters, client, ct).ConfigureAwait(false);
             }
 
-            throw new McpToolInvocationException("Unsupported method: " + method);
+            throw new McpMethodNotFoundException(method);
         }
 
         private static object HandlePromptGet(JsonElement parameters)
@@ -951,6 +955,15 @@ namespace TiaMcpXE.Bridge
     }
 
     /// <summary>Standard JSON-RPC 2.0 error codes used by <see cref="McpJsonRpcDispatcher"/>.</summary>
+    /// <summary>The client called a JSON-RPC method this server does not have (error -32601, not a tool result).</summary>
+    internal sealed class McpMethodNotFoundException : Exception
+    {
+        internal McpMethodNotFoundException(string method)
+            : base("Unsupported method: " + method)
+        {
+        }
+    }
+
     public static class JsonRpcErrorCodes
     {
         public const int ParseError = -32700;

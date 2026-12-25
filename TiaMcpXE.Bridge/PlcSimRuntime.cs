@@ -14,13 +14,14 @@ using Microsoft.Win32;
 namespace TiaMcpXE.Bridge
 {
     /// <summary>
-    /// S7-PLCSIM V21 instances (TiaPlcSim). S7-PLCSIM V21 has no automation interface of its own; its S7-1500 instances run
-    /// on the Simulation Runtime that S7-PLCSIM V21 starts and ships (Siemens.Simatic.Simulation.Runtime.Api.x64.dll in the
-    /// S7-PLCSIM V21 folder, API 8.0). This class loads only that DLL by reflection (never the S7-PLCSIM Advanced product
-    /// folders; design decision) and runs in the MCP host, independent of any TIA Portal session. Instances the
-    /// runtime registers appear in S7-PLCSIM V21 as external PLCs.
+    /// Simulated CPUs of S7-PLCSIM V21 and S7-PLCSIM Advanced (TiaPlcSim). Both run their instances on the same Simulation
+    /// Runtime (SimRT, one Runtime Manager per PC) and ship the same API, Siemens.Simatic.Simulation.Runtime.Api.x64.dll:
+    /// S7-PLCSIM V21 in its own folder (API 8.0), S7-PLCSIM Advanced V6.0 and later under Common Files\Siemens\PLCSIMADV\API.
+    /// This class loads one of them by reflection (<see cref="SelectApi"/>; nothing is shipped) and runs in the MCP host,
+    /// independent of any TIA Portal session. Instances the runtime registers appear in S7-PLCSIM V21 as external PLCs and
+    /// in the S7-PLCSIM Advanced control panel.
     /// </summary>
-    public sealed class PlcSimRuntime
+    public sealed partial class PlcSimRuntime
     {
         internal const string InstallRegistryKey = @"SOFTWARE\Siemens\Automation\_InstalledSW\PLCSIM_V21\Global";
         internal const string ApiRelativePath = @"resources\bin\wwwroot\assets\lib\runtime\Siemens.Simatic.Simulation.Runtime.Api.x64.dll";
@@ -34,22 +35,28 @@ namespace TiaMcpXE.Bridge
         private Type _manager;
         private Type _instance;
         private Type _ioArea;
+        private string _product;
 
-        /// <summary>Runs one plcsim.* bridge method; returns a JSON-serializable result.</summary>
+        /// <summary>
+        /// Runs one plcsim.* bridge method on the API thread (<see cref="OnApiThread"/>); returns a JSON-serializable result.
+        /// </summary>
         public object Execute(string method, StringLookupArgs args)
         {
-            lock (_gate)
+            return OnApiThread(() =>
             {
-                EnsureLoaded();
-                try
+                lock (_gate)
                 {
-                    return Dispatch(method, args);
+                    EnsureLoaded();
+                    try
+                    {
+                        return Dispatch(method, args);
+                    }
+                    catch (TargetInvocationException ex) when (ex.InnerException != null)
+                    {
+                        throw Translate(ex.InnerException);
+                    }
                 }
-                catch (TargetInvocationException ex) when (ex.InnerException != null)
-                {
-                    throw Translate(ex.InnerException);
-                }
-            }
+            });
         }
 
         private object Dispatch(string method, StringLookupArgs args)
@@ -84,6 +91,34 @@ namespace TiaMcpXE.Bridge
                     return SetIp(args);
                 case "plcsim.configure":
                     return Configure(args);
+                case "plcsim.cycle.mode":
+                    return CycleMode(Resolve(args), args.Get("mode", null), args.Get("minimalCycleTimeMs", null), args.Get("sendSyncEvents", null), args.Get("cycleTimeMonitoring", null), args.Get("maxCycleTimeMs", null), args.Get("strictMotionTiming", null));
+                case "plcsim.cycle.step":
+                    return Step(RequireRunningOrStopped(Resolve(args)), args.AsInt("cycles"), args.Get("timeMs", null), Timeout(args));
+                case "plcsim.time":
+                    return string.IsNullOrWhiteSpace(args.Get("time", null))
+                        ? new { name = Get(Resolve(args), "Name"), cycle = CycleState(Resolve(args)) }
+                        : TimeSet(RequireRunningOrStopped(Resolve(args)), args.Get("time", null));
+                case "plcsim.event.list":
+                    return ConfiguredEvents(RequireRunningOrStopped(Resolve(args)));
+                case "plcsim.event.process":
+                    return ProcessEvent(RequireRunningOrStopped(Resolve(args)), args.AsInt("hardwareId"), args.AsInt("channel"), args.Get("type", null));
+                case "plcsim.event.diagnostic":
+                    return DiagnosticEvent(RequireRunningOrStopped(Resolve(args)), args.AsInt("hardwareId"), args.AsInt("channel"), args.AsInt("errorType"), args.Get("severity", null), args.AsBool("going", false));
+                case "plcsim.event.pull_plug":
+                    return PullOrPlug(RequireRunningOrStopped(Resolve(args)), args.AsInt("hardwareId"), args.Get("action", null));
+                case "plcsim.event.station":
+                    return StationFault(RequireRunningOrStopped(Resolve(args)), args.AsInt("hardwareId"), args.AsBool("returned", false));
+                case "plcsim.event.module":
+                    return ModuleEvent(RequireRunningOrStopped(Resolve(args)), args.AsInt("hardwareId"), args.Get("kind", null), args.AsInt("specifier"));
+                case "plcsim.display":
+                    return Display(RequireRunningOrStopped(Resolve(args)), args.Get("key", null), args.Get("file", null));
+                case "plcsim.net.list":
+                    return NetInterfaces(RegisteredInstances().Count == 0 && string.IsNullOrWhiteSpace(args.Get("name", null)) ? null : Resolve(args));
+                case "plcsim.net.map":
+                    return MapNetInterface(Resolve(args), args.Get("plcInterface", null), args.Get("pcInterface", null));
+                case "plcsim.leds":
+                    return Leds(Resolve(args));
                 case "plcsim.archive":
                     return Storage(true, args);
                 case "plcsim.retrieve":
@@ -113,34 +148,18 @@ namespace TiaMcpXE.Bridge
                 return;
             }
 
-            var folder = FindInstallFolder();
-            if (folder == null)
-            {
-                throw new TiaMcpException(
-                    McpErrorCodes.OperationNotSupported,
-                    "S7-PLCSIM V21 is not installed (registry " + InstallRegistryKey + " has no Path).",
-                    "Install S7-PLCSIM V21; TiaPlcSim works only with it.");
-            }
-
-            var path = Path.Combine(folder, ApiRelativePath);
-            if (!File.Exists(path))
-            {
-                throw new TiaMcpException(
-                    McpErrorCodes.OperationNotSupported,
-                    "The Simulation Runtime API of S7-PLCSIM V21 is missing: " + path + ".",
-                    "Repair the S7-PLCSIM V21 installation.");
-            }
-
+            var choice = SelectApi(FindInstallFolder(), FindAdvancedApis(), Environment.GetEnvironmentVariable(ApiPreferenceVariable));
             if (!Environment.Is64BitProcess)
             {
-                throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "TiaPlcSim needs a 64-bit MCP host; S7-PLCSIM V21 ships only the x64 API.");
+                throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "TiaPlcSim needs a 64-bit MCP host; it loads the x64 Simulation Runtime API.");
             }
 
-            var api = Assembly.LoadFrom(path);
+            var api = Assembly.LoadFrom(choice.Path);
             _manager = api.GetType(Ns + "SimulationRuntimeManager", true);
             _instance = api.GetType(Ns + "IInstance", true);
             _ioArea = api.GetType(Ns + "IIOArea", true);
-            _apiPath = path;
+            _apiPath = choice.Path;
+            _product = choice.Product;
             _api = api;
         }
 
@@ -244,7 +263,7 @@ namespace TiaMcpXE.Bridge
                     instances.Count == 0 ? McpErrorCodes.NotFound : McpErrorCodes.InvalidArgument,
                     instances.Count == 0 ? "No S7-PLCSIM instance is registered." : "Several S7-PLCSIM instances are registered; pass name.",
                     instances.Count == 0
-                        ? "Create one with TiaPlcSim(create) or in S7-PLCSIM V21."
+                        ? "Create one with TiaPlcSim(create), in S7-PLCSIM V21 or in the S7-PLCSIM Advanced control panel."
                         : "Instances: " + string.Join(", ", instances.Select(i => i.Name)) + ".");
             }
 
@@ -305,8 +324,9 @@ namespace TiaMcpXE.Bridge
             var version = Convert.ToUInt32(ManagerGet("Version"), CultureInfo.InvariantCulture);
             return new
             {
-                product = "S7-PLCSIM V21",
+                product = _product,
                 apiPath = _apiPath,
+                products = InstalledProducts(),
                 apiVersion = (version >> 16) + "." + (version & 0xFFFF),
                 runtimeManagerAvailable = ManagerGet("IsRuntimeManagerAvailable"),
                 networkMode = ManagerGet("NetworkMode")?.ToString(),
@@ -333,6 +353,12 @@ namespace TiaMcpXE.Bridge
             var cpuType = ParseEnum("ECPUType", args.Get("cpuType", "CPU1500_Unspecified"), "cpuType");
             var instance = ManagerCall("RegisterInstance", cpuType, name);
             Hold(instance);
+            var storage = args.Get("storagePath", null);
+            if (!string.IsNullOrWhiteSpace(storage))
+            {
+                Set(instance, "StoragePath", Path.GetFullPath(storage.Trim()));
+            }
+
             return new { created = true, instance = Describe(instance) };
         }
 
@@ -680,8 +706,44 @@ namespace TiaMcpXE.Bridge
 
         private object Configure(StringLookupArgs args)
         {
-            var instance = Resolve(args);
             var changed = new List<string>();
+            var networkMode = args.Get("networkMode", null);
+            if (!string.IsNullOrWhiteSpace(networkMode))
+            {
+                var running = RegisteredInstances().Select(i => Interface(i.Id)).Where(i => !IsState(i, "Off")).Select(i => (string)Get(i, "Name")).ToList();
+                if (running.Count > 0)
+                {
+                    throw new TiaMcpException(
+                        McpErrorCodes.InvalidArgument,
+                        "networkMode changes the Simulation Runtime Manager for every instance; these are on: " + string.Join(", ", running) + ".",
+                        "TiaPlcSim(powerOff) them first.");
+                }
+
+                if (string.Equals(networkMode.Trim(), "UnknownState", StringComparison.OrdinalIgnoreCase)
+                    || !Enum.GetNames(ApiType("ENetworkMode")).Any(n => string.Equals(n, networkMode.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new TiaMcpException(McpErrorCodes.InvalidArgument, "Unknown networkMode '" + networkMode.Trim() + "'.", "Valid: Softbus, TCPIPSingleAdapter, TCPIPMultipleAdapter.");
+                }
+
+                var mode = ParseEnum("ENetworkMode", networkMode, "networkMode");
+
+                _manager.GetProperty("NetworkMode", BindingFlags.Public | BindingFlags.Static).SetValue(null, mode, null);
+                changed.Add("networkMode");
+            }
+
+            var netAdapter = args.Get("netAdapter", null);
+            if (!string.IsNullOrWhiteSpace(netAdapter))
+            {
+                BindSingleAdapter(netAdapter);
+                changed.Add("netAdapter");
+            }
+
+            if (changed.Count > 0 && !args.HasArgument("scaleFactor") && !args.HasArgument("cpuType") && !args.HasArgument("storagePath"))
+            {
+                return new { changed = changed.ToArray(), networkMode = ManagerGet("NetworkMode")?.ToString(), hint = changed.Contains("networkMode") ? "Instances take the new mode when they are created or powered on; an instance created in Softbus stays Softbus (communicationInterface), create it again for TCP/IP." : null };
+            }
+
+            var instance = Resolve(args);
             var scale = args.Get("scaleFactor", null);
             if (!string.IsNullOrWhiteSpace(scale))
             {
@@ -697,16 +759,29 @@ namespace TiaMcpXE.Bridge
             var cpuType = args.Get("cpuType", null);
             if (!string.IsNullOrWhiteSpace(cpuType))
             {
-                Call(instance, _instance, "SetCPUType", ParseEnum("ECPUType", cpuType, "cpuType"));
+                // CPUType is a property of IInstance in the managed API (SetCPUType exists only in the native one).
+                Set(instance, "CPUType", ParseEnum("ECPUType", cpuType, "cpuType"));
                 changed.Add("cpuType");
+            }
+
+            var storagePath = args.Get("storagePath", null);
+            if (!string.IsNullOrWhiteSpace(storagePath))
+            {
+                if (!IsState(instance, "Off"))
+                {
+                    throw new TiaMcpException(McpErrorCodes.InvalidArgument, "storagePath can be changed only while the instance is off.", "TiaPlcSim(powerOff) first.");
+                }
+
+                Set(instance, "StoragePath", Path.GetFullPath(storagePath.Trim()));
+                changed.Add("storagePath");
             }
 
             if (changed.Count == 0)
             {
-                throw new TiaMcpException(McpErrorCodes.InvalidArgument, "Nothing to configure.", "Pass scaleFactor or cpuType.");
+                throw new TiaMcpException(McpErrorCodes.InvalidArgument, "Nothing to configure.", "Pass scaleFactor, cpuType, storagePath or networkMode.");
             }
 
-            return new { changed = changed.ToArray(), instance = Describe(instance) };
+            return new { changed = changed.ToArray(), networkMode = ManagerGet("NetworkMode")?.ToString(), instance = Describe(instance) };
         }
 
         private object Storage(bool archive, StringLookupArgs args)
@@ -963,17 +1038,23 @@ namespace TiaMcpXE.Bridge
             {
                 case "RuntimeNotAvailable":
                 case "ApiNotInitialized":
-                    return "Start S7-PLCSIM V21 (it starts the Simulation Runtime Manager), then retry.";
+                    return "Start S7-PLCSIM V21 or the S7-PLCSIM Advanced control panel (they start the Simulation Runtime Manager), then retry.";
                 case "InstanceNotRunning":
                 case "NotRunning":
                 case "InvalidOperatingState":
                     return "Check operatingState with TiaPlcSim(list); powerOn first, archive and retrieve need the instance off.";
                 case "NoLicenseAvailable":
                 case "LicenseNotFound":
-                    return "S7-PLCSIM V21 found no license; check the Automation License Manager.";
+                    return "No license for the simulation (S7-PLCSIM V21 or S7-PLCSIM Advanced); check the Automation License Manager.";
                 case "DoesNotExist":
                 case "SignalNameDoesNotExist":
                     return "TiaPlcSim(tagList) lists the tag names of the downloaded program.";
+                case "WrongCommunicationInterface":
+                    return "TCP/IP functions need an instance created after TiaPlcSim(configure) networkMode TCP/IP (communicationInterface TCPIP). In multiple adapter mode a CPU interface maps to a physical PC adapter, not to the PLCSIM Virtual Ethernet Adapter.";
+                case "VirtualSwitchMisconfigured":
+                    return "The PLCSIM virtual switch is not bound to the mapped adapter; binding it needs an elevated (administrator) session, e.g. in the S7-PLCSIM Advanced control panel.";
+                case "NotSupportedByModule":
+                    return "The module does not support this event; TiaPlcSim(eventList) lists the hardware interrupts the configuration enables.";
                 case "IsEmpty":
                     return "The instance has no program yet: download one with TiaDevice(download) and pcInterface PLCSIM.";
                 case "NotUpToDate":

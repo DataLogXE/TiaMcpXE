@@ -4,7 +4,7 @@
 namespace TiaMcpXE.Bridge
 {
     /// <summary>
-    /// Registry partial: TiaPlcOnline (direct connection to an S7-1200 or S7-1500 CPU through the OfflineReader process
+    /// Registry partial: TiaPlcOnline (direct connection to a CPU, S7-1200/1500 or S7-300/400, through the OfflineReader process
     /// and OpenPEData.Online, without TIA Portal; answered by the host).
     /// </summary>
     public static partial class McpToolRegistry
@@ -12,6 +12,18 @@ namespace TiaMcpXE.Bridge
         private const string PlcOnlinePrefix = TiaPlcOnlineOperations.MethodPrefix;
 
         private const string POnlineHost = "IPv4 address or host name of the CPU.";
+
+        private const string POnlineProtocol =
+            "Optional s7commplus (default: S7-1200/1500) or s7comm (S7-300/400; reads only).";
+
+        private const string POnlineRack = "Optional (s7comm) rack of the CPU, 0 to 7, default 0.";
+
+        private const string POnlineSlot = "Optional (s7comm) slot of the CPU, 0 to 31; default: tries 2, then 3.";
+
+        private const string POnlineProjectPath =
+            "Optional (s7comm) STEP 7 V5 project (folder, .s7p, .zip): adds names, comments and declaration.";
+
+        private const string POnlineProgram = "Optional (s7comm, projectPath) S7 program of the project.";
 
         private const string POnlinePort = "Optional TCP port, default 102.";
 
@@ -28,15 +40,16 @@ namespace TiaMcpXE.Bridge
 
         private const string POnlineCursor = "Optional nextCursor of the last result.";
 
-        private const string POnlineCodeBlock = "One code block: type and number (OB1, FB12, FC3) or its name.";
+        private const string POnlineCodeBlock = "One code block: type and number (OB1, FB12, FC3) or name.";
 
         private const string POnlineVariables =
-            "JSON array of variables: PLC tag by name (\"Motor_On\") or its address (\"%M10.0\"), data block variable as \"DbName\".Member.";
+            "JSON array of variables: PLC tag by name (\"Motor_On\") or its address (\"%M10.0\"), data block variable as \"DbName\".Member; "
+            + "with s7comm addresses (\"MW10\", \"DB1.DBD4:REAL\").";
 
         /// <summary>The connection parameters every operation with a CPU shares, after the operation's own ones.</summary>
         private static McpToolParameter[] PlcOnlineParameters(params McpToolParameter[] own)
         {
-            var parameters = new McpToolParameter[own.Length + 6];
+            var parameters = new McpToolParameter[own.Length + 9];
             parameters[0] = Param("host", POnlineHost);
             own.CopyTo(parameters, 1);
             parameters[own.Length + 1] = Param("port", POnlinePort);
@@ -44,6 +57,9 @@ namespace TiaMcpXE.Bridge
             parameters[own.Length + 3] = Param("userName", POnlineUserName);
             parameters[own.Length + 4] = Param("requestTimeoutSeconds", POnlineRequestTimeout);
             parameters[own.Length + 5] = Param("timeoutSeconds", POnlineTimeout);
+            parameters[own.Length + 6] = Param("protocol", POnlineProtocol);
+            parameters[own.Length + 7] = Param("rack", POnlineRack);
+            parameters[own.Length + 8] = Param("slot", POnlineSlot);
             return parameters;
         }
 
@@ -51,7 +67,8 @@ namespace TiaMcpXE.Bridge
         {
             return new McpToolDefinition(
                 "TiaPlcOnline",
-                "Direct connection to a real or simulated S7-1200 or S7-1500 CPU by IP address (host), without TIA Portal and "
+                "Direct connection to a real or simulated S7-1200 or S7-1500 CPU, or with protocol s7comm an S7-300 or S7-400 "
+                + "(reads only, addresses instead of names), by IP address (host), without TIA Portal and "
                 + "without a project: status, blocks with source, data block values, PLC tags, watch, diagnostic buffer, "
                 + "alarms, hardware, program upload and program status (monitor). Every call connects, runs one operation "
                 + "and disconnects. Reads only, except writeValues (allowWrite true) and setOperatingState "
@@ -66,7 +83,8 @@ namespace TiaMcpXE.Bridge
                         "First call for a CPU: tells whether it is reachable and in RUN or STOP, its article number, serial number, "
                         + "firmware, the access level of this connection (protectionLevel) and the cycle times in ms. "
                         + "Returns: status.operatingState, .isRunning, .orderNumber, .serialNumber, .firmware, .protectionLevel, "
-                        + ".lastCycleMs, .shortestCycleMs, .longestCycleMs, connection.encrypted.",
+                        + ".lastCycleMs, .shortestCycleMs, .longestCycleMs, connection.encrypted; with s7comm also .modeSelector, .leds[], "
+                        + ".memory[], connection.family, connection.slot.",
                         Req("host"),
                         PlcOnlineParameters()),
                     ReadOnlyOp(
@@ -80,7 +98,7 @@ namespace TiaMcpXE.Bridge
                         Req("host"),
                         PlcOnlineParameters(
                             Param("type", "Optional block types, comma-separated: OB, FB, FC, DB, UDT."),
-                            Param("name", "Optional block name, JSON array of names or wildcard (Motor*)."),
+                            Param("name", "Optional block name, JSON array or wildcard (Motor*)."),
                             Param("includeSystemObjects", "Optional true also lists system blocks and other objects of the program."),
                             Param("maxItems", POnlineMaxItems),
                             Param("cursor", POnlineCursor))),
@@ -91,13 +109,18 @@ namespace TiaMcpXE.Bridge
                         "Reads blocks from the CPU and returns their source text (code blocks, data blocks and PLC data "
                         + "types), i.e. the program that really runs. block: type and number (FB12, DB5), a name, a JSON "
                         + "array of those or a wildcard on the name, at most 20 per call; the whole program: upload. A block "
-                        + "without source has error (e.g. know-how protected). To compare with the project read the same block "
-                        + "with TiaProjectFile(sources). "
+                        + "without source has error (e.g. know-how protected). LAD and FBD are shown as SCL; eno_30 is the ENO of the box "
+                        + "that has ENO => eno_30. To compare with the project read the same block "
+                        + "with TiaProjectFile(sources). With s7comm: statement list from the MC7 code, with projectPath also names, "
+                        + "comments and declaration. "
                         + "Returns: blockSource.count, blockSource.failed, blockSource.items[].block, .name, .source, .lines, "
                         + ".knowHowProtected, .error.",
                         Req("host", "block"),
                         PlcOnlineParameters(
-                            Param("block", "Block as type and number (FB12, DB5) or name; JSON array or wildcard for several."))),
+                            Param("block", "Block as type and number (FB12, DB5) or name; JSON array or wildcard for several."),
+                            Param("mnemonics", "Optional (s7comm) international (default) or german."),
+                            Param("projectPath", POnlineProjectPath),
+                            Param("program", POnlineProgram))),
                     ReadOnlyOp(
                         "blockNetworks",
                         PlcOnlinePrefix + "block_networks",
@@ -105,8 +128,8 @@ namespace TiaMcpXE.Bridge
                         "The networks of one code block (OB, FB, FC) as the CPU stores them: number, language (LAD_CLASSIC, "
                         + "FBD_CLASSIC, STL, SCL ...), title, comment and the network description as XML (parts and wires of LAD and "
                         + "FBD), plus the operands the networks use (name, address, constant). detail summary leaves out xml and "
-                        + "operands. For readable code use blockSource. "
-                        + "Returns: blockNetworks.block, .networkCount, .networks[].number, .language, .title, .xml, "
+                        + "operands. empty true: a network without program. For readable code use blockSource. "
+                        + "Returns: blockNetworks.block, .networkCount, .networks[].number, .language, .title, .empty, .xml, "
                         + "blockNetworks.operands.",
                         Req("host", "block"),
                         PlcOnlineParameters(
@@ -118,14 +141,17 @@ namespace TiaMcpXE.Bridge
                         "current values of a data block",
                         "The current values of all elementary variables of one data block in declaration order, with data type. "
                         + "block: DB and number (DB5) or the name. name filters the variables (Motor.*, JSON array). "
+                        + "With s7comm the CPU holds no names: rows of 16 bytes, with projectPath the variables with values. "
                         + "Returns: dbValues.block, dbValues.count, dbValues.items[].name, .dataType, .value, dbValues.problems[], "
                         + "dbValues.nextCursor.",
                         Req("host", "block"),
                         PlcOnlineParameters(
-                            Param("block", "One data block: DB and number (DB5) or its name."),
-                            Param("name", "Optional variable name below the block, JSON array or wildcard (Motor.*)."),
+                            Param("block", "One data block: DB and number (DB5) or name."),
+                            Param("name", "Optional variable below the block, JSON array or wildcard (Motor.*)."),
                             Param("maxItems", POnlineMaxItems),
-                            Param("cursor", POnlineCursor))),
+                            Param("cursor", POnlineCursor),
+                            Param("projectPath", POnlineProjectPath),
+                            Param("program", POnlineProgram))),
                     ReadOnlyOp(
                         "tags",
                         PlcOnlinePrefix + "tags",
@@ -144,10 +170,10 @@ namespace TiaMcpXE.Bridge
                         PlcOnlinePrefix + "read_values",
                         "current values of chosen variables",
                         "Reads the current value of chosen variables once: declared PLC tags by name or address (%M10.0) and data "
-                        + "block variables as \"DbName\".Member; a structure or array returns all its elements. At most 200 "
-                        + "variables. For all variables of a data block use dbValues, for all tags tags. "
+                        + "block variables as \"DbName\".Member; a structure returns all its elements, an array of an elementary type one value. At most 200 "
+                        + "variables. With s7comm absolute addresses: MW10, M1.0, IW2:INT, DB1.DBD4:REAL, DB1.DBB0:STRING[10], T5, C3. For all variables of a data block use dbValues, for all tags tags. "
                         + "An unknown variable has items[].error, the others their value. "
-                        + "Returns: readValues.count, readValues.failed, readValues.items[].name, .value, .error.",
+                        + "Returns: readValues.count, readValues.failed, readValues.items[].name, .dataType, .value, .error.",
                         Req("host", "variables"),
                         PlcOnlineParameters(Param("variables", POnlineVariables))),
                     ReadOnlyOp(
@@ -157,14 +183,17 @@ namespace TiaMcpXE.Bridge
                         "Follows variables for durationSeconds (default 5, max 300): all values once, then every change the CPU "
                         + "reports in its update cycle (cycleMs, default 500), each with the time stamp of the CPU. Use it to see "
                         + "a signal change, a counter run or a sequence step. latest[] holds the last value of every variable. "
+                        + "mode samples reads all variables every cycleMs instead and returns every reading as a row (curve, trend; "
+                        + "times of this computer): samples[].values in the order of variables[]. "
                         + "Returns: watch.variableCount, watch.changeCount, watch.latest[].name, .value, watch.changes[].name, "
-                        + ".value, .timestampUtc, .atMs, watch.truncated.",
+                        + ".value, .timestampUtc, .atMs, watch.truncated; mode samples: watch.variables[], watch.samples[].atMs, .values[].",
                         Req("host", "variables"),
                         PlcOnlineParameters(
                             Param("variables", POnlineVariables),
                             Param("durationSeconds", "Optional seconds to watch, 1 to 300, default 5."),
-                            Param("cycleMs", "Optional update cycle of the CPU in ms, 100 to 60000, default 500."),
-                            Param("maxChanges", "Optional max. changes to return, default 1000; the watch ends when reached."))),
+                            Param("cycleMs", "Optional update cycle, or interval of mode samples, in ms, 100 to 60000, default 500."),
+                            Param("maxChanges", "Optional max. changes or samples to return, default 1000; the watch ends when reached."),
+                            Param("mode", "Optional changes (default) or samples (every reading at the interval cycleMs)."))),
                     DestructiveOp(
                         "writeValues",
                         PlcOnlinePrefix + "write_values",
@@ -172,7 +201,7 @@ namespace TiaMcpXE.Bridge
                         "Writes values into the running CPU: this changes the process and can move a machine, so ask the user "
                         + "first; it runs only with allowWrite true. values is a JSON object of variable and value: PLC tags by "
                         + "name or address and elementary data block variables (\"DbName\".Member); values as in the block editors "
-                        + "(TRUE, 42, 1.5, T#2s). A fail-safe CPU is refused unless it is a simulation. After writing the values "
+                        + "(TRUE, 42, 1.5, T#2s; S5Time cannot be written). A fail-safe CPU is refused unless it is a simulation. After writing the values "
                         + "are read back (valueNow; note when the program overwrote it). An unknown name or a bad value refuses the "
                         + "whole call and writes nothing. "
                         + "Returns: writeValues.count, writeValues.failed, writeValues.items[].name, .requested, .written, "
@@ -245,8 +274,9 @@ namespace TiaMcpXE.Bridge
                         "whole program as files",
                         "Reads the whole program of the CPU into targetPath (default a new folder under "
                         + "%TEMP%\\TiaMcpXE\\upload): every OB, FB, FC, UDT and DB as external source (source\\: .scl, .db, .udt, "
-                        + ".awl), as SIMATIC SD document (sd\\), as readable text (one folder per type), the current values of "
+                        + ".awl), as document for TIA Portal V21 (sd\\: SIMATIC SD, STL as .awl, GRAPH as SimaticML), as readable text (one folder per type), the current values of "
                         + "every data block and the PLC tags as CSV, and the index README.md. Nothing is written to the CPU. "
+                        + "With s7comm: one .mc7 and .awl per block. "
                         + "keepXml true also writes the XML parts per block (input of blockFiles). Takes minutes for a large "
                         + "program (default time limit 600 s). Returns: upload.targetPath, .index, .blocks, .failed, "
                         + ".folders[], .problems[].",
@@ -266,7 +296,7 @@ namespace TiaMcpXE.Bridge
                         + ".canMonitor, .verdict, .reason, .networkCount.",
                         Req("host"),
                         PlcOnlineParameters(
-                            Param("block", "Optional code blocks to assess: type and number, name, JSON array or wildcard."))),
+                            Param("block", "Optional code blocks: type and number, name, JSON array or wildcard."))),
                     ReadOnlyOp(
                         "callPaths",
                         PlcOnlinePrefix + "call_paths",
@@ -276,7 +306,7 @@ namespace TiaMcpXE.Bridge
                         + "argument callInstance of monitor. Reads the calling blocks, which can take a minute. "
                         + "Returns: callPaths.block, callPaths.count, callPaths.items[].label, .callInstance, .instancePath.",
                         Req("host", "block"),
-                        PlcOnlineParameters(Param("block", "One FB or FC: type and number (FB12) or its name."))),
+                        PlcOnlineParameters(Param("block", "One FB or FC: type and number (FB12) or name."))),
                     ReadOnlyOp(
                         "monitor",
                         PlcOnlinePrefix + "monitor",
@@ -294,10 +324,10 @@ namespace TiaMcpXE.Bridge
                         Req("host", "block"),
                         PlcOnlineParameters(
                             Param("block", POnlineCodeBlock),
-                            Param("callInstance", "Optional call to monitor: instance DB (DB18), instance path or callInstance of callPaths."),
+                            Param("callInstance", "Optional call to monitor: instance DB (DB18), instance path or callInstance of callPaths; s7comm: DB18 or the callers FC123,OB1."),
                             Param("samples", "Optional number of executions to record, 1 to 50, default 1."),
                             Param("sampleTimeoutSeconds", "Optional wait for one execution in seconds, 1 to 120, default 5."),
-                            Param("detail", "Optional text (default) or structured (adds networks, steps, transitions)."))),
+                            Param("detail", "Optional text (default) or structured (adds networks or steps)."))),
                     ReadOnlyOp(
                         "blockFiles",
                         PlcOnlinePrefix + "block_files",
@@ -310,7 +340,7 @@ namespace TiaMcpXE.Bridge
                         + "blockFiles.nextCursor.",
                         Req("folder"),
                         Param("folder", "Folder with block folders (upload with keepXml true)."),
-                        Param("block", "Optional block: type and number, name, JSON array or wildcard."),
+                        Param("block", "Optional code blocks: type and number, name, JSON array or wildcard."),
                         Param("detail", "Optional summary (default) or full (xml and operands)."),
                         Param("maxItems", POnlineMaxItems),
                         Param("cursor", POnlineCursor),

@@ -586,6 +586,13 @@ namespace TiaMcpXE.Bridge
             if (t.StartsWith("OrderNumber:", StringComparison.OrdinalIgnoreCase))
             {
                 var sub = t.Substring("OrderNumber:".Length);
+                if (sub.IndexOf('/') < 0 && sub.IndexOf("xxx", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    // PC types (e.g. 6ES7647-8Bxxx-xxxx, an IPC227E) stand in the catalog without a firmware segment.
+                    useDirectTypeId = true;
+                    return t;
+                }
+
                 if (sub.IndexOf('/') < 0)
                 {
                     throw new ArgumentException(

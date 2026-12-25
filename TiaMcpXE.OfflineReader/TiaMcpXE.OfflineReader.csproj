@@ -14,16 +14,16 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <ApplicationIcon>..\TiaMcpXE.UI\Assets\app.ico</ApplicationIcon>
-    <Version>0.1.5</Version>
-    <AssemblyVersion>0.1.5.0</AssemblyVersion>
-    <FileVersion>0.1.5.0</FileVersion>
+    <Version>0.1.6</Version>
+    <AssemblyVersion>0.1.6.0</AssemblyVersion>
+    <FileVersion>0.1.6.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- The package copies the folder dictionaries (zlib preset dictionaries, LGPL-3.0-or-later, with COPYING and
          COPYING.LESSER) next to the executable: separate, replaceable files that the online operations blockSource,
          blockNetworks, upload, monitor, monitorCheck and callPaths need. See THIRD-PARTY-NOTICES.txt. -->
-    <PackageReference Include="OpenPEData" Version="0.0.4" />
+    <PackageReference Include="OpenPEData" Version="0.0.6" />
   </ItemGroup>
 
 </Project>

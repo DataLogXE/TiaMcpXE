@@ -85,7 +85,7 @@
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource Brush.TextMuted}"
                        FontSize="12"
-                       Text="Multiuser access only to ticked servers; Read, Write and Delete are allowed separately. The local server needs no tick. Ticks reset when TiaMcpXE restarts." />
+                       Text="Multiuser access only to ticked servers; Read and Write are allowed separately. The local server needs no tick. Ticks reset when TiaMcpXE restarts." />
             <Border BorderBrush="{DynamicResource Brush.BorderSubtle}"
                     BorderThickness="1"
                     CornerRadius="6">
@@ -154,23 +154,6 @@
                                               ToolTip="Write: add project, exclusive sessions, open the server project, mark, commit."
                                               ToolTipService.InitialShowDelay="300"
                                               AutomationProperties.Name="Write" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Delete" Width="60">
-                            <DataGridTemplateColumn.HeaderStyle>
-                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AddressHeaderStyle}">
-                                    <Setter Property="ToolTip" Value="Delete: delete local sessions on the server. Not saved: valid until TiaMcpXE closes." />
-                                </Style>
-                            </DataGridTemplateColumn.HeaderStyle>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <CheckBox IsChecked="{Binding Delete, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              ToolTip="Delete: delete local sessions on the server."
-                                              ToolTipService.InitialShowDelay="300"
-                                              AutomationProperties.Name="Delete" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

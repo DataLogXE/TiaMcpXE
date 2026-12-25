@@ -66,6 +66,7 @@ namespace TiaMcpXE.Tests
             var plcSimSource = File.ReadAllText(RepositorySource.PlcSimRuntimePath);
             var projectFileSource = File.ReadAllText(RepositorySource.ProjectFileOperationsPath);
             var plcOnlineSource = File.ReadAllText(RepositorySource.PlcOnlineOperationsPath);
+            var step7ProjectSource = File.ReadAllText(RepositorySource.Step7ProjectOperationsPath);
             // The object selector of the marking operations (objects, tagTable) lives in the .Model partial.
             var multiuserSource = File.ReadAllText(RepositorySource.MultiuserOperationsPath)
                 + File.ReadAllText(RepositorySource.MultiuserOperationsPath.Replace(".cs", ".Model.cs"));
@@ -80,6 +81,7 @@ namespace TiaMcpXE.Tests
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(plcSimSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(projectFileSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(plcOnlineSource));
+            _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(step7ProjectSource));
             _allConsumedKeys.Add("password"); // TiaPlcOnlineOperations reads it untrimmed with TryGetRaw
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(multiuserSource));
 
@@ -98,7 +100,7 @@ namespace TiaMcpXE.Tests
                 }
             }
 
-            foreach (var source in new[] { hardwareFeatureSource, plcFeatureSource, hmiClassicSource, versionControlSource, plcSimSource, projectFileSource, plcOnlineSource, multiuserSource })
+            foreach (var source in new[] { hardwareFeatureSource, plcFeatureSource, hmiClassicSource, versionControlSource, plcSimSource, projectFileSource, plcOnlineSource, step7ProjectSource, multiuserSource })
             {
                 foreach (var pair in RepositorySource.SplitSwitchHandlerBlocks(source))
                 {
@@ -187,7 +189,13 @@ namespace TiaMcpXE.Tests
                 // TiaPlcOnlineOperations.ExecuteAsync reads the connection parameters and the time limit after the switch.
                 if (op.BridgeMethod.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal))
                 {
-                    blockKeys.UnionWith(new[] { "host", "port", "password", "userName", "requestTimeoutSeconds", "timeoutSeconds" });
+                    blockKeys.UnionWith(new[] { "host", "port", "password", "userName", "requestTimeoutSeconds", "timeoutSeconds", "protocol", "rack", "slot" });
+                }
+
+                // TiaStep7ProjectOperations.ExecuteAsync reads the path and the time limit after the switch.
+                if (op.BridgeMethod.StartsWith(TiaStep7ProjectOperations.MethodPrefix, StringComparison.Ordinal))
+                {
+                    blockKeys.UnionWith(new[] { "path", "timeoutSeconds" });
                 }
 
                 foreach (var parameter in op.Parameters)

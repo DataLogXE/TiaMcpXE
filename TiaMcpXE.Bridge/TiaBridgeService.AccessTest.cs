@@ -153,11 +153,20 @@ namespace TiaMcpXE.Bridge
                 {
                     AttachToProcess(processId, AccessTestGetProcessTimeoutMs);
                 }
+
+                VerifyAttachedSession(previousAttachedBy);
             }
             catch (Exception ex)
             {
-                var reason = TiaOpennessExceptionClassifier.Unwrap(ex).Message;
-                WriteLog("Openness access test failed for TIA Portal process " + processId + ": " + reason);
+                var inner = TiaOpennessExceptionClassifier.Unwrap(ex);
+                var reason = inner.Message;
+                WriteLog("Openness access test failed for TIA Portal process " + processId + ": " + inner);
+                if (_tiaPortalInstance != null)
+                {
+                    // Attached, but a step after it failed: leave no half-usable session behind.
+                    DisconnectPortalSessionCore(keepModelCache: true);
+                }
+
                 return new TiaOpennessAccessTestResult(TiaOpennessAccessTestOutcome.Failed, reason, processes);
             }
 
@@ -174,6 +183,37 @@ namespace TiaMcpXE.Bridge
 
             WriteLog("Openness access test: access to TIA Portal process " + processId + " granted.");
             return new TiaOpennessAccessTestResult(TiaOpennessAccessTestOutcome.Confirmed, "Access to TIA Portal granted.", processes);
+        }
+
+        /// <summary>
+        /// Runs the steps TiaInstance(attach) does after Attach(), so the test does not report access while a real attach
+        /// fails. Keeps the auto-attach suppression, which tracking a process would lift.
+        /// </summary>
+        private void VerifyAttachedSession(string attachedBy)
+        {
+            bool suppressed;
+            lock (_sync)
+            {
+                suppressed = _autoAttachSuppressed;
+            }
+
+            try
+            {
+                TrackAttachedProcess(attachedBy ?? "attach");
+                BuildInstanceInfo();
+            }
+            finally
+            {
+                lock (_sync)
+                {
+                    _autoAttachSuppressed = suppressed;
+                }
+            }
+
+            if (_tiaPortalInstance == null)
+            {
+                throw new InvalidOperationException("The TIA Portal process ended during the access test.");
+            }
         }
 
         /// <summary>No TIA Portal runs: starts one with user interface (as TiaInstance start) so the access dialog appears.</summary>

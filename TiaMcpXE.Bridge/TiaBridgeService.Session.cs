@@ -98,14 +98,7 @@ namespace TiaMcpXE.Bridge
                     return false;
                 }
 
-                try
-                {
-                    return _attachedProcess.HasExited;
-                }
-                catch (InvalidOperationException)
-                {
-                    return true;
-                }
+                return ProcessLiveness.HasExited(_attachedProcess);
             }
         }
 

@@ -54,7 +54,7 @@ namespace TiaMcpXE.Bridge
                     }
                 }
 
-                return process.HasExited;
+                return ProcessLiveness.HasExited(process);
             }
         }
 
@@ -63,7 +63,7 @@ namespace TiaMcpXE.Bridge
             try
             {
                 var process = Process.GetProcessById(processId);
-                if (!process.HasExited)
+                if (!ProcessLiveness.HasExited(process))
                 {
                     return process;
                 }

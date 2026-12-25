@@ -176,7 +176,7 @@ namespace TiaMcpXE.Bridge
 
             RememberOwnedProcess();
             var owned = Volatile.Read(ref _ownedProcessId);
-            var ownedRunning = owned != 0 && IsRunning(owned);
+            var ownedRunning = owned != 0 && ProcessLiveness.IsRunning(owned);
             try
             {
                 if (ownedRunning && save.HasValue)
@@ -220,21 +220,6 @@ namespace TiaMcpXE.Bridge
             if (_bridge.IsPortalOwnedByBridge && _bridge.AttachedProcessId is int pid)
             {
                 Volatile.Write(ref _ownedProcessId, pid);
-            }
-        }
-
-        private static bool IsRunning(int processId)
-        {
-            try
-            {
-                using (var process = Process.GetProcessById(processId))
-                {
-                    return !process.HasExited;
-                }
-            }
-            catch (ArgumentException)
-            {
-                return false;
             }
         }
 

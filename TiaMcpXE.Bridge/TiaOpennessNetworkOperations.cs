@@ -3204,10 +3204,16 @@ namespace TiaMcpXE.Bridge
             return false;
         }
 
+        private static bool HasAny(object composition)
+        {
+            return composition is IEnumerable items && items.Cast<object>().Any(i => i != null);
+        }
+
         private static object[] DescribeItemFeatures(Assembly asm, object di)
         {
             var r = new List<object>();
-            if (GetNetworkInterface(asm, di) is { })
+            var nif = GetNetworkInterface(asm, di);
+            if (nif is { })
             {
                 r.Add("NetworkInterface");
             }
@@ -3217,12 +3223,13 @@ namespace TiaMcpXE.Bridge
                 r.Add("NetworkPort");
             }
 
-            if (GetFeatureType(asm, "IoController", "Siemens.Engineering.HW.Features") is { } ioc && InvokeGetGenericService(di, ioc) is { })
+            // Both are parts of the NetworkInterface (IoControllers, IoConnectors), not services of the DeviceItem.
+            if (HasAny(GetPropertyValue(nif, "IoControllers")))
             {
                 r.Add("IoController");
             }
 
-            if (GetFeatureType(asm, "IoConnector", "Siemens.Engineering.HW.Features") is { } ioct && InvokeGetGenericService(di, ioct) is { })
+            if (HasAny(GetPropertyValue(nif, "IoConnectors")))
             {
                 r.Add("IoConnector");
             }

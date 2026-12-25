@@ -5,17 +5,20 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using OpenPEData.Online;
+using OpenPEData.Online.S7CommPlus;
 
 namespace TiaMcpXE.OfflineReader;
 
 /// <summary>
-/// The operations of TiaPlcOnline: a direct connection to an S7-1200 or S7-1500 CPU with OpenPEData.Online, without
-/// TIA Portal. Every call opens its own connection, runs one operation and closes the connection again, so nothing
-/// stays open in the CPU. The connection only reads unless the request carries allowWrite (writeValues) or
-/// allowStateChange (setOperatingState).
+/// The operations of TiaPlcOnline: a direct connection to a CPU with OpenPEData.Online, without TIA Portal: S7CommPlus for
+/// an S7-1200 or S7-1500 (this file), S7comm for an S7-300 or S7-400 (protocol s7comm, ReaderOnline.S7Comm.cs). Every
+/// call opens its own connection, runs one operation and closes the connection again, so nothing stays open in the CPU.
+/// The connection only reads unless the request carries allowWrite (writeValues) or allowStateChange (setOperatingState).
 /// </summary>
-internal static class ReaderOnline
+internal static partial class ReaderOnline
 {
     /// <summary>Prefix of the online operations in a request (online.status, online.blocks ...).</summary>
     public const string Prefix = "online.";
@@ -53,6 +56,13 @@ internal static class ReaderOnline
             throw new ReaderArgumentException("Unknown online operation '" + operation + "'. Operations: " + string.Join(", ", Operations) + ".");
         }
 
+        var classic = IsS7Comm(request);
+        if (classic && Array.IndexOf(S7CommOperations, operation) < 0)
+        {
+            throw new ReaderArgumentException(operation + " is not available with protocol s7comm (S7-300/400), which only reads. Operations: "
+                + string.Join(", ", S7CommOperations) + ".");
+        }
+
         var host = request.Text("host") ?? throw new ReaderArgumentException("host is required: the IPv4 address or host name of the CPU.");
         var allowWrite = operation == "writeValues";
         var allowStateChange = operation == "setOperatingState";
@@ -76,7 +86,17 @@ internal static class ReaderOnline
             Values(request.Text("values"));
         }
 
-        var options = new OnlineOptions
+        if (classic)
+        {
+            return await RunS7CommAsync(operation, host, request, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (request.Text("rack") != null || request.Text("slot") != null || request.Text("projectPath") != null)
+        {
+            throw new ReaderArgumentException("rack, slot and projectPath belong to protocol s7comm (S7-300/400); leave them out for an S7-1200 or S7-1500.");
+        }
+
+        var options = new S7CommPlusOptions
         {
             Port = (int)request.Number("port", 102, 1, 65535),
             Password = request.Raw("password"),
@@ -86,7 +106,8 @@ internal static class ReaderOnline
             AllowStateChange = allowStateChange
         };
 
-        await using var plc = await PlcConnection.ConnectAsync(host, options, cancellationToken).ConfigureAwait(false);
+        var (connected, attempts) = await ConnectAsync(host, options, cancellationToken).ConfigureAwait(false);
+        await using var plc = connected;
         JsonObject data = operation switch
         {
             "status" => await StatusAsync(plc, cancellationToken).ConfigureAwait(false),
@@ -116,6 +137,11 @@ internal static class ReaderOnline
             ["encrypted"] = plc.IsEncrypted,
             ["loggedIn"] = !string.IsNullOrEmpty(options.Password)
         };
+        if (attempts > 1)
+        {
+            data["connection"]!["attempts"] = attempts;
+        }
+
         return data;
     }
 
@@ -126,7 +152,7 @@ internal static class ReaderOnline
         "setOperatingState", "diagnostics", "alarms", "hardware", "profinet", "upload", "monitorCheck", "callPaths", "monitor"
     };
 
-    private static async Task<JsonObject> StatusAsync(PlcConnection plc, CancellationToken cancellationToken)
+    private static async Task<JsonObject> StatusAsync(S7CommPlusConnection plc, CancellationToken cancellationToken)
     {
         var status = await plc.GetStatusAsync(cancellationToken).ConfigureAwait(false);
         return DescribeStatus(status);
@@ -154,7 +180,7 @@ internal static class ReaderOnline
         return span.HasValue ? Math.Round(span.Value.TotalMilliseconds, 3) : null;
     }
 
-    private static async Task<JsonObject> BlocksAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> BlocksAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var all = await plc.GetBlocksAsync(request.Flag("includeSystemObjects"), cancellationToken).ConfigureAwait(false);
         var types = Types(request.Text("type"));
@@ -191,7 +217,7 @@ internal static class ReaderOnline
         return node;
     }
 
-    private static async Task<JsonObject> BlockSourceAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> BlockSourceAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var blocks = await ResolveBlocksAsync(plc, request, BlockTypes, MaxBlocksPerCall, cancellationToken).ConfigureAwait(false);
         var items = new JsonArray();
@@ -218,12 +244,30 @@ internal static class ReaderOnline
         return new JsonObject { ["count"] = items.Count, ["failed"] = failed, ["items"] = items };
     }
 
-    private static async Task<JsonObject> BlockNetworksAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> BlockNetworksAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var full = Detail(request, "full") == "full";
         var block = (await ResolveBlocksAsync(plc, request, CodeBlockTypes, 1, cancellationToken).ConfigureAwait(false))[0];
         var networks = await plc.ReadBlockNetworksAsync(block.Type, block.Number, cancellationToken).ConfigureAwait(false);
         return DescribeNetworks(networks, full);
+    }
+
+    /// <summary>
+    /// True for a network without program: the CPU stores it as a Network element without content (an element without
+    /// content or an ExtensionDataBags entry beside it does not count).
+    /// </summary>
+    private static bool IsEmptyNetwork(string xml)
+    {
+        try
+        {
+            return XElement.Parse(xml).Elements()
+                .Where(e => e.Name.LocalName != "ExtensionDataBags")
+                .All(e => !e.HasElements && string.IsNullOrWhiteSpace(e.Value));
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
     }
 
     private static JsonObject DescribeNetworks(OnlineBlockNetworks networks, bool full)
@@ -241,6 +285,11 @@ internal static class ReaderOnline
             if (!string.IsNullOrEmpty(n.Comment))
             {
                 network["comment"] = n.Comment;
+            }
+
+            if (IsEmptyNetwork(n.Xml))
+            {
+                network["empty"] = true;
             }
 
             if (full)
@@ -277,7 +326,7 @@ internal static class ReaderOnline
         return node;
     }
 
-    private static async Task<JsonObject> DbValuesAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> DbValuesAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var block = (await ResolveBlocksAsync(plc, request, new[] { "DB" }, 1, cancellationToken).ConfigureAwait(false))[0];
         var values = await plc.ReadDbValuesAsync(block.Number, cancellationToken).ConfigureAwait(false);
@@ -294,7 +343,7 @@ internal static class ReaderOnline
         return result;
     }
 
-    private static async Task<JsonObject> TagsAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> TagsAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var tags = await plc.ReadTagsAsync(request.Flag("withValues", true), cancellationToken).ConfigureAwait(false);
         var names = request.Text("name") is { } nameText ? NameSelector.Parse(nameText) : null;
@@ -316,64 +365,51 @@ internal static class ReaderOnline
         return node;
     }
 
-    /// <summary>The current values of the variables, read once through a short subscription.</summary>
-    private static async Task<JsonObject> ReadValuesAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    /// <summary>The current values of the variables, read once.</summary>
+    private static async Task<JsonObject> ReadValuesAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
-        var variables = Variables(request.Text("variables"));
-        var items = new JsonArray();
-        var failed = 0;
-        try
+        var values = await plc.ReadValuesAsync(Variables(request.Text("variables")), cancellationToken).ConfigureAwait(false);
+        ThrowWhenNothingWasFound(values);
+        var result = new JsonObject { ["count"] = values.Count };
+        result["failed"] = values.Count(v => !v.Succeeded);
+        result["items"] = new JsonArray(values.Select(v =>
         {
-            foreach (var change in await SnapshotAsync(plc, variables, cancellationToken).ConfigureAwait(false))
+            var node = new JsonObject { ["name"] = v.Name };
+            if (!string.IsNullOrEmpty(v.DataType))
             {
-                items.Add(DescribeChange(change, withTime: false));
-            }
-        }
-        catch (PlcConnectionException ex) when (variables.Count > 1 && IsUnknownVariable(ex))
-        {
-            // The CPU takes a list only as a whole: one unknown name fails all, so each variable is read on its own
-            // and the unknown ones are reported next to the values of the others.
-            foreach (var variable in variables)
-            {
-                try
-                {
-                    foreach (var change in await SnapshotAsync(plc, new[] { variable }, cancellationToken).ConfigureAwait(false))
-                    {
-                        items.Add(DescribeChange(change, withTime: false));
-                    }
-                }
-                catch (PlcConnectionException one) when (IsUnknownVariable(one))
-                {
-                    failed++;
-                    items.Add(new JsonObject { ["name"] = variable, ["value"] = null, ["error"] = UnknownVariableText(one) });
-                }
+                node["dataType"] = v.DataType;
             }
 
-            if (failed == variables.Count)
+            node["value"] = v.Succeeded ? v.Text : null;
+            if (!v.Succeeded)
             {
-                throw UnknownVariable(ex);
+                node["error"] = IsUnknownVariable(v.Error) ? v.Error!.TrimEnd() + UnknownVariableAdvice : v.Error;
             }
-        }
-        catch (PlcConnectionException ex) when (IsUnknownVariable(ex))
-        {
-            throw UnknownVariable(ex);
-        }
 
-        var result = new JsonObject { ["count"] = items.Count };
-        if (failed > 0)
-        {
-            result["failed"] = failed;
-        }
-
-        result["items"] = items;
+            return (JsonNode)node;
+        }).ToArray());
         return result;
+    }
+
+    /// <summary>One wrong name among others is an entry with an error; when no name is known the call fails.</summary>
+    private static void ThrowWhenNothingWasFound(IReadOnlyList<OnlineValue> values)
+    {
+        if (values.Count > 0 && values.All(v => !v.Succeeded && IsUnknownVariable(v.Error)))
+        {
+            throw new ReaderNotFoundException(string.Join(" ", values.Take(5).Select(v => v.Error!.TrimEnd())) + UnknownVariableAdvice);
+        }
     }
 
     /// <summary>True when the library could not resolve a variable name (not a connection problem).</summary>
     internal static bool IsUnknownVariable(PlcConnectionException ex)
     {
-        var message = ex.Message;
-        return message.Contains("not found", StringComparison.OrdinalIgnoreCase)
+        return IsUnknownVariable(ex.Message);
+    }
+
+    internal static bool IsUnknownVariable(string? message)
+    {
+        return message != null
+            && message.Contains("not found", StringComparison.OrdinalIgnoreCase)
             && !message.Contains("dictionar", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -390,48 +426,15 @@ internal static class ReaderOnline
         return new ReaderNotFoundException(UnknownVariableText(ex));
     }
 
-    /// <summary>
-    /// The first report of a subscription holds every value once; the snapshot ends a short time after the first value
-    /// came, or with the request time limit when the CPU sends nothing.
-    /// </summary>
-    private static async Task<List<OnlineValueChange>> SnapshotAsync(PlcConnection plc, IReadOnlyList<string> variables, CancellationToken cancellationToken)
+    private static async Task<JsonObject> WatchAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
-        var latest = new Dictionary<string, OnlineValueChange>(StringComparer.Ordinal);
-        var order = new List<string>();
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        stop.CancelAfter(TimeSpan.FromSeconds(15));
-        var first = true;
-        await foreach (var change in plc.WatchAsync(variables, TimeSpan.FromMilliseconds(100), stop.Token).ConfigureAwait(false))
+        if (SamplesMode(request))
         {
-            if (first)
-            {
-                first = false;
-                stop.CancelAfter(TimeSpan.FromMilliseconds(400));
-            }
-
-            if (!latest.ContainsKey(change.Name))
-            {
-                order.Add(change.Name);
-            }
-
-            latest[change.Name] = change;
+            return await SampleValuesAsync(plc, request, cancellationToken).ConfigureAwait(false);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        if (latest.Count == 0)
-        {
-            throw new PlcConnectionException("The CPU sent no value within 15 s.", plc.Host);
-        }
-
-        return order.Select(n => latest[n]).ToList();
-    }
-
-    private static async Task<JsonObject> WatchAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
-    {
         var variables = Variables(request.Text("variables"));
-        var duration = TimeSpan.FromSeconds(request.Number("durationSeconds", 5, 1, 300));
-        var cycle = TimeSpan.FromMilliseconds(request.Number("cycleMs", 500, 100, 60000));
-        var maxChanges = (int)request.Number("maxChanges", 1000, 1, 100000);
+        var (duration, cycle, maxChanges) = WatchLimits(request);
         var changes = new JsonArray();
         var latest = new Dictionary<string, OnlineValueChange>(StringComparer.Ordinal);
         var order = new List<string>();
@@ -485,6 +488,141 @@ internal static class ReaderOnline
         return result;
     }
 
+    /// <summary>mode of watch: changes (default, only what changed) or samples (every reading at the fixed interval cycleMs).</summary>
+    private static bool SamplesMode(ReaderRequest request)
+    {
+        var mode = request.Text("mode") ?? "changes";
+        if (mode != "changes" && mode != "samples")
+        {
+            throw new ReaderArgumentException("mode must be changes or samples, not '" + mode + "'.");
+        }
+
+        return mode == "samples";
+    }
+
+    private static (TimeSpan Duration, TimeSpan Cycle, int Max) WatchLimits(ReaderRequest request)
+    {
+        return (TimeSpan.FromSeconds(request.Number("durationSeconds", 5, 1, 300)),
+            TimeSpan.FromMilliseconds(request.Number("cycleMs", 500, 100, 60000)),
+            (int)request.Number("maxChanges", 1000, 1, 100000));
+    }
+
+    /// <summary>watch with mode samples: all variables read at a fixed interval, one row of values per reading.</summary>
+    private static async Task<JsonObject> SampleValuesAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    {
+        var variables = Variables(request.Text("variables"));
+        var (duration, cycle, max) = WatchLimits(request);
+        var samples = new SampleTable();
+        var first = default(DateTime);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stop.CancelAfter(duration);
+        try
+        {
+            await foreach (var sample in plc.PollValuesAsync(variables, cycle, false, stop.Token).ConfigureAwait(false))
+            {
+                if (sample.Number == 1)
+                {
+                    ThrowWhenNothingWasFound(sample.Values);
+                    first = sample.TimestampUtc;
+                }
+                else if (sample.Number == 2 && sample.TimestampUtc - first < cycle / 2)
+                {
+                    // The interval starts before the names are looked up, so the second reading can follow the first at once.
+                    continue;
+                }
+
+                samples.Add(sample.TimestampUtc, sample.Values.Select(v => new SampleTable.Cell(v.Name, v.DataType, v.Succeeded ? v.Text : null, v.Error)).ToList());
+                if (samples.Count >= max)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // durationSeconds is over.
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return samples.ToJson(duration, cycle, max);
+    }
+
+    /// <summary>
+    /// The readings of watch with mode samples: the variables once, then one row of values per reading. A structure can
+    /// give several values; the columns are those of the first reading, a value that is missing later is null.
+    /// </summary>
+    internal sealed class SampleTable
+    {
+        internal sealed record Cell(string Name, string? DataType, string? Value, string? Error);
+
+        private readonly JsonArray _rows = new JsonArray();
+        private readonly List<Cell> _columns = new List<Cell>();
+        private readonly Dictionary<string, string> _errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        private DateTime _first;
+
+        public int Count => _rows.Count;
+
+        public void Add(DateTime timestampUtc, IReadOnlyList<Cell> cells)
+        {
+            if (_rows.Count == 0)
+            {
+                _first = timestampUtc;
+                _columns.AddRange(cells.DistinctBy(c => c.Name));
+            }
+
+            var byName = new Dictionary<string, Cell>(StringComparer.Ordinal);
+            foreach (var cell in cells)
+            {
+                byName[cell.Name] = cell;
+                if (cell.Error != null)
+                {
+                    _errors.TryAdd(cell.Name, cell.Error);
+                }
+            }
+
+            _rows.Add(new JsonObject
+            {
+                ["atMs"] = (long)(timestampUtc - _first).TotalMilliseconds,
+                ["timestampUtc"] = timestampUtc.ToString("O", CultureInfo.InvariantCulture),
+                ["values"] = new JsonArray(_columns.Select(c => (JsonNode?)(byName.TryGetValue(c.Name, out var cell) ? cell.Value : null)).ToArray())
+            });
+        }
+
+        public JsonObject ToJson(TimeSpan duration, TimeSpan cycle, int max)
+        {
+            var result = new JsonObject
+            {
+                ["mode"] = "samples",
+                ["cycleMs"] = (long)cycle.TotalMilliseconds,
+                ["variableCount"] = _columns.Count,
+                ["sampleCount"] = _rows.Count,
+                ["variables"] = new JsonArray(_columns.Select(c =>
+                {
+                    var node = new JsonObject { ["name"] = c.Name };
+                    if (!string.IsNullOrEmpty(c.DataType))
+                    {
+                        node["dataType"] = c.DataType;
+                    }
+
+                    if (_errors.TryGetValue(c.Name, out var error))
+                    {
+                        node["error"] = error;
+                    }
+
+                    return (JsonNode)node;
+                }).ToArray()),
+                ["samples"] = _rows
+            };
+            if (_rows.Count >= max && max * cycle.TotalMilliseconds < duration.TotalMilliseconds)
+            {
+                result["truncated"] = true;
+                result["note"] = "maxChanges readings were reached before durationSeconds passed.";
+            }
+
+            return result;
+        }
+    }
+
     private static JsonObject DescribeChange(OnlineValueChange change, bool withTime)
     {
         var node = new JsonObject { ["name"] = change.Name, ["value"] = change.Value };
@@ -501,13 +639,14 @@ internal static class ReaderOnline
         return node;
     }
 
-    private static async Task<JsonObject> WriteValuesAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> WriteValuesAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var values = Values(request.Text("values"));
         IReadOnlyList<OnlineWriteResult> written;
         try
         {
-            written = await plc.WriteValuesAsync(values, cancellationToken).ConfigureAwait(false);
+            await QuoteCharactersAsync(plc, values, cancellationToken).ConfigureAwait(false);
+            written = await plc.WriteValuesAsync(values.ToDictionary(v => v.Key, v => TimeForWriting(v.Value)), cancellationToken).ConfigureAwait(false);
         }
         catch (PlcConnectionException ex) when (IsUnknownVariable(ex))
         {
@@ -520,11 +659,13 @@ internal static class ReaderOnline
                 + ". Write values as in the block editors: TRUE, 42, 1.5, T#2s, 'text'. Nothing was written.");
         }
 
-        Dictionary<string, OnlineValueChange>? now = null;
+        Dictionary<string, OnlineValue>? now = null;
         string? readBackError = null;
         try
         {
-            now = (await SnapshotAsync(plc, values.Keys.ToList(), cancellationToken).ConfigureAwait(false))
+            // Some cycles pass before the values are read back, so a value the program assigns itself shows.
+            await Task.Delay(300, cancellationToken).ConfigureAwait(false);
+            now = (await plc.ReadValuesAsync(values.Keys.ToList(), cancellationToken).ConfigureAwait(false))
                 .ToDictionary(c => c.Name, c => c, StringComparer.Ordinal);
         }
         catch (PlcConnectionException ex)
@@ -545,8 +686,8 @@ internal static class ReaderOnline
 
             if (now != null && now.TryGetValue(item.Name, out var current))
             {
-                node["valueNow"] = current.Value;
-                if (item.Succeeded && DiffersAsNumber(values[item.Name], current.Value))
+                node["valueNow"] = current.Succeeded ? current.Text : null;
+                if (item.Succeeded && current.Succeeded && DiffersAsNumber(values[item.Name], current.Text))
                 {
                     node["note"] = "The CPU accepted the value, but holds another one now: the program assigns this variable in every cycle.";
                 }
@@ -562,6 +703,55 @@ internal static class ReaderOnline
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A single character for a Char or WChar variable gets its quotes: without them 5 would be written as the character
+    /// code 5 and y be refused. The type is only read when a value is a single character.
+    /// </summary>
+    private static async Task QuoteCharactersAsync(S7CommPlusConnection plc, Dictionary<string, string> values, CancellationToken cancellationToken)
+    {
+        var single = values.Where(v => v.Value.Length == 1 && v.Value != "'").Select(v => v.Key).ToList();
+        if (single.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var current in await plc.ReadValuesAsync(single, cancellationToken).ConfigureAwait(false))
+        {
+            if (current.Succeeded && values.TryGetValue(current.Name, out var text))
+            {
+                values[current.Name] = CharacterForWriting(text, current.DataType);
+            }
+        }
+    }
+
+    internal static string CharacterForWriting(string text, string? dataType)
+    {
+        return text.Length == 1 && text != "'"
+            && (string.Equals(dataType, "Char", StringComparison.OrdinalIgnoreCase) || string.Equals(dataType, "WChar", StringComparison.OrdinalIgnoreCase))
+            ? "'" + text + "'"
+            : text;
+    }
+
+    /// <summary>
+    /// A time as OpenPEData parses it: units separated by _ (T#2s500ms is T#2s_500ms) and an LTIME in ns without unit,
+    /// because the smallest one is out of range otherwise. Every other text unchanged.
+    /// </summary>
+    internal static string TimeForWriting(string text)
+    {
+        var time = System.Text.RegularExpressions.Regex.Match(text.Trim(), "^(T|TIME|LT|LTIME)#(-?)([0-9][0-9A-Z_]*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!time.Success)
+        {
+            return text;
+        }
+
+        var isLong = time.Groups[1].Value.StartsWith("L", StringComparison.OrdinalIgnoreCase);
+        var nanoseconds = System.Text.RegularExpressions.Regex.Match(time.Groups[3].Value, "^([0-9]+)NS$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return isLong && nanoseconds.Success
+            ? time.Groups[2].Value + nanoseconds.Groups[1].Value
+            : time.Groups[1].Value + "#" + time.Groups[2].Value
+                + System.Text.RegularExpressions.Regex.Replace(time.Groups[3].Value, "(?<=[A-Za-z])(?=[0-9])", "_");
     }
 
     /// <summary>True when both texts are plain numbers with different values (other notations are not compared).</summary>
@@ -588,7 +778,7 @@ internal static class ReaderOnline
         throw new ReaderArgumentException("state must be run or stop, not '" + text + "'. Nothing was changed.");
     }
 
-    private static async Task<JsonObject> SetOperatingStateAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> SetOperatingStateAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var state = RequestedState(request);
         var before = await plc.GetStatusAsync(cancellationToken).ConfigureAwait(false);
@@ -616,19 +806,54 @@ internal static class ReaderOnline
         };
     }
 
-    private static async Task<JsonObject> DiagnosticsAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// The diagnostics buffer with the newest entry first. An S7-1500 answers in that order, an S7-1200 the other way round;
+    /// the order of the CPU is kept (or reversed) as a whole, because entries of one moment and a changed clock do not sort by time.
+    /// </summary>
+    internal static List<T> NewestFirst<T>(IEnumerable<T> entries, Func<T, DateTime> time)
     {
-        var entries = await plc.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
-        return Page(entries.ToList(), request, 50, e =>
+        var list = entries.ToList();
+        var rising = 0;
+        for (var i = 1; i < list.Count; i++)
         {
+            rising += time(list[i]).CompareTo(time(list[i - 1]));
+        }
+
+        if (rising > 0)
+        {
+            list.Reverse();
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Event 16#400E names the requested change; the text always says WARM RESTART, also when the CPU goes to STOP.
+    /// The details tell the change, so a request to STOP gets its own word.
+    /// </summary>
+    internal static string StateChangeText(string text, IReadOnlyList<string> details)
+    {
+        const string Restart = "initiated request: WARM RESTART";
+        return text != null && text.Contains(Restart, StringComparison.Ordinal)
+            && details.Any(d => d.Contains("from RUN to STOP", StringComparison.OrdinalIgnoreCase))
+            ? text.Replace(Restart, "initiated request: STOP", StringComparison.Ordinal)
+            : text!;
+    }
+
+    private static async Task<JsonObject> DiagnosticsAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    {
+        var entries = NewestFirst(await plc.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false), e => e.TimestampUtc);
+        return Page(entries.Select((entry, i) => (Entry: entry, Index: i + 1)).ToList(), request, 50, row =>
+        {
+            var e = row.Entry;
             var node = new JsonObject
             {
-                ["index"] = e.Index,
+                ["index"] = row.Index,
                 ["timestampUtc"] = e.TimestampUtc.ToString("O", CultureInfo.InvariantCulture),
                 ["eventId"] = "16#" + e.EventId.ToString("X4", CultureInfo.InvariantCulture),
                 ["direction"] = e.IsIncoming ? "incoming" : "outgoing",
                 ["category"] = e.Category,
-                ["text"] = e.Text
+                ["text"] = StateChangeText(e.Text, e.Details)
             };
             if (e.Details.Count > 0)
             {
@@ -639,7 +864,7 @@ internal static class ReaderOnline
         });
     }
 
-    private static async Task<JsonObject> AlarmsAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> AlarmsAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var language = request.Text("language") ?? "en";
         var german = language.StartsWith("de", StringComparison.OrdinalIgnoreCase);
@@ -679,7 +904,7 @@ internal static class ReaderOnline
         return page;
     }
 
-    private static async Task<JsonObject> HardwareAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> HardwareAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var root = await plc.ReadHardwareAsync(cancellationToken).ConfigureAwait(false);
         var onlyFaults = request.Flag("onlyFaults");
@@ -751,7 +976,7 @@ internal static class ReaderOnline
         return node;
     }
 
-    private static async Task<JsonObject> ProfinetAsync(PlcConnection plc, CancellationToken cancellationToken)
+    private static async Task<JsonObject> ProfinetAsync(S7CommPlusConnection plc, CancellationToken cancellationToken)
     {
         var pn = await plc.ReadProfinetInterfaceAsync(cancellationToken).ConfigureAwait(false);
         if (pn == null)
@@ -777,7 +1002,7 @@ internal static class ReaderOnline
         };
     }
 
-    private static async Task<JsonObject> UploadAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> UploadAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var targetPath = request.Text("targetPath") ?? throw new ReaderArgumentException("upload needs targetPath, the folder for the program files.");
         var folder = Path.GetFullPath(targetPath);
@@ -800,7 +1025,7 @@ internal static class ReaderOnline
         return result;
     }
 
-    private static async Task<JsonObject> MonitorCheckAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> MonitorCheckAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var safety = await plc.ReadMonitorSafetyAsync(cancellationToken).ConfigureAwait(false);
         var result = new JsonObject
@@ -845,7 +1070,7 @@ internal static class ReaderOnline
         return node;
     }
 
-    private static async Task<JsonObject> CallPathsAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> CallPathsAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var block = (await ResolveBlocksAsync(plc, request, new[] { "FB", "FC" }, 1, cancellationToken).ConfigureAwait(false))[0];
         var environments = await plc.ReadCallEnvironmentsAsync(block.Type, block.Number, cancellationToken).ConfigureAwait(false);
@@ -864,7 +1089,7 @@ internal static class ReaderOnline
         return result;
     }
 
-    private static async Task<JsonObject> MonitorAsync(PlcConnection plc, ReaderRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> MonitorAsync(S7CommPlusConnection plc, ReaderRequest request, CancellationToken cancellationToken)
     {
         var block = (await ResolveBlocksAsync(plc, request, CodeBlockTypes, 1, cancellationToken).ConfigureAwait(false))[0];
         var wanted = (int)request.Number("samples", 1, 1, 50);
@@ -877,14 +1102,23 @@ internal static class ReaderOnline
             Progress = new NoteCollector(notes)
         };
         var samples = new JsonArray();
+        var emptySamples = 0;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             await foreach (var sample in plc.MonitorBlockAsync(block.Type, block.Number, options, stop.Token).ConfigureAwait(false))
             {
+                if (wanted > 1 && emptySamples < wanted * 5 && sample.Networks.Count > 0 && sample.Networks.All(n => n.Executed == false))
+                {
+                    // A sample exists only because the block ran; one without any executed network was taken outside the run
+                    // (seen at an S7-1511 V2.5 from the second sample on) and tells nothing.
+                    emptySamples++;
+                    continue;
+                }
+
                 var node = new JsonObject
                 {
-                    ["number"] = sample.Number,
+                    ["number"] = samples.Count + 1,
                     ["time"] = sample.Timestamp.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
                     ["text"] = sample.Text
                 };
@@ -920,6 +1154,11 @@ internal static class ReaderOnline
 
         result["sampleCount"] = samples.Count;
         result["samples"] = samples;
+        if (emptySamples > 0)
+        {
+            result["emptySamplesSkipped"] = emptySamples;
+        }
+
         if (samples.Count < wanted)
         {
             result["ended"] = samples.Count == 0
@@ -1119,7 +1358,7 @@ internal static class ReaderOnline
     /// list of those, or a wildcard on the names. A name that is not in the CPU is an error that names similar blocks.
     /// </summary>
     private static async Task<List<OnlineBlock>> ResolveBlocksAsync(
-        PlcConnection plc,
+        S7CommPlusConnection plc,
         ReaderRequest request,
         string[] allowedTypes,
         int max,
@@ -1142,6 +1381,13 @@ internal static class ReaderOnline
         }
 
         var wrong = matches.Where(b => Array.IndexOf(allowedTypes, b.Type) < 0).ToList();
+        if (wrong.Count > 0 && wrong.Count < matches.Count && (text.Contains('*') || text.Contains('?')))
+        {
+            // A wildcard such as FB* also matches the names of instance DBs; it means the blocks this operation takes.
+            matches = matches.Except(wrong).ToList();
+            wrong.Clear();
+        }
+
         if (wrong.Count > 0)
         {
             throw new ReaderArgumentException(wrong[0].Type + wrong[0].Number + " (" + wrong[0].Name + ") is no " + string.Join(", ", allowedTypes)
@@ -1382,7 +1628,7 @@ internal static class ReaderOnline
         return detail;
     }
 
-    private static JsonObject Page<T>(List<T> entries, ReaderRequest request, int defaultMax, Func<T, JsonNode> render)
+    internal static JsonObject Page<T>(List<T> entries, ReaderRequest request, int defaultMax, Func<T, JsonNode> render)
     {
         var maxItems = (int)request.Number("maxItems", defaultMax, 1, 100000);
         var offset = ReaderObjects.Cursor(request.Text("cursor"), entries.Count);

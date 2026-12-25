@@ -66,7 +66,7 @@ namespace TiaMcpXE.Bridge
                 {
                     current = SelectCompositionElement(current, segment)
                         ?? throw new InvalidOperationException(
-                            "No element '" + segment + "' in " + DescribePath(walked) + ". Use partGet on that path for the elements.");
+                            "No element '" + segment + "' in " + DescribePath(walked) + ". Use partGet on that path for the elements; an element without a unique name is addressed by its index as #0.");
                 }
                 else
                 {

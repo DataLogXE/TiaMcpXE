@@ -65,6 +65,25 @@ namespace TiaMcpXE.Bridge
             }
         }
 
+        /// <summary>TiaStep7Project: answered by the host through the OfflineReader process; no TIA session takes part.</summary>
+        private async Task<object> ExecuteStep7ProjectAsync(
+            string method,
+            StringLookupArgs args,
+            ITiaCallObserver observer,
+            CancellationToken cancellationToken)
+        {
+            observer?.OnStarted();
+            try
+            {
+                return await new TiaStep7ProjectOperations(_projectFile.Reader)
+                    .ExecuteAsync(method, args, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                observer?.OnCompleted();
+            }
+        }
+
         /// <summary>The session of a TIA Portal process when this server has one that is attached; null otherwise.</summary>
         private SessionEntry TryGetAttachedSession(int processId)
         {

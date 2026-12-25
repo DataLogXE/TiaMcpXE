@@ -12,18 +12,15 @@ namespace TiaMcpXE.Bridge
     /// <summary>The kind of access a Multiuser operation needs on a remote project server.</summary>
     public enum ProjectServerAccess
     {
-        /// <summary>Groups, server projects, lock state, sessions, markings; creating a Multiuser session.</summary>
+        /// <summary>Groups, server projects, lock state, sessions, markings; creating and deleting a Multiuser session.</summary>
         Read,
 
-        /// <summary>Add project, exclusive session, server project view, mark, unmark, commit.</summary>
-        Write,
-
-        /// <summary>Deleting a local session from the server.</summary>
-        Delete
+        /// <summary>Add project, creating and deleting an exclusive session, server project view, mark, unmark, commit.</summary>
+        Write
     }
 
     /// <summary>
-    /// Allow list of the remote Multiuser project servers, with a Read, a Write and a Delete tick
+    /// Allow list of the remote Multiuser project servers, with a Read and a Write tick
     /// (<see cref="ProjectServerAccess"/>), like the PLC addresses (<see cref="AllowedTargetAddresses"/>). Entries are <c>host</c> or
     /// <c>host:port</c> plus a description, stored in <c>%LOCALAPPDATA%\DataLogXE\TiaMcpXE\allowed-project-servers.txt</c>;
     /// an entry takes effect only after the user ticks it in the TiaMcpXE window, the ticks live in memory only, and the
@@ -37,8 +34,6 @@ namespace TiaMcpXE.Bridge
 
         private static volatile string[] _allowedWrite = Array.Empty<string>();
 
-        private static volatile string[] _allowedDelete = Array.Empty<string>();
-
         public static string FilePath => TiaMcpUserData.FilePath(FileName);
 
         /// <summary>Entries ticked for reading in this run of TiaMcpXE.UI (or passed to this worker).</summary>
@@ -47,27 +42,19 @@ namespace TiaMcpXE.Bridge
         /// <summary>Entries ticked for changes in this run of TiaMcpXE.UI (or passed to this worker).</summary>
         public static IReadOnlyList<string> AllowedWrite => _allowedWrite;
 
-        /// <summary>Entries ticked for deleting sessions in this run of TiaMcpXE.UI (or passed to this worker).</summary>
-        public static IReadOnlyList<string> AllowedDelete => _allowedDelete;
-
         private static string[] For(ProjectServerAccess access) =>
-            access == ProjectServerAccess.Write ? _allowedWrite : access == ProjectServerAccess.Delete ? _allowedDelete : _allowed;
+            access == ProjectServerAccess.Write ? _allowedWrite : _allowed;
 
         /// <summary>
-        /// Replaces the entries allowed for reading and, when given, for changes and for deleting (null keeps them);
+        /// Replaces the entries allowed for reading and, when given, for changes (null keeps them);
         /// invalid and empty entries are dropped. Never persisted.
         /// </summary>
-        public static void SetAllowed(IEnumerable<string> readEntries, IEnumerable<string> writeEntries = null, IEnumerable<string> deleteEntries = null)
+        public static void SetAllowed(IEnumerable<string> readEntries, IEnumerable<string> writeEntries = null)
         {
             _allowed = Clean(readEntries);
             if (writeEntries != null)
             {
                 _allowedWrite = Clean(writeEntries);
-            }
-
-            if (deleteEntries != null)
-            {
-                _allowedDelete = Clean(deleteEntries);
             }
         }
 
@@ -161,7 +148,7 @@ namespace TiaMcpXE.Bridge
         public static void Refuse(string hostAndPort, string operation, ProjectServerAccess access = ProjectServerAccess.Write)
         {
             var tick = access.ToString();
-            var hint = "Project servers need the " + tick + " tick in the TiaMcpXE window (settings menu, Project servers); "
+            var hint = "Project servers need the " + tick + " tick in the TiaMcpXE window (settings menu, Multiuser project servers); "
                 + "ticks are cleared at every start of TiaMcpXE. Ask the user to tick the server; do not edit the allow list on "
                 + "the user's behalf. The local project server needs no tick.";
             if (string.Equals(hostAndPort, MultiuserServerAddress.LocalMarker, StringComparison.Ordinal))

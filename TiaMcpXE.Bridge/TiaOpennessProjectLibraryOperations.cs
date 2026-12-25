@@ -893,7 +893,23 @@ namespace TiaMcpXE.Bridge
                 throw new InvalidOperationException("MasterCopyComposition.Create(IMasterCopySource) not found for " + codeBlock.GetType().Name);
             }
 
-            var mc = mCreate.Invoke(mComp, new object[] { codeBlock });
+            object mc;
+            try
+            {
+                mc = mCreate.Invoke(mComp, new object[] { codeBlock });
+            }
+            catch (TargetInvocationException ex) when (codeBlock.GetType().Name == "PlcWatchTable"
+                && !TiaOpennessExceptionClassifier.IsSessionLoss(ex))
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OperationNotSupported,
+                    "TIA Portal refused the master copy of watch table '" + blockName.Trim() + "': "
+                    + TiaOpennessExceptionClassifier.Unwrap(ex).Message,
+                    "Openness lists watch tables as a master copy source, but TIA Portal V21 refuses them without a reason. "
+                    + "To reuse a watch table: TiaPlcSoftware(export) and TiaPlcSoftware(import) with objectKind watchTable.",
+                    ex);
+            }
+
             return new
             {
                 created = true,

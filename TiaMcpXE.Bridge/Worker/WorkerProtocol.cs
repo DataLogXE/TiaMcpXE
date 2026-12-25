@@ -155,13 +155,6 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         [JsonPropertyName("allowedWriteProjectServers")]
         public string[] AllowedWriteProjectServers { get; set; }
-
-        /// <summary>
-        /// Remote project servers the user ticked for deleting sessions in this run of TiaMcpXE.UI
-        /// (<see cref="TiaMcpXE.Bridge.AllowedProjectServers.AllowedDelete"/>); missing means none.
-        /// </summary>
-        [JsonPropertyName("allowedDeleteProjectServers")]
-        public string[] AllowedDeleteProjectServers { get; set; }
     }
 
     /// <summary>Handshake data of a worker (<c>hello</c>).</summary>

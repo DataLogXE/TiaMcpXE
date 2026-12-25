@@ -550,7 +550,7 @@ namespace TiaMcpXE.Bridge
                         Param("device", PDevice),
                         Param("deviceItemPath", "I-device or coupler interface DeviceItem. " + PDeviceItemPath),
                         Param("name", "Transfer area name."),
-                        Param("transferAreaType", "TransferAreaType, e.g. IN, OUT, IN_OUT, MSI, MSO, RECORD_WRITE_STO."),
+                        Param("transferAreaType", "TransferAreaType: CD for an I-device; IN, OUT, IN_OUT, MSI, MSO, RECORD_WRITE_STO for a PN/PN coupler."),
                         Param("positionNumber", "Optional slot (integer as string); default next free.")),
                     Op(
                         "transferAreaSet",
@@ -612,7 +612,7 @@ namespace TiaMcpXE.Bridge
                         "multicastTransferAreaCreate",
                         "tia.hw.multicast_transfer_area.create",
                         "create multicast transfer area",
-                        "Create a CCDX transfer area (type DDX, CP 1604/1616/1626) on the sender interface for a receiver "
+                        "Create a CCDX transfer area (type DDX; CP 1604/1616/1626, or two S7-1500 with IRT) on the sender interface for a receiver "
                         + "interface of an existing CCDX connection via MulticastableTransferAreaComposition.Create(receiver, type, "
                         + "name[, length]); PN/PN couplers and I-devices use transferAreaCreate. Returns: name, type, dataLength.",
                         Req("device", "deviceItemPath", "name", "transferAreaType", "receiverDevice", "receiverDeviceItemPath"),

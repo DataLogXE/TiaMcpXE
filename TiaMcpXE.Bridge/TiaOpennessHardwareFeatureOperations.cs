@@ -871,7 +871,8 @@ namespace TiaMcpXE.Bridge
                     InvokeFeature(provider, "Remove", key);
                     return new { device = deviceKey, deviceItemPath = ownerPath, key, deleted = true };
                 }
-                catch (Exception ex) when (IsCustomIdentityNotFound(ex))
+                catch (Exception ex) when (IsCustomIdentityNotFound(ex)
+                    || ex.Message.IndexOf("Unable to remove value associated", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     throw new TiaMcpException(McpErrorCodes.NotFound, "No application ID with key '" + key + "' on this object.", "TiaDeviceItem(appIdGet) reads one key.");
                 }
@@ -1644,6 +1645,20 @@ namespace TiaMcpXE.Bridge
             return current >= 0 && target >= 0 && target > current;
         }
 
+        private static void SetAccessLevelPassword(object provider, object level, string password)
+        {
+            try
+            {
+                InvokeFeature(provider, "SetPassword", level, ToFeatureSecureString(password));
+            }
+            catch (TiaMcpException ex)
+            {
+                throw new TiaMcpException(ex.Code, ex.Message,
+                    "TIA Portal gives no reason here; the usual one is a password that breaks the password policy of the project (length, "
+                    + "digits, special characters): TiaProjectSecurity(passwordPolicyGet) shows the rules.");
+            }
+        }
+
         private static object AccessLevelSet(object portal, Type portalType, string projectKey, string deviceKey, string dip, string accessLevel, string passwordsJson)
         {
             var passwords = ParseJsonObjectArg(passwordsJson, "passwordsJson");
@@ -1699,7 +1714,7 @@ namespace TiaMcpXE.Bridge
                         }
                         else
                         {
-                            InvokeFeature(provider, "SetPassword", level, ToFeatureSecureString(pw));
+                            SetAccessLevelPassword(provider, level, pw);
                             results.Add(new { level = level.ToString(), action = "set" });
                         }
                     }

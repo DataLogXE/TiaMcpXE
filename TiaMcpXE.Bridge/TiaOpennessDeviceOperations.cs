@@ -1007,7 +1007,10 @@ namespace TiaMcpXE.Bridge
                 case Enum e:
                     return e.ToString();
                 default:
-                    return raw.ToString();
+                    // E.g. the OB of a hardware interrupt: its name says more than the type name.
+                    return raw.GetType().Name == "OB"
+                        ? TiaOpennessProjectOperations.GetStringProperty(raw, "Name") ?? raw.ToString()
+                        : raw.ToString();
             }
         }
 

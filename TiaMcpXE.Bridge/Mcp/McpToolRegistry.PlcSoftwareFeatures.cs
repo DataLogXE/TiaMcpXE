@@ -61,7 +61,8 @@ namespace TiaMcpXE.Bridge
                 + "(alarmTextExport), sets the named cells and imports the copy (alarmTextImport), so alarms, fields and languages "
                 + "the JSON does not name keep their values, inherited ones included. alarms "
                 + "[{location, alarm, culture, alarmClass, alarmText, infoText, additionalText1..9}]: location and alarm as in "
-                + "the Location and Alarm name columns of the export (e.g. the instance DB and Alarm_1). "
+                + "the Location and Alarm name columns of the export (e.g. the instance DB and Alarm_1). An inherited text needs one "
+                + "item per project language. "
                 + "Returns: state, changes[].key, changes[].columns, culture, exportedFile, generatedFile, log.",
                 Req("alarms"),
                 new[]

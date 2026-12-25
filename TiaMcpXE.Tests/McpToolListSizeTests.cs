@@ -17,8 +17,8 @@ namespace TiaMcpXE.Tests
     [TestClass]
     public sealed class McpToolListSizeTests
     {
-        /// <summary>Upper limit for the serialized <c>tools/list</c> payload (about 54,750 tokens; raised from 200,000 for TiaProjectFile, to 206,000 for its kinds, list and get, and to 214,000 for TiaPlcOnline, simaticMl and the render elements, and to 219,000 for TiaMultiuser).</summary>
-        private const int MaxTotalCharacters = 219_000;
+        /// <summary>Upper limit for the serialized <c>tools/list</c> payload (about 57,100 tokens; raised from 200,000 for TiaProjectFile, to 206,000 for its kinds, list and get, and to 214,000 for TiaPlcOnline, simaticMl and the render elements, to 219,000 for TiaMultiuser, and to 224,000 for S7-PLCSIM Advanced, cycle control, events, display and network mapping in TiaPlcSim, and to 229,000 for TiaStep7Project and S7-300/400 in TiaPlcOnline).</summary>
+        private const int MaxTotalCharacters = 229_000;
 
         /// <summary>Upper limit for the serialized entry of a single tool.</summary>
         private const int MaxToolCharacters = 36_000;
@@ -73,6 +73,31 @@ namespace TiaMcpXE.Tests
             var tool = McpToolRegistry.Tools.First(t => t.Name == "TiaProject");
 
             Assert.AreEqual("open, close", McpToolRegistry.CompactOperationLabels(tool, new[] { "open", "close" }));
+        }
+
+        [TestMethod]
+        public void ArgumentsWithDifferentValues_AreDescribedPerOperation()
+        {
+            Assert.AreEqual(
+                "blockNetworks: Optional summary (no xml, no operands) or full (default). "
+                + "monitor: Optional text (default) or structured (adds networks or steps). "
+                + "blockFiles: Optional summary (default) or full (xml and operands).",
+                Description("TiaPlcOnline", "detail"));
+
+            var block = Description("TiaPlcOnline", "block");
+            StringAssert.Contains(block, "blockSource: Block as type and number (FB12, DB5) or name; JSON array or wildcard for several.");
+            StringAssert.Contains(block, "dbValues: One data block: DB and number (DB5) or name.");
+            StringAssert.Contains(block, "blockNetworks, monitor: One code block");
+
+            StringAssert.Contains(Description("TiaDevice", "dryRun"), "move: Optional true with strategy copyDelete");
+        }
+
+        private static string Description(string tool, string argument)
+        {
+            var entry = McpToolRegistry.BuildToolList()
+                .Select(e => JsonDocument.Parse(JsonSerializer.Serialize(e)).RootElement)
+                .Single(e => e.GetProperty("name").GetString() == tool);
+            return entry.GetProperty("inputSchema").GetProperty("properties").GetProperty(argument).GetProperty("description").GetString();
         }
 
         private static int CountOccurrences(string text, string value)

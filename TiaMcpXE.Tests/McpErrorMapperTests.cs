@@ -116,6 +116,20 @@ namespace TiaMcpXE.Tests
             StringAssert.Contains(error.Hint, "still connected");
         }
 
+        [DataTestMethod]
+        [DataRow("Access to a disposed object of type 'Siemens.Engineering.TiaPortal' is not possible.")]
+        [DataRow("Access to a disposed object of type 'Siemens.Engineering.Compiler.CompileProvider' is not possible.\n\n"
+            + "System.Runtime.Remoting.RemotingException : TIA Portal cannot be accessed because it has either been killed or is no longer running.")]
+        [DataRow("Access to a disposed object of type 'Siemens.Engineering.Project' is not possible.\n\n"
+            + "TIA Portal has either been disposed or stopped running.")]
+        public void EndedPortalIsSessionLoss(string message)
+        {
+            var ex = new System.Reflection.TargetInvocationException(new EngineeringObjectDisposedException(message));
+
+            Assert.IsTrue(TiaOpennessExceptionClassifier.IsSessionLoss(ex));
+            Assert.AreEqual(McpErrorCodes.SessionLost, McpErrorMapper.Map(ex).Code);
+        }
+
         [TestMethod]
         public void FileErrorsAndUnknownErrors()
         {
@@ -203,6 +217,27 @@ namespace TiaMcpXE.Tests
         private static JsonElement Request(string method, object parameters)
         {
             return JsonSerializer.SerializeToElement(new { jsonrpc = "2.0", id = 1, method, @params = parameters });
+        }
+
+        [TestMethod]
+        public void WrongPasswordIsPermissionDeniedWithItsOwnHint()
+        {
+            foreach (var text in new[] { "Wrong Safety Administration Editor password was supplied.", "The password used was rejected." })
+            {
+                var error = McpErrorMapper.Map(new InvalidOperationException("Error when calling method 'X' of type 'Siemens.Engineering.Y'.\r\n\r\n" + text));
+                Assert.AreEqual(McpErrorCodes.PermissionDenied, error.Code);
+                Assert.AreEqual(McpErrorMapper.WrongPasswordHint, error.Hint);
+            }
+        }
+
+        [TestMethod]
+        public void WrappedOpennessTextIsNoInternalError()
+        {
+            var error = McpErrorMapper.Map(new InvalidOperationException(
+                "Failed to set 'AcquisitionCycle': Error when calling method 'set_AcquisitionCycle' of type 'Siemens.Engineering.HmiUnified.HmiTags.HmiTag'."));
+            Assert.AreEqual(McpErrorCodes.OpennessError, error.Code);
+            Assert.AreEqual(McpErrorCodes.NotFound, McpErrorMapper.MapMessage("Master copy not in global library: FB_Motor"));
+            Assert.AreEqual(McpErrorCodes.InternalError, McpErrorMapper.Map(new InvalidOperationException("something else")).Code);
         }
     }
 }

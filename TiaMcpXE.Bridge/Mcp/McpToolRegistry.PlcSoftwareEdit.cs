@@ -573,7 +573,7 @@ namespace TiaMcpXE.Bridge
                 + "compiles. Pass one target: deviceItem (module with input and output addresses, e.g. the telegram "
                 + "submodule of a drive; with channelIndex a channel of a technology module), inputDeviceItem + "
                 + "outputDeviceItem, inputAddress + outputAddress (bit addresses = byte address * 8, needed for Startdrive "
-                + "drives), address (output cam, measuring input), dbMember (data block tag) or plcTag (analog drive, output "
+                + "drives), address (output cam, measuring input), dbMember (data block tag) or plcTag (analog drive: Actor.Type 0 first; output "
                 + "cam). A sensor interface of the actor telegram and telegram 750 follow automatically. Modules of another "
                 + "station (the drive) need targetDevice. S7-1200 axes connect through parameterSet (Actor.Type, "
                 + "_Actor.Interface.PTO). Returns: connected, interface, overload, state.",

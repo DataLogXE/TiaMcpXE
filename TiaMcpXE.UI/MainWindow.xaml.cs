@@ -87,7 +87,7 @@ namespace TiaMcpXE.UI
             InitializeComponent();
             Title = "TIA MCP Bridge " + AppAssemblyInfo.DisplayVersionLabel;
             VersionText.Text = AppAssemblyInfo.DisplayVersionLabel;
-            LicenseSummaryText.Text = "TiaMcpXE " + AppAssemblyInfo.DisplayVersionLabel + " · Mozilla Public License 2.0 · Copyright (c) 2026 DataLogXE";
+            LicenseSummaryText.Text = "MPL 2.0 · © 2026 DataLogXE";
             BuildThemeOptions();
             UiThemes.ThemeChanged += UiThemes_OnThemeChanged;
             FitToWorkArea();
@@ -1553,7 +1553,6 @@ namespace TiaMcpXE.UI
                 AppendLog("Project servers saved; read allowed: "
                     + (AllowedProjectServers.Allowed.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.Allowed))
                     + "; write allowed: " + (AllowedProjectServers.AllowedWrite.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.AllowedWrite))
-                    + "; delete allowed: " + (AllowedProjectServers.AllowedDelete.Count == 0 ? "none" : string.Join(", ", AllowedProjectServers.AllowedDelete))
                     + " (applies to the next call).");
             }
         }

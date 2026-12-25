@@ -12,7 +12,7 @@ namespace TiaMcpXE.Bridge
         Openness,
 
         /// <summary>
-        /// OpenPEData in TiaMcpXE.OfflineReader, without TIA Portal: reads saved project and library files (TiaProjectFile)
+        /// OpenPEData in TiaMcpXE.OfflineReader, without TIA Portal: reads saved project and library files (TiaProjectFile, TiaStep7Project)
         /// and connects directly to a CPU (TiaPlcOnline).
         /// </summary>
         OpenPEData,
@@ -36,6 +36,7 @@ namespace TiaMcpXE.Bridge
 
             var method = operation.BridgeMethod;
             if (method.StartsWith(TiaProjectFileOperations.MethodPrefix, StringComparison.Ordinal)
+                || method.StartsWith(TiaStep7ProjectOperations.MethodPrefix, StringComparison.Ordinal)
                 || method.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal))
             {
                 return McpOperationEngine.OpenPEData;

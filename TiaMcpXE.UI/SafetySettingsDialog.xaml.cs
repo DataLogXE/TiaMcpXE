@@ -214,7 +214,7 @@ public partial class SafetySettingsDialog : Window
 
 /// <summary>
 /// One row of the allow list grids. For a PLC address <see cref="Allow"/> is the Read tick and <see cref="Write"/> the
-/// Write tick; a project server has Read (<see cref="Allow"/>), Write and Delete ticks.
+/// Write tick; a project server has Read (<see cref="Allow"/>) and Write ticks.
 /// </summary>
 internal sealed class AllowedAddressRow : INotifyPropertyChanged
 {
@@ -249,15 +249,6 @@ internal sealed class AllowedAddressRow : INotifyPropertyChanged
             UpdateWaiting();
         }
     }
-
-    /// <summary>Delete tick of a project server: deleting local sessions on the server.</summary>
-    public bool Delete
-    {
-        get => _delete;
-        set => Set(ref _delete, value);
-    }
-
-    private bool _delete;
 
     /// <summary>A reading call was refused for this row's address.</summary>
     public bool NeedsRead { get; set; }

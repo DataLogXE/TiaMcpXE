@@ -12,19 +12,21 @@ Every call is shown in the TiaMcpXE window.
 
 ### No TIA Portal needed
 
-- **Online diagnostics on the CPU:** `TiaPlcOnline` connects directly to a real or simulated S7-1200 or S7-1500 CPU.
+- **Online diagnostics on the CPU:** `TiaPlcOnline` connects directly to a real or simulated S7-1200 or S7-1500 CPU, and reads from an S7-300 or S7-400.
   Operating state, diagnostic buffer, alarms, data block values and PLC tags, watching values, hardware and PROFINET
   topology, program upload into files and the **program status** of a block (S7-1500 from firmware V2.5, blocks with
   debug information). Writing values only with an explicit confirmation.
 - **Reading projects:** `TiaProjectFile` reads project and library files of V19 to V21, also archives: blocks, tags,
   HMI screens, hardware, network and users. Search, cross references, comparison of project states and screens as SVG.
   Read-only.
-- **PLC simulation:** `TiaPlcSim` controls S7-PLCSIM V21 instances (needs S7-PLCSIM V21).
+- **Reading STEP 7 V5 projects:** `TiaStep7Project` reads S7-300/400 projects and libraries (`.s7p`, `.s7l`, folder or
+  `.zip`) without STEP 7: blocks as statement list, symbols, sources, hardware and networks. Read-only.
+- **PLC simulation:** `TiaPlcSim` controls simulated CPUs of S7-PLCSIM V21 or S7-PLCSIM Advanced V6.0 and later: operating state, values, single step and virtual time, interrupts and module events.
 
 ### With TIA Portal installed
 
 - Almost the whole Openness API: 512 of the 525 functional sections of the Openness V21 manual
-  ([coverage list](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv)). In total TiaMcpXE has 28 tools with 784 operations.
+  ([coverage list](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv)). In total TiaMcpXE has 29 tools with 805 operations.
 - Creating and changing projects: hardware, networks, PLC software, WinCC Unified and Classic, libraries, UMAC, safety
   administration, Multiuser Engineering and Version Control Interface; compile, download, upload and online comparison.
 - One worker process per TIA Portal session: several instances and versions side by side, long operations run as jobs.
@@ -32,7 +34,7 @@ Every call is shown in the TiaMcpXE window.
 
 ## Requirements
 
-- Windows x64 with .NET Framework 4.8. This is enough for `TiaPlcOnline` and `TiaProjectFile`.
+- Windows x64 with .NET Framework 4.8. This is enough for `TiaPlcOnline`, `TiaProjectFile` and `TiaStep7Project`.
 - For all other tools: TIA Portal V19, V20 or V21 (STEP 7 or WinCC). Openness is installed with it by default.
   Without a version given, the newest installed version is used; `TIA_MCP_TIA_VERSION` (e.g. `20`) changes this
   default.
@@ -43,7 +45,7 @@ Optional:
 
 | Product | Needed for |
 | --- | --- |
-| S7-PLCSIM V21 | `TiaPlcSim` (S7-1500 instances; S7-PLCSIM Advanced and older versions are not supported). Downloading a program into an instance needs TIA Portal. |
+| S7-PLCSIM V21 or S7-PLCSIM Advanced V6.0+ | `TiaPlcSim` (both share one Simulation Runtime; TCP/IP network mode needs S7-PLCSIM Advanced and its license). Downloading a program into an instance needs TIA Portal. |
 | WinCC Unified / WinCC Basic, Comfort, Advanced | `TiaHmiUnified` / `TiaHmiClassic` |
 | WinCC Unified Runtime | Download of a Unified HMI to the local simulation |
 | STEP 7 Safety Basic or Advanced | Safety administration in `TiaProjectSecurity` |
@@ -67,7 +69,7 @@ that supports this transport and runs on the same PC can use it, for example a c
 application with an MCP SDK. Clients that only support stdio need an HTTP bridge. Clients that connect to servers
 through the internet (cloud connectors) cannot reach it, because the endpoint accepts local connections only.
 
-**Connect client…** in the settings (gear) shows ready-made configurations for two common clients:
+**MCP client setup…** in the settings (gear) shows ready-made configurations for two common clients:
 
 Claude Code ([install](https://code.claude.com/docs/en/setup)), in a terminal:
 
@@ -75,7 +77,7 @@ Claude Code ([install](https://code.claude.com/docs/en/setup)), in a terminal:
 claude mcp add --transport http --scope user tia-mcp-xe http://127.0.0.1:47124/mcp
 ```
 
-`--scope user` registers it for all projects; the command shown by **Connect client…** uses `--scope local`
+`--scope user` registers it for all projects; the command shown by **MCP client setup…** uses `--scope local`
 (current project only).
 
 Cursor, in `%USERPROFILE%\.cursor\mcp.json`:
@@ -91,7 +93,7 @@ Other ports: start TiaMcpXE with `--http-port <port>` and `--tcp-port <port>` (d
 | Area | Tools |
 | --- | --- |
 | Server, instances, jobs | `TiaServer`, `TiaInstance`, `TiaJob`, `TiaBatch` |
-| Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaVersionControl`, `TiaMultiuser` |
+| Project | `TiaProject`, `TiaProjectSecurity`, `TiaProjectFile`, `TiaStep7Project`, `TiaVersionControl`, `TiaMultiuser` |
 | Hardware | `TiaDevice`, `TiaDeviceItem`, `TiaCax` |
 | Network | `TiaNetwork`, `TiaNetworkSubnet`, `TiaNetworkNode`, `TiaNetworkIoSystem`, `TiaNetworkProvision` |
 | PLC | `TiaPlcSoftware`, `TiaPlcSim`, `TiaPlcOnline` |
@@ -107,9 +109,9 @@ Multiuser: Openness uses the login stored for the Windows user, so connect to th
 
 ## Security
 
-- Online actions reach only PLC addresses ticked under **Online access…**, with **Read** (go online, upload, compare,
+- Online actions reach only PLC addresses ticked under **Online access**, with **Read** (go online, upload, compare,
   read values) and **Write** (download, write values, RUN/STOP, load snapshots) allowed separately. Reading or changing a
-  remote project server needs a **Read**, **Write** or **Delete** tick under **Settings → Project servers…**, which lists the servers
+  remote project server needs a **Read** or **Write** tick under **Settings → Multiuser project servers…**, which lists the servers
   of every installed TIA Portal version. Ticks are cleared at every start.
 - The endpoint listens on `127.0.0.1` only and refuses requests from web pages.
 - The *Openness access* dialog is answered by you, not by the server.

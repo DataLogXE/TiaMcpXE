@@ -21,6 +21,18 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void LostOpcUaNodesAreNamed()
+        {
+            const string head = "<UANodeSet xmlns=\"http://opcfoundation.org/UA/2011/03/UANodeSet.xsd\">";
+            const string source = head + "<UAObject NodeId=\"ns=1;i=1\" BrowseName=\"1:Pump\"/><UAVariable NodeId=\"ns=1;i=2\" BrowseName=\"1:Speed\"/></UANodeSet>";
+
+            CollectionAssert.AreEqual(
+                new[] { "Speed" },
+                TiaOpennessPlcSoftwareOperations.LostOpcUaNodes(source, head + "<UAObject NodeId=\"ns=3;i=9\" BrowseName=\"3:Pump\"/></UANodeSet>"));
+            Assert.AreEqual(0, TiaOpennessPlcSoftwareOperations.LostOpcUaNodes(source, source).Count);
+        }
+
+        [TestMethod]
         public void UnknownOpcUaInterfaceKindIsRejected()
         {
             Assert.ThrowsException<ArgumentException>(() => TiaOpennessPlcSoftwareOperations.OpcUaCompositionName("namespace"));

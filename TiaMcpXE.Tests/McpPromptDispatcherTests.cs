@@ -25,6 +25,17 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public async Task UnknownMethodIsAJsonRpcError()
+        {
+            var response = await InvokeAsync(CreateDispatcher(), "no/such/method", new { });
+            using (var json = JsonDocument.Parse(JsonSerializer.Serialize(response)))
+            {
+                Assert.AreEqual(-32601, json.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+                Assert.IsFalse(json.RootElement.TryGetProperty("result", out _));
+            }
+        }
+
+        [TestMethod]
         public async Task PromptsListIsNotEmptyAndContainsGettingStarted()
         {
             var dispatcher = CreateDispatcher();

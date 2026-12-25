@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using OpenPEData;
+using OpenPEData.Projects.Tia;
 
 namespace TiaMcpXE.OfflineReader;
 
@@ -84,6 +85,18 @@ internal static class ProjectCache
         return Path.GetFullPath(path).TrimEnd('\\', '/').ToUpperInvariant() + "|" + options.AllowUnknownVersion;
     }
 
+    /// <summary>
+    /// The folder with System\PEData.plf. The folder of a multiuser session (with its .alsNN file) has none itself: the
+    /// reader then reads the local session in its subfolder LS, so the stamp must follow that copy.
+    /// </summary>
+    private static string DataFolder(string folder)
+    {
+        var session = Path.Combine(folder, "LS");
+        return !File.Exists(Path.Combine(folder, "System", "PEData.plf")) && File.Exists(Path.Combine(session, "System", "PEData.plf"))
+            ? session
+            : folder;
+    }
+
     /// <summary>Size and write time of the files TIA Portal writes on save; "missing" for files that are not there.</summary>
     internal static string Stamp(string path)
     {
@@ -95,7 +108,7 @@ internal static class ProjectCache
         }
         else
         {
-            var folder = Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full;
+            var folder = DataFolder(Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full);
             files.Add(Path.Combine(folder, "System", "PEData.plf"));
             files.Add(Path.Combine(folder, "System", "PEData.idx"));
             files.Add(Path.Combine(folder, "XRef", "XRef.db"));

@@ -12,7 +12,7 @@ namespace TiaMcpXE.Bridge
         private const string ProjectFilePrefix = TiaProjectFileOperations.MethodPrefix;
 
         private const string PProjectFilePath =
-            "Project or library folder, its .apNN/.alNN file or a .zapNN/.zalNN archive. Optional when the bound TIA instance has one open project.";
+            "Project or library folder, its .apNN/.alNN file, multiuser session (.amcNN/.alsNN) or .zapNN/.zalNN archive. Optional when the TIA instance has one open project.";
 
         private const string PProjectFileSaveFirst =
             "Optional true saves the project first when an attached TIA instance has it open with unsaved changes. Default false: nothing is saved.";

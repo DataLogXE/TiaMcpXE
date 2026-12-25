@@ -193,6 +193,37 @@ namespace TiaMcpXE.Tests
             }
         }
 
+        [TestMethod]
+        public async Task BlockFilesMarksANetworkWithoutProgramAsEmpty()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "TiaMcpXE", "BlockFileTests", Guid.NewGuid().ToString("N"));
+            var block = Path.Combine(folder, "FC1");
+            Directory.CreateDirectory(block);
+            try
+            {
+                File.WriteAllText(Path.Combine(block, "2533_1_BodyDescription.xml"),
+                    "<Network Lang=\"LAD_CLASSIC\" ProgrammingContext=\"Plain\" Mnemonic=\"International\" RefID=\"2\" NetPos=\"1\">"
+                    + "<FlgNet><Parts><Part Gate=\"Contact\" UId=\"21\"/></Parts></FlgNet></Network>");
+                File.WriteAllText(Path.Combine(block, "2533_2_BodyDescription.xml"),
+                    "<Network Lang=\"LAD_CLASSIC\" ProgrammingContext=\"Plain\" Mnemonic=\"International\" RefID=\"3\" NetPos=\"2\"></Network>");
+
+                foreach (var detail in new[] { "summary", "full" })
+                {
+                    var result = await Run("plconline.block_files", ("folder", folder), ("detail", detail));
+
+                    var data = (Dictionary<string, object>)result["blockFiles"];
+                    var networks = ((JsonElement)data["items"])[0].GetProperty("networks");
+                    Assert.AreEqual(2, networks.GetArrayLength());
+                    Assert.IsFalse(networks[0].TryGetProperty("empty", out _), detail);
+                    Assert.IsTrue(networks[1].GetProperty("empty").GetBoolean(), detail);
+                }
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         [DataTestMethod]
         [DataRow("Could not connect (192.168.0.1): Connection refused", "Check host and port")]
         [DataRow("Could not read the block: the CPU 192.168.0.1 did not answer in time.", "requestTimeoutSeconds")]

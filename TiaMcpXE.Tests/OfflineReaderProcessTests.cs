@@ -620,7 +620,12 @@ namespace TiaMcpXE.Tests
                     Assert.AreEqual(512 * 1024, responses[i].Data.GetProperty("payload").GetString().Length);
                 }
 
-                Assert.AreEqual(10, responses.Select(r => r.ProcessId).Distinct().Count(), "One process per call.");
+                // On a busy computer the first process can end before the last one starts, and Windows gives its id to another one;
+                // id and start time together name a process.
+                Assert.AreEqual(
+                    10,
+                    responses.Select(r => r.ProcessId + "/" + r.Data.GetProperty("processStarted").GetInt64()).Distinct().Count(),
+                    "One process per call: " + string.Join(", ", responses.Select(r => r.ProcessId + "/" + r.Data.GetProperty("processStarted").GetInt64())));
                 Assert.AreEqual(0, client.Host.ActiveCount);
                 Assert.AreEqual(0, RunningReaders().Count, "No reader process after 10 parallel calls.");
             }

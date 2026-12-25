@@ -27,13 +27,13 @@ Microsoft.Bcl.AsyncInterfaces
   folder OfflineReader\dotnet-runtime (LICENSE.TXT, THIRD-PARTY-NOTICES.TXT), taken from the runtime pack
   Microsoft.NETCore.App.Runtime.win-x64 that the setup contains.
 
-OpenPEData (reads TIA Portal project files and connects to S7-1200 and S7-1500 CPUs; used by
+OpenPEData (reads TIA Portal and STEP 7 V5 project files and connects to S7-300, S7-400, S7-1200 and S7-1500 CPUs; used by
 TiaMcpXE.OfflineReader.exe)
   Copyright (c) 2026 factorybyte64
   https://github.com/factorybyte64/OpenPEData
   Not under the MIT License: distributed unchanged under the Mozilla Public License 2.0 (text: LICENSE.txt next to
-  this file, https://www.mozilla.org/MPL/2.0/). The setup contains the NuGet package OpenPEData 0.0.4; its source code
-  is available at https://github.com/factorybyte64/OpenPEData/tree/v0.0.4.
+  this file, https://www.mozilla.org/MPL/2.0/). The setup contains the NuGet package OpenPEData 0.0.6; its source code
+  is available at https://github.com/factorybyte64/OpenPEData/tree/lib-v0.0.6.
 
 HarpoS7 (compiled into OpenPEData.dll by OpenPEData; used there for the connection to a CPU, which the tool
 TiaPlcOnline uses)

@@ -42,7 +42,7 @@ namespace TiaMcpXE.Bridge
             (McpErrorCodes.KnowHowProtected, new[] { "know-how protect", "know-how-schutz", "know-how-geschützt" }),
             (McpErrorCodes.AlreadyExists, new[] { "already exists", "existiert bereits", "bereits vorhanden" }),
             (McpErrorCodes.NotConnected, new[] { "not connected to an active tia portal session", "bridge is not connected", "no active tia portal session" }),
-            (McpErrorCodes.NotFound, new[] { "not found", "does not exist", "nicht gefunden", "existiert nicht", "not in project library", "no network interface candidate matches" }),
+            (McpErrorCodes.NotFound, new[] { "not found", "does not exist", "nicht gefunden", "existiert nicht", "not in project library", "no network interface candidate matches", "not in global library", "no element '" }),
             (McpErrorCodes.PermissionDenied, new[] { "access denied", "zugriff verweigert", "denied" }),
             (McpErrorCodes.OperationNotSupported, new[] { "not supported", "nicht unterstützt", "not available" })
         };
@@ -59,7 +59,7 @@ namespace TiaMcpXE.Bridge
             [McpErrorCodes.NotFound] = "Check the key with the matching list operation, e.g. TiaProject(list), TiaDevice(list) or TiaPlcSoftware(list).",
             [McpErrorCodes.NoOpenProject] = "Open or create a project first: TiaProject(open) or TiaProject(create). To only read a project file, TiaProjectFile needs no open project.",
             [McpErrorCodes.AmbiguousProject] = "Pass path (project name, file path or index from TiaProject(list)).",
-            [McpErrorCodes.Cancelled] = "The call was cancelled before it ran; repeat it if still needed.",
+            [McpErrorCodes.Cancelled] = "The call was cancelled; repeat it if still needed.",
             [McpErrorCodes.ProjectInUse] = "Another TIA Portal instance has this project open: TiaInstance(list) shows projectPath per instance; work there with TiaInstance(attach) or TiaInstance(use). TiaProjectFile reads its saved state without any instance.",
             [McpErrorCodes.VersionNotInstalled] = "TiaInstance(versions) lists the installed TIA Portal versions with Openness."
         };
@@ -139,6 +139,12 @@ namespace TiaMcpXE.Bridge
                 }
             }
 
+            if (error.Code == null && IsWrongPassword(ex?.Message))
+            {
+                error.Code = McpErrorCodes.PermissionDenied;
+                error.Hint = WrongPasswordHint;
+            }
+
             if (error.Code == null)
             {
                 error.Code = MapMessage(ex?.Message);
@@ -146,7 +152,7 @@ namespace TiaMcpXE.Bridge
 
             if (error.Code == null)
             {
-                error.Code = TiaOpennessExceptionClassifier.IsOpennessException(ex)
+                error.Code = TiaOpennessExceptionClassifier.IsOpennessException(ex) || IsOpennessCallFailure(ex?.Message)
                     ? McpErrorCodes.OpennessError
                     : McpErrorCodes.InternalError;
             }
@@ -219,6 +225,26 @@ namespace TiaMcpXE.Bridge
             }
 
             return StaticHints.TryGetValue(code, out var hint) ? hint : null;
+        }
+
+        internal const string WrongPasswordHint =
+            "TIA Portal refused the password. After a wrong password it also refuses the right one for a short time: wait a few "
+            + "seconds before the next try. Nothing was changed.";
+
+        /// <summary>True for the texts TIA Portal answers to a wrong password (safety program, know-how protection).</summary>
+        internal static bool IsWrongPassword(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && (message.IndexOf("password was supplied", StringComparison.OrdinalIgnoreCase) >= 0
+                    || message.IndexOf("password used was rejected", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        /// <summary>An Openness error text that a wrapping exception carries on (e.g. "Failed to set 'X': Error when calling method ...").</summary>
+        internal static bool IsOpennessCallFailure(string message)
+        {
+            return !string.IsNullOrEmpty(message)
+                && message.IndexOf("Error when calling method '", StringComparison.Ordinal) >= 0
+                && message.IndexOf("of type 'Siemens.Engineering", StringComparison.Ordinal) >= 0;
         }
 
         internal const string OpennessAccessTimeoutHint =

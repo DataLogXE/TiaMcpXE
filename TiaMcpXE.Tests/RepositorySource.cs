@@ -59,6 +59,10 @@ namespace TiaMcpXE.Tests
         public static string PlcOnlineOperationsPath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaPlcOnlineOperations.cs");
 
+        /// <summary>TiaStep7Project operations dispatched as <c>case "step7project.*"</c> blocks.</summary>
+        public static string Step7ProjectOperationsPath =>
+            Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaStep7ProjectOperations.cs");
+
         /// <summary>Multi-client TiaInstance operations dispatched as <c>case "tia.instance.*"</c> blocks of the session router.</summary>
         public static string SessionRouterPath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaSessionRouter.cs");

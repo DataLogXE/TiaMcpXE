@@ -14,6 +14,10 @@ namespace TiaMcpXE.Bridge
 
         private const string PMuSessionPath = "Open session (TiaProject(list) key); optional with one.";
 
+        private const string PMuDeleteLocalFolder =
+            "The user's decision: true deletes the local session folder after the session is removed from the server, false keeps "
+            + "it (it is of no use afterwards). Required when the folder exists.";
+
         private const string PMuObjectType = "block, type, tag (needs tagTable), tagTable, watchTable, technologyObject or device.";
 
         private static McpToolParameter[] MuObjectParams()
@@ -35,7 +39,7 @@ namespace TiaMcpXE.Bridge
             return new McpToolDefinition(
                 "TiaMultiuser",
                 "Multiuser Engineering: project servers, server projects, local/exclusive sessions, server project view, locks, "
-                + "markings, commit. Login once per TIA version in the TIA UI; remote servers need the Read, Write or Delete tick in TiaMcpXE. "
+                + "markings, commit. Login once per TIA version in the TIA UI; remote servers need the Read or Write tick in TiaMcpXE. "
                 + "Save/close with TiaProject. Guide: " + McpServerInstructions.MultiuserResourceUri + ".",
                 requiresAttachedSession: true,
                 operations: new[]
@@ -45,7 +49,7 @@ namespace TiaMcpXE.Bridge
                         MuPrefix + "server.list",
                         "list project servers",
                         "List the project server connections of this TIA Portal version (TiaPortal.ProjectServers), including the local "
-                        + "project server. Returns: servers[] (alias, host, port, protocol, local, allowedRead, allowedWrite, allowedDelete).",
+                        + "project server. Returns: servers[] (alias, host, port, protocol, local, allowedRead, allowedWrite).",
                         Req()),
                     Op(
                         "serverCreate",
@@ -139,13 +143,16 @@ namespace TiaMcpXE.Bridge
                         "sessionDelete",
                         MuPrefix + "session.delete",
                         "delete local session",
-                        "Remove a local session from the server (DeleteLocalSessionFromServer); unchecked changes of the session are "
-                        + "lost, the local folder stays. Deleting an exclusive session releases the lock. Needs the Delete tick. "
-                        + "Returns: deleted, session, lockState.",
+                        "Remove a local session of this Windows user from the server (DeleteLocalSessionFromServer); changes that are "
+                        + "not checked in (or committed) are lost, server data stays. Deleting an exclusive session releases the lock. "
+                        + "The local folder cannot be connected again afterwards: without deleteLocalFolder the call changes nothing and "
+                        + "returns USER_DECISION_REQUIRED; ask the user, never choose. Needs the Read tick, an exclusive session the "
+                        + "Write tick. Returns: deleted, session, localFolderDeleted, localFolder, freedBytes, lockState, warning.",
                         Req("server", "serverProject", "session"),
                         Param("server", PMuServer),
                         Param("serverProject", PMuServerProject),
-                        Param("session", "sessionId, session name or session folder (TiaMultiuser(sessionList)).")),
+                        Param("session", "sessionId, session name or session folder (TiaMultiuser(sessionList))."),
+                        Param("deleteLocalFolder", PMuDeleteLocalFolder)),
                     Op(
                         "sessionOpen",
                         MuPrefix + "session.open",
@@ -212,12 +219,13 @@ namespace TiaMcpXE.Bridge
                         "Commit the server project view or an exclusive session to the server and close it (CloseAndCommit). Refused "
                         + "in a local session (check in from TIA Portal), when the session is not up to date, with conflicting "
                         + "markings or with a PLC online. An exclusive session is saved first; its lock stays until the session is "
-                        + "deleted (deleteSession true deletes it right after the commit). Needs the Write tick. Returns: committed, "
-                        + "revision, lockState.",
+                        + "deleted (deleteSession true deletes it right after the commit; then deleteLocalFolder is needed as in "
+                        + "sessionDelete). Needs the Write tick. Returns: committed, revision, deletedSession, localFolderDeleted, lockState.",
                         Req("comment"),
                         Param("path", PMuSessionPath),
                         Param("comment", "Commit comment on the server."),
-                        Param("deleteSession", "Optional true deletes an exclusive session after the commit (releases the lock)."))
+                        Param("deleteSession", "Optional true deletes an exclusive session after the commit (releases the lock)."),
+                        Param("deleteLocalFolder", PMuDeleteLocalFolder + " Only with deleteSession true."))
                 });
         }
     }

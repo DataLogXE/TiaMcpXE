@@ -203,11 +203,12 @@ namespace TiaMcpXE.Bridge
                         throw new ArgumentException("args.defaultHtmlPage is required with htmlDirectory.");
                     }
 
+                    // TIA takes only a full path here; a plain file name means a page of htmlDirectory.
                     blocks = InvokeFeature(
                         pages,
                         "GenerateBlocks",
                         new System.IO.DirectoryInfo(htmlDirectory),
-                        new System.IO.FileInfo(defaultHtmlPage),
+                        new System.IO.FileInfo(System.IO.Path.Combine(System.IO.Path.GetFullPath(htmlDirectory), defaultHtmlPage.Trim())),
                         applicationName ?? string.Empty,
                         options);
                 }
@@ -512,7 +513,18 @@ namespace TiaMcpXE.Bridge
             {
                 try
                 {
-                    return PcInterfaceGet(portal, portalType, projectKey, deviceKey, candidate);
+                    var state = PcInterfaceGet(portal, portalType, projectKey, deviceKey, candidate);
+                    var modeNow = state.GetType().GetProperty("mode")?.GetValue(state, null)?.ToString();
+                    return string.Equals(modeNow, mode?.Trim(), StringComparison.OrdinalIgnoreCase)
+                        ? state
+                        : new
+                        {
+                            assigned = false,
+                            requestedMode = mode?.Trim(),
+                            state,
+                            note = "TIA Portal accepted the call without an error, but the interface has mode " + (modeNow ?? "unknown")
+                                + ": this interface cannot take the requested mode."
+                        };
                 }
                 catch (TiaMcpException ex)
                 {

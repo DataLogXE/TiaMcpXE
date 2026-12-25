@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using OpenPEData;
+using OpenPEData.Projects.Tia;
 
 namespace TiaMcpXE.OfflineReader;
 

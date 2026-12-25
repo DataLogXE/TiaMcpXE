@@ -360,6 +360,11 @@ namespace TiaMcpXE.Bridge
                 map["logFilePath"] = log.FullName;
                 if (log.Exists)
                 {
+                    if (import && state == "Warning")
+                    {
+                        map["warning"] = "TIA imported with warnings and may have skipped rows: read log.";
+                    }
+
                     var text = File.ReadAllText(log.FullName);
                     map["log"] = text.Length > FeatureLogMaxChars ? text.Substring(0, FeatureLogMaxChars) + " ..." : text;
                 }
@@ -507,7 +512,35 @@ namespace TiaMcpXE.Bridge
             var generated = Path.Combine(folder, "alarmTexts_" + Guid.NewGuid().ToString("N") + ".xlsx");
             PlcXlsxSheet.WriteCopy(exported, generated, PlcXlsxPatches.InstanceAlarmSheet, rows);
             var result = AlarmTextImport(portal, portalType, projectKey, deviceKey, unitName, generated, null);
+            RequireAlarmTextsTaken(result, () =>
+            {
+                var check = Path.Combine(folder, "alarmTexts_check_" + Guid.NewGuid().ToString("N") + ".xlsx");
+                RequireTransferOk(AlarmTextExport(portal, portalType, projectKey, deviceKey, unitName, check, null, "All"), "Exporting the alarm texts for the check");
+                return PlcXlsxPatches.NotTaken(PlcXlsxSheet.Read(check, PlcXlsxPatches.InstanceAlarmSheet), changes);
+            });
             return DescribeWrite(result, changes, cultureName, exported, generated);
+        }
+
+        /// <summary>
+        /// TIA skips rows it does not accept and reports only the state Warning. With any other state than OK the texts are
+        /// exported once more, and texts that did not arrive are an error.
+        /// </summary>
+        private static void RequireAlarmTextsTaken(object result, Func<List<string>> readMissing)
+        {
+            var map = result as Dictionary<string, object>;
+            if (map == null || !map.TryGetValue("state", out var state) || state as string == "OK" || state as string == "Success")
+            {
+                return;
+            }
+
+            var missing = readMissing();
+            if (missing.Count > 0)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OpennessError,
+                    "TIA did not take these alarm texts: " + string.Join("; ", missing) + ".",
+                    map.TryGetValue("log", out var log) ? "TIA log: " + log : null);
+            }
         }
 
         /// <summary>
@@ -854,7 +887,57 @@ namespace TiaMcpXE.Bridge
             var item = RequireOpcUaInterface(group, interfaceKind, name);
             var file = import ? RequireFeatureImportFile(filePath) : PrepareFeatureExportFile(filePath);
             InvokeMethod(item, import ? "Import" : "Export", new object[] { file });
+            if (import)
+            {
+                NoteLostOpcUaNodes(item, file);
+            }
+
             return new { device = deviceName, interfaceKind = interfaceKind.Trim(), name, import, file = file.FullName };
+        }
+
+        /// <summary>
+        /// Import(FileInfo) returns nothing, and TIA drops nodes it cannot use without an error. So the interface is exported
+        /// once more and the nodes of the file that are missing there are reported.
+        /// </summary>
+        private static void NoteLostOpcUaNodes(object item, FileInfo source)
+        {
+            var check = new FileInfo(Path.Combine(GeneratedFeatureFolder(), "opcua_check_" + Guid.NewGuid().ToString("N") + ".xml"));
+            List<string> lost;
+            try
+            {
+                InvokeMethod(item, "Export", new object[] { check });
+                lost = LostOpcUaNodes(File.ReadAllText(source.FullName), File.ReadAllText(check.FullName));
+            }
+            catch (Exception ex) when (!TiaOpennessExceptionClassifier.IsSessionLoss(ex))
+            {
+                TiaMcpCallContext.AddNotice("The imported nodes could not be checked (" + (ex.InnerException?.Message ?? ex.Message) + ").");
+                return;
+            }
+
+            if (lost.Count > 0)
+            {
+                TiaMcpCallContext.AddNotice(
+                    "TIA did not take " + lost.Count + " node(s) of the nodeset and reported no error: "
+                    + string.Join(", ", lost.Take(20)) + (lost.Count > 20 ? ", ..." : string.Empty) + ".");
+            }
+        }
+
+        /// <summary>BrowseNames of the UA nodes in <paramref name="source"/> that <paramref name="imported"/> does not contain.</summary>
+        internal static List<string> LostOpcUaNodes(string source, string imported)
+        {
+            List<string> Names(string xml)
+            {
+                using (var reader = System.Xml.XmlReader.Create(new StringReader(xml)))
+                {
+                    return System.Xml.Linq.XDocument.Load(reader).Descendants()
+                        .Where(e => e.Name.LocalName.StartsWith("UA", StringComparison.Ordinal) && e.Attribute("NodeId") != null)
+                        .Select(e => ((string)e.Attribute("BrowseName") ?? string.Empty).Split(':').Last())
+                        .ToList();
+                }
+            }
+
+            var present = Names(imported);
+            return Names(source).Where(n => !present.Remove(n)).ToList();
         }
 
         // ----- DB snapshots and start values -----------------------------------------------------------------------

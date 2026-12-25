@@ -117,6 +117,7 @@ namespace TiaMcpXE.Tests
                 {
                     var keepsPath = tool.Name == "TiaLibrary"
                         || tool.Name == "TiaLibraryContent"
+                        || tool.Name == "TiaStep7Project"
                         || (tool.Name == "TiaProject" && (op.Operation == "open" || op.Operation == "close"));
                     Assert.AreEqual(
                         keepsPath,

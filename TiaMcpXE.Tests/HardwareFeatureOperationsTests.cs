@@ -21,6 +21,19 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void InterruptBlockNamesAreTakenOutOfTheAttributes()
+        {
+            var attributes = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(
+                "{\"HardwareInterruptRisingEdgeInterrupt\":\"PLC_1/OB_HW\",\"HardwareInterruptRisingEdgeActive\":true,\"HardwareInterruptRisingEdgeEventName\":\"Edge\"}");
+
+            var taken = TiaOpennessDeviceOperations.TakeInterruptBlockNames(attributes);
+
+            Assert.AreEqual(1, taken.Count);
+            Assert.AreEqual("PLC_1/OB_HW", taken[0].Value);
+            Assert.AreEqual(2, attributes.Count);
+        }
+
+        [TestMethod]
         public void HexBytesAcceptSpacesDashesAndPrefix()
         {
             CollectionAssert.AreEqual(new byte[] { 0x01, 0x0A, 0xFF }, TiaOpennessDeviceOperations.ParseHexBytes("01 0a FF"));

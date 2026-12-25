@@ -119,7 +119,7 @@ namespace TiaMcpXE.Bridge
                         "statusInit",
                         VciPrefix + "mapping.status_init",
                         "mark mapping as equal",
-                        "Set a mapping whose compare state is unknown to Equal (IndividualObjectSynchronizationStatus."
+                        "TIA Portal V19 only: set a mapping whose compare state is unknown to Equal (IndividualObjectSynchronizationStatus."
                         + "InitializeStatus); only when neither file nor object changed. Returns: initialized, statusBefore, status.",
                         Req("workspace", "objectType"),
                         Param("path", PProject),

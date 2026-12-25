@@ -21,7 +21,7 @@ namespace TiaMcpXE.Bridge
         /// <summary>Default loopback host for all local MCP transports.</summary>
         public const string LoopbackHost = "127.0.0.1";
 
-        /// <summary>Server key for Cursor <c>mcp.json</c> (see the "Connect client" dialog of the UI).</summary>
+        /// <summary>Server key for Cursor <c>mcp.json</c> (see the "MCP client setup" dialog of the UI).</summary>
         public const string CursorMcpServerName = "tia-mcp-xe";
     }
 }

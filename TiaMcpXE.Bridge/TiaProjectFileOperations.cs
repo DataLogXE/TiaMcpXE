@@ -5,7 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -209,7 +211,7 @@ namespace TiaMcpXE.Bridge
                 if (string.IsNullOrWhiteSpace(path))
                 {
                     throw new ArgumentException(
-                        "args.path is required: a project or library folder, its .apNN/.alNN file, or a .zapNN/.zalNN archive "
+                        "args.path is required: a project or library folder, its .apNN/.alNN file, a multiuser session (.amcNN/.alsNN), or a .zapNN/.zalNN archive "
                         + "(it can be left out only while this client is bound to a TIA Portal instance with exactly one open project).");
                 }
 
@@ -220,7 +222,7 @@ namespace TiaMcpXE.Bridge
             var projectDirectory = ProjectDirectoryOf(fullPath);
             if (!string.IsNullOrWhiteSpace(exportTarget))
             {
-                readerArguments["targetPath"] = TiaMcpPathGuard.EnsureOutputDirectoryOutside(exportTarget, projectDirectory, "targetPath");
+                readerArguments["targetPath"] = TiaMcpPathGuard.EnsureOutputDirectoryOutside(exportTarget, SessionFolderOf(projectDirectory) ?? projectDirectory, "targetPath");
             }
 
             // An archive is a copy; only a project folder can be open in TIA Portal.
@@ -411,20 +413,48 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>
-        /// The project folder of a path: the folder itself, or the folder of a .apNN/.alNN file; null for an archive or
-        /// another file.
+        /// The project folder of a path: the folder itself, or the folder of a .apNN/.alNN/.amcNN file; for the folder or the
+        /// .alsNN file of a multiuser session its subfolder LS, which the reader reads; null for an archive or another file.
         /// </summary>
         internal static string ProjectDirectoryOf(string fullPath)
         {
+            string folder;
             if (Directory.Exists(fullPath))
             {
-                return fullPath;
+                folder = fullPath;
+            }
+            else if (TiaMcpPathGuard.LooksLikeTiaProjectFile(fullPath) || TiaMcpPathGuard.LooksLikeTiaLibraryFile(fullPath)
+                || MultiuserFile.IsMatch(Path.GetExtension(fullPath) ?? string.Empty))
+            {
+                folder = Path.GetDirectoryName(fullPath);
+            }
+            else
+            {
+                return null;
             }
 
-            return TiaMcpPathGuard.LooksLikeTiaProjectFile(fullPath) || TiaMcpPathGuard.LooksLikeTiaLibraryFile(fullPath)
-                ? Path.GetDirectoryName(fullPath)
-                : null;
+            var localSession = Path.Combine(folder, "LS");
+            return !File.Exists(Path.Combine(folder, "System", "PEData.plf")) && HasSessionFile(folder)
+                && File.Exists(Path.Combine(localSession, "System", "PEData.plf"))
+                    ? localSession
+                    : folder;
         }
+
+        /// <summary>The multiuser session folder (with the .alsNN file) that a project folder LS or SV belongs to, or null.</summary>
+        internal static string SessionFolderOf(string projectDirectory)
+        {
+            var parent = projectDirectory == null ? null : Path.GetDirectoryName(projectDirectory.TrimEnd('\\', '/'));
+            return !string.IsNullOrEmpty(parent) && Directory.Exists(parent) && HasSessionFile(parent) ? parent : null;
+        }
+
+        private static bool HasSessionFile(string folder)
+        {
+            return Directory.EnumerateFiles(folder, "*.als*").Any(f => SessionFile.IsMatch(Path.GetExtension(f)));
+        }
+
+        private static readonly Regex MultiuserFile = new Regex(@"^\.(amc|als)\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex SessionFile = new Regex(@"^\.als\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         internal static TimeSpan ReadTimeout(string raw)
         {

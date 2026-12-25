@@ -155,7 +155,7 @@ namespace TiaMcpXE.Tests
                 Assert.IsFalse(AllowedProjectServers.IsValidEntry("server.example:x"));
                 Assert.IsFalse(AllowedProjectServers.IsValidEntry("server example"));
 
-                AllowedProjectServers.SetAllowed(new string[0], new string[0], new string[0]);
+                AllowedProjectServers.SetAllowed(new string[0], new string[0]);
                 AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Commit");
                 AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Listing the sessions", ProjectServerAccess.Read);
                 var none = Assert.ThrowsException<TiaMcpException>(() => AllowedProjectServers.Refuse("server.example:8735", "Commit"));
@@ -177,17 +177,112 @@ namespace TiaMcpXE.Tests
                 Assert.IsTrue(AllowedProjectServers.IsAllowed("https://server.example/", 1234));
                 Assert.IsFalse(AllowedProjectServers.IsAllowed("read.example", 8735, ProjectServerAccess.Write));
 
-                AllowedProjectServers.SetAllowed(new[] { "server.example" }, new[] { "server.example" }, new[] { "delete.example" });
-                var noDelete = Assert.ThrowsException<TiaMcpException>(
-                    () => AllowedProjectServers.Refuse("server.example:8735", "Deleting a local session", ProjectServerAccess.Delete));
-                StringAssert.Contains(noDelete.Message, "Delete");
-                AllowedProjectServers.Refuse("delete.example:8735", "Deleting a local session", ProjectServerAccess.Delete);
-                AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Deleting a local session", ProjectServerAccess.Delete);
+                AllowedProjectServers.Refuse(MultiuserServerAddress.LocalMarker, "Deleting an exclusive session", ProjectServerAccess.Write);
+
+                // Only Read and Write: no operation deletes data on the server, so there is no Delete tick.
+                CollectionAssert.AreEqual(new[] { "Read", "Write" }, Enum.GetNames(typeof(ProjectServerAccess)));
+                Assert.IsNull(typeof(WorkerMessage).GetProperty("AllowedDeleteProjectServers"));
                 Assert.IsTrue(AllowedProjectServers.IsAllowed("net.tcp://localhost/", 9337));
             }
             finally
             {
-                AllowedProjectServers.SetAllowed(new string[0], new string[0], new string[0]);
+                AllowedProjectServers.SetAllowed(new string[0], new string[0]);
+            }
+        }
+
+        [TestMethod]
+        public void SessionFolder_DecisionIsTriState()
+        {
+            Assert.IsNull(MultiuserSessionFolder.ParseDecision(null));
+            Assert.IsNull(MultiuserSessionFolder.ParseDecision(" "));
+            Assert.AreEqual(true, MultiuserSessionFolder.ParseDecision("true"));
+            Assert.AreEqual(true, MultiuserSessionFolder.ParseDecision("Yes"));
+            Assert.AreEqual(false, MultiuserSessionFolder.ParseDecision("false"));
+            Assert.AreEqual(false, MultiuserSessionFolder.ParseDecision("0"));
+            Assert.ThrowsException<ArgumentException>(() => MultiuserSessionFolder.ParseDecision("maybe"));
+
+            var question = MultiuserSessionFolder.DecisionRequired("TiaMultiuser(sessionDelete)", @"C:\Sessions\Pump_LS", exclusive: false);
+            Assert.AreEqual(McpErrorCodes.UserDecisionRequired, question.Code);
+            StringAssert.Contains(question.Message, "cannot be connected to the server again");
+            StringAssert.Contains(question.Hint, "deleteLocalFolder true");
+        }
+
+        [TestMethod]
+        public void SessionFolder_ValidatesAndDeletesOnlyTheSessionFolder()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "TiaMcpXE-SessionFolder-" + Guid.NewGuid().ToString("N"));
+            var session = Path.Combine(root, "Pump_LS");
+            var outside = Path.Combine(root, "Outside");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(session, "LS", "System"));
+                Directory.CreateDirectory(Path.Combine(session, "SV"));
+                Directory.CreateDirectory(outside);
+                File.WriteAllText(Path.Combine(outside, "keep.txt"), "keep");
+                File.WriteAllText(Path.Combine(session, "LS", "System", "data.bin"), new string('x', 1000));
+                File.SetAttributes(Path.Combine(session, "LS", "System", "data.bin"), FileAttributes.ReadOnly);
+
+                // No .als* file: refused.
+                var noFile = Assert.ThrowsException<TiaMcpException>(() => MultiuserSessionFolder.Validate(session, 3));
+                Assert.AreEqual(McpErrorCodes.UnsafeTarget, noFile.Code);
+
+                File.WriteAllText(Path.Combine(session, "Pump_LS.als21"),
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?><WorkspaceAddress id=\"3\" projectName=\"Pump\" serverUri=\"musrv:S1\" isExclusive=\"false\" />");
+
+                // Another session id: refused.
+                Assert.ThrowsException<TiaMcpException>(() => MultiuserSessionFolder.Validate(session, 4));
+                MultiuserSessionFolder.Validate(session, 3);
+                Assert.ThrowsException<TiaMcpException>(() => MultiuserSessionFolder.Validate(Path.GetPathRoot(root), 3));
+
+                // A junction inside the session folder is removed without touching its target.
+                var junction = Path.Combine(session, "LS", "Link");
+                var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + junction + "\" \"" + outside + "\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                mklink.WaitForExit();
+
+                var result = MultiuserSessionFolder.Delete(session);
+                Assert.IsTrue(result.Deleted, result.Warning);
+                Assert.IsNull(result.Warning);
+                Assert.IsTrue(result.FreedBytes >= 1000);
+                Assert.IsFalse(Directory.Exists(session));
+                Assert.IsTrue(File.Exists(Path.Combine(outside, "keep.txt")));
+                Assert.AreEqual(1, Directory.GetDirectories(root).Length, "no parked rest may stay");
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                {
+                    Directory.Delete(root, true);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void SessionFolder_InUseIsKeptWithWarning()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "TiaMcpXE-SessionFolder-" + Guid.NewGuid().ToString("N"));
+            var session = Path.Combine(root, "Pump_LS");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(session, "LS"));
+                var file = Path.Combine(session, "LS", "open.bin");
+                using (new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                {
+                    var result = MultiuserSessionFolder.Delete(session);
+                    Assert.IsFalse(result.Deleted);
+                    StringAssert.Contains(result.Warning, session);
+                    Assert.IsTrue(File.Exists(file), "nothing may be deleted when a file is in use");
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                {
+                    Directory.Delete(root, true);
+                }
             }
         }
 

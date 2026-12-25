@@ -137,6 +137,8 @@ public static class McpErrorCodes
     public const string PlcSimError = "PLCSIM_ERROR";
     /// <summary>The path of a TiaProjectFile call is no TIA Portal project, library or archive.</summary>
     public const string NotATiaProject = "NOT_A_TIA_PROJECT";
+    /// <summary>The path of a TiaStep7Project call (or projectPath of TiaPlcOnline) is no STEP 7 V5 project, library or archive.</summary>
+    public const string NotAStep7Project = "NOT_A_STEP7_PROJECT";
     /// <summary>A file of the project is locked by another program, so TiaProjectFile cannot read it.</summary>
     public const string ProjectFileLocked = "PROJECT_FILE_LOCKED";
     /// <summary>The project files were recognized but cannot be read as a whole (damaged or incomplete).</summary>
@@ -167,5 +169,7 @@ public static class McpErrorCodes
     public const string MultiuserNotMarkable = "MULTIUSER_NOT_MARKABLE";
     /// <summary>The call needs the server project view or an exclusive session (e.g. CloseAndCommit in a local session).</summary>
     public const string MultiuserServerProjectNotOpen = "MULTIUSER_SERVER_PROJECT_NOT_OPEN";
+    /// <summary>The call needs a decision of the user (e.g. whether a local session folder is deleted); nothing was changed.</summary>
+    public const string UserDecisionRequired = "USER_DECISION_REQUIRED";
 }
 }

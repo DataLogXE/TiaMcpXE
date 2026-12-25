@@ -47,6 +47,34 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public async Task MultiuserSession_FileAndFolderAreReadAsTheLocalSession()
+        {
+            // <session>\MU.als21 with the subfolders LS (local session) and SV (server project).
+            var session = Path.Combine(Path.GetDirectoryName(_folder), "MU");
+            foreach (var part in new[] { "LS", "SV" })
+            {
+                Directory.CreateDirectory(Path.Combine(session, part, "System"));
+                File.WriteAllBytes(Path.Combine(session, part, "Pump.amc21"), new byte[0]);
+                File.WriteAllBytes(Path.Combine(session, part, "System", "PEData.plf"), new byte[0]);
+            }
+
+            var sessionFile = Path.Combine(session, "MU.als21");
+            File.WriteAllBytes(sessionFile, new byte[0]);
+            var local = Path.Combine(session, "LS");
+
+            foreach (var path in new[] { Path.Combine(local, "Pump.amc21"), local, sessionFile, session })
+            {
+                var result = await Run("projectfile.probe", ("path", path));
+                Assert.AreEqual("V21", ((JsonElement)result["version"]).GetString(), path);
+                Assert.AreEqual(local, TiaProjectFileOperations.ProjectDirectoryOf(path), path);
+            }
+
+            Assert.AreEqual(session, TiaProjectFileOperations.SessionFolderOf(local));
+            Assert.IsNull(TiaProjectFileOperations.SessionFolderOf(_folder));
+            Assert.AreEqual(_folder, TiaProjectFileOperations.ProjectDirectoryOf(Path.Combine(_folder, "Sample.ap21")));
+        }
+
+        [TestMethod]
         public async Task ProbeOfAFolderThatNoInstanceHasOpen()
         {
             var result = await Run("projectfile.probe", ("path", _folder));
@@ -265,6 +293,9 @@ namespace TiaMcpXE.Tests
         [DataRow("PLC_CONNECTION", McpErrorCodes.PlcConnectionFailed)]
         [DataRow("PLC_ACCESS_DENIED", McpErrorCodes.PlcAccessDenied)]
         [DataRow("PLC_NOT_ALLOWED", McpErrorCodes.PlcOperationNotAllowed)]
+        [DataRow("PLC_NOT_SUPPORTED", McpErrorCodes.PlcOperationNotAllowed)]
+        [DataRow("PLC_REQUEST_TOO_LONG", McpErrorCodes.InvalidArgument)]
+        [DataRow("NOT_A_STEP7_PROJECT", McpErrorCodes.NotAStep7Project)]
         public void ReaderErrorsMapToToolErrorsWithMessageAndHint(string readerCode, string expected)
         {
             using (var document = JsonDocument.Parse(

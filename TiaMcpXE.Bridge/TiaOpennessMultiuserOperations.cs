@@ -59,7 +59,8 @@ namespace TiaMcpXE.Bridge
                         Required(args.Get("directory", null), "directory"), args.Get("mode", null));
                 case "tia.multiuser.session.delete":
                     return DeleteSession(portal, portalType, Required(args.Get("server", null), "server"),
-                        Required(args.Get("serverProject", null), "serverProject"), Required(args.Get("session", null), "session"));
+                        Required(args.Get("serverProject", null), "serverProject"), Required(args.Get("session", null), "session"),
+                        MultiuserSessionFolder.ParseDecision(args.Get("deleteLocalFolder", null)));
                 case "tia.multiuser.session.open":
                     return OpenSession(portal, portalType, Required(args.Get("session", null), "session"), serverProjectView: false);
                 case "tia.multiuser.server_project.open":
@@ -75,7 +76,8 @@ namespace TiaMcpXE.Bridge
                 case "tia.multiuser.marking.unmark":
                     return ChangeMarkings(portal, portalType, args.Get("path", null), MultiuserObjectSelector.Parse(args), mark: false);
                 case "tia.multiuser.commit":
-                    return Commit(portal, portalType, args.Get("path", null), args.Get("comment", null), args.AsBool("deleteSession", false));
+                    return Commit(portal, portalType, args.Get("path", null), args.Get("comment", null), args.AsBool("deleteSession", false),
+                        MultiuserSessionFolder.ParseDecision(args.Get("deleteLocalFolder", null)));
                 default:
                     throw new TiaMcpException(McpErrorCodes.MethodNotFound, "Unknown Multiuser method: " + method + ".");
             }
@@ -349,29 +351,127 @@ namespace TiaMcpXE.Bridge
             };
         }
 
-        private static object DeleteSession(object portal, Type portalType, string serverKey, string projectName, string sessionKey)
+        private static object DeleteSession(
+            object portal, Type portalType, string serverKey, string projectName, string sessionKey, bool? deleteLocalFolder)
         {
+            const string Operation = "Deleting a local session";
             var server = ResolveServer(portal, portalType, serverKey);
-            AllowedProjectServers.Refuse(DescribeAddress(server), "Deleting a local session", ProjectServerAccess.Delete);
+            var address = DescribeAddress(server);
+
+            // Removing a session deletes no data on the server: a Multiuser session needs what creating it needs (Read), an
+            // exclusive one (or one whose mode is unknown) Write, because it releases the lock of the server project.
+            AllowedProjectServers.Refuse(address, Operation, ProjectServerAccess.Read);
             var info = ResolveServerProject(server, projectName);
             var sessions = Call(() => Enumerate(Invoke(server, "GetLocalSessions", info)).ToList(), "GetLocalSessions");
             var session = ResolveSessionInfo(sessions, sessionKey);
             var folder = SessionFolderOf(session);
-            if (IsSessionOpen(portal, portalType, folder))
+            var sessionFile = folder == null ? null : MultiuserSessionFile.Read(folder);
+            if (sessionFile == null || sessionFile.IsExclusive)
             {
-                throw new TiaMcpException(McpErrorCodes.ProjectInUse, "The session " + folder + " is open in this TIA Portal instance.",
-                    "Close it first with TiaProject(close).");
+                AllowedProjectServers.Refuse(address, sessionFile == null ? Operation + " of unknown mode" : "Deleting an exclusive session",
+                    ProjectServerAccess.Write);
+            }
+
+            RefuseOpenSession(portal, portalType, folder);
+            var existsLocally = folder != null && Directory.Exists(folder);
+            if (existsLocally && deleteLocalFolder == null)
+            {
+                throw MultiuserSessionFolder.DecisionRequired("TiaMultiuser(sessionDelete)", folder, sessionFile?.IsExclusive == true);
+            }
+
+            var deleteFolder = existsLocally && deleteLocalFolder == true;
+            if (deleteFolder)
+            {
+                MultiuserSessionFolder.Validate(folder, IntProperty(session, "SessionId"));
             }
 
             var described = DescribeSessionInfo(session);
             Call(() => Invoke(server, "DeleteLocalSessionFromServer", info, session), "DeleteLocalSessionFromServer");
+            var lockState = DescribeLock(server, info);
+            if (!existsLocally)
+            {
+                return new
+                {
+                    deleted = true,
+                    session = described,
+                    localFolderDeleted = false,
+                    localFolder = folder,
+                    lockState,
+                    note = "The session was removed from the server; it had no local folder."
+                };
+            }
+
+            if (!deleteFolder)
+            {
+                return new
+                {
+                    deleted = true,
+                    session = described,
+                    localFolderDeleted = false,
+                    localFolder = folder,
+                    lockState,
+                    note = "The session was removed from the server; the local folder was kept as requested. " + MultiuserSessionFolder.OrphanNotice
+                };
+            }
+
+            var removed = MultiuserSessionFolder.Delete(folder);
+            if (removed.Warning != null)
+            {
+                TiaMcpCallContext.AddNotice(removed.Warning);
+            }
+
             return new
             {
                 deleted = true,
                 session = described,
-                lockState = DescribeLock(server, info),
-                note = "The session was removed from the server; its local folder is kept."
+                localFolderDeleted = removed.Deleted,
+                localFolder = folder,
+                freedBytes = removed.FreedBytes,
+                lockState,
+                warning = removed.Warning
             };
+        }
+
+        /// <summary>Refuses a session that is open in this or in another TIA Portal instance of this version.</summary>
+        private static void RefuseOpenSession(object portal, Type portalType, string folder)
+        {
+            if (IsSessionOpen(portal, portalType, folder))
+            {
+                throw new TiaMcpException(McpErrorCodes.ProjectInUse, "The session " + folder + " is open in this TIA Portal instance; nothing was changed.",
+                    "Close it first with TiaProject(close).");
+            }
+
+            var other = ProcessWithSessionOpen(portalType, folder);
+            if (other != null)
+            {
+                throw new TiaMcpException(McpErrorCodes.ProjectInUse,
+                    "The session " + folder + " is open in TIA Portal process " + other.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "; nothing was changed.",
+                    "Close it in that instance first (TiaInstance(list) shows the instances).");
+            }
+        }
+
+        /// <summary>Id of a TIA Portal process (TiaPortal.GetProcesses) whose open project lies in the session folder, or null.</summary>
+        private static int? ProcessWithSessionOpen(Type portalType, string folder)
+        {
+            if (string.IsNullOrEmpty(folder))
+            {
+                return null;
+            }
+
+            var prefix = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
+            var getProcesses = portalType.GetMethod("GetProcesses", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            var processes = getProcesses == null ? null : TryCall(() => getProcesses.Invoke(null, null) as IEnumerable);
+            foreach (var process in processes ?? new object[0])
+            {
+                var path = TryCall(() => (TryProperty(process, "ProjectPath") as FileInfo)?.FullName);
+                if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return TryCall(() => (int?)IntProperty(process, "Id"));
+                }
+            }
+
+            return null;
         }
 
         private static object OpenSession(object portal, Type portalType, string sessionKey, bool serverProjectView)
@@ -527,7 +627,7 @@ namespace TiaMcpXE.Bridge
             };
         }
 
-        private static object Commit(object portal, Type portalType, string projectKey, string comment, bool deleteSession)
+        private static object Commit(object portal, Type portalType, string projectKey, string comment, bool deleteSession, bool? deleteLocalFolder)
         {
             if (string.IsNullOrWhiteSpace(comment))
             {
@@ -572,6 +672,21 @@ namespace TiaMcpXE.Bridge
                     "Go offline with TiaDevice(goOffline), then commit.");
             }
 
+            // Deleting the exclusive session after the commit leaves its folder without function: the user decides, before
+            // anything is committed, whether it goes too.
+            var removeSession = deleteSession && kind == "exclusiveSession";
+            var folderExists = removeSession && folder != null && Directory.Exists(folder);
+            if (folderExists && deleteLocalFolder == null)
+            {
+                throw MultiuserSessionFolder.DecisionRequired("TiaMultiuser(commit) with deleteSession true", folder, exclusive: true, afterCommit: true);
+            }
+
+            var deleteFolder = folderExists && deleteLocalFolder == true;
+            if (deleteFolder)
+            {
+                MultiuserSessionFolder.Validate(folder, address?.SessionId ?? 0);
+            }
+
             var project = Property(session, "Project");
             var projectName = StringProperty(project, "Name");
             if (kind == "exclusiveSession" && TiaOpennessProjectOperations.IsProjectModified(project) == true)
@@ -585,7 +700,7 @@ namespace TiaMcpXE.Bridge
             if (server != null && address != null)
             {
                 var info = TryCall(() => FindServerProject(server, address.ProjectName));
-                if (info != null && deleteSession && kind == "exclusiveSession")
+                if (info != null && removeSession)
                 {
                     var sessions = Call(() => Enumerate(Invoke(server, "GetLocalSessions", info)).ToList(), "GetLocalSessions");
                     var own = sessions.FirstOrDefault(s => IntProperty(s, "SessionId") == address.SessionId);
@@ -602,6 +717,17 @@ namespace TiaMcpXE.Bridge
                 }
             }
 
+            // The folder goes only after the session is gone from the server.
+            MultiuserSessionFolder.DeleteResult removed = null;
+            if (deleted != null && deleteFolder)
+            {
+                removed = MultiuserSessionFolder.Delete(folder);
+                if (removed.Warning != null)
+                {
+                    TiaMcpCallContext.AddNotice(removed.Warning);
+                }
+            }
+
             var stillLocked = (lockState?.GetType().GetProperty("isLocked")?.GetValue(lockState) as bool?) == true;
             return new
             {
@@ -612,10 +738,16 @@ namespace TiaMcpXE.Bridge
                 comment = comment.Trim(),
                 sessionClosed = true,
                 deletedSession = deleted,
+                localFolderDeleted = deleted == null ? (bool?)null : removed?.Deleted ?? false,
+                localFolder = deleted == null ? null : folder,
+                freedBytes = removed?.FreedBytes,
+                warning = removed?.Warning,
                 lockState,
                 note = kind == "exclusiveSession" && stillLocked
                     ? "The server project stays locked until the exclusive session is deleted: TiaMultiuser(sessionDelete) or commit with deleteSession true."
-                    : null
+                    : deleted != null && folderExists && !deleteFolder
+                        ? "The local folder was kept as requested. " + MultiuserSessionFolder.OrphanNotice
+                        : null
             };
         }
 
@@ -679,8 +811,7 @@ namespace TiaMcpXE.Bridge
                 protocol = address.Scheme,
                 local,
                 allowedRead = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Read),
-                allowedWrite = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Write),
-                allowedDelete = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Delete)
+                allowedWrite = local || AllowedProjectServers.IsAllowed(address.Host, port, ProjectServerAccess.Write)
             };
         }
 

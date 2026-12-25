@@ -194,7 +194,7 @@ namespace TiaMcpXE.Bridge
             try
             {
                 var request = BuildRequest(operation, path, arguments, options.TimeoutMs);
-                run = KeepProjectsOpen && !OneCallOperations.Contains(operation) && !IsOnline(operation)
+                run = KeepProjectsOpen && !OneCallOperations.Contains(operation) && !IsOnline(operation) && !IsStep7(operation)
                     ? await _warm.RunAsync(WarmKey(path), options, request, cancellationToken).ConfigureAwait(false)
                     : await Host.RunAsync(options, request, cancellationToken).ConfigureAwait(false);
             }
@@ -223,12 +223,30 @@ namespace TiaMcpXE.Bridge
             return operation != null && operation.StartsWith(TiaPlcOnlineOperations.ReaderPrefix, StringComparison.Ordinal);
         }
 
+        /// <summary>Operations of TiaStep7Project (step7.*): STEP 7 V5 projects open in moments, so no warm process keeps them.</summary>
+        internal static bool IsStep7(string operation)
+        {
+            return operation != null && operation.StartsWith(TiaStep7ProjectOperations.ReaderPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>The tool that an operation of the reader belongs to.</summary>
+        private static string ToolOf(string operation)
+        {
+            return IsOnline(operation) ? "TiaPlcOnline" : IsStep7(operation) ? "TiaStep7Project" : "TiaProjectFile";
+        }
+
+        /// <summary>The operation as the tool names it, without the prefix of the reader.</summary>
+        private static string TopicOf(string operation)
+        {
+            return IsOnline(operation)
+                ? operation.Substring(TiaPlcOnlineOperations.ReaderPrefix.Length)
+                : IsStep7(operation) ? operation.Substring(TiaStep7ProjectOperations.ReaderPrefix.Length) : operation;
+        }
+
         /// <summary>Tool call text of an operation for hints: TiaPlcOnline(status) or TiaProjectFile(content).</summary>
         private static string CallOf(string operation)
         {
-            return IsOnline(operation)
-                ? "TiaPlcOnline(" + operation.Substring(TiaPlcOnlineOperations.ReaderPrefix.Length) + ")"
-                : "TiaProjectFile(" + operation + ")";
+            return ToolOf(operation) + "(" + TopicOf(operation) + ")";
         }
 
         private static string WarmKey(string path)
@@ -352,6 +370,14 @@ namespace TiaMcpXE.Bridge
                     + "variables, a shorter durationSeconds or fewer samples.");
             }
 
+            if (IsStep7(operation))
+            {
+                return new TiaMcpException(
+                    McpErrorCodes.OfflineReaderTimeout,
+                    CallOf(operation) + " did not finish within " + seconds + " s and was ended.",
+                    "Pass a higher timeoutSeconds (max " + (int)MaxTimeout.TotalSeconds + "), or narrow the call with program, block or name.");
+            }
+
             return new TiaMcpException(
                 McpErrorCodes.OfflineReaderTimeout,
                 "The offline reader did not finish " + operation + " within " + seconds + " s and was ended.",
@@ -414,7 +440,8 @@ namespace TiaMcpXE.Bridge
             return new TiaMcpException(
                 McpErrorCodes.OfflineReaderFailed,
                 "The offline reader ended without a result for " + operation + " (exit code " + exitCode + ").",
-                "Repeat the call once; TiaProjectFile(verify) checks the project files. When it stays, send the details with "
+                "Repeat the call once" + (IsOnline(operation) || IsStep7(operation) ? string.Empty : "; TiaProjectFile(verify) checks the project files")
+                + ". When it stays, send the details with "
                 + "TiaServer(diagnosticsPackage).",
                 details: new
                 {
@@ -469,6 +496,22 @@ namespace TiaMcpXE.Bridge
                         + "rules of the CPU and, with block, why a block can or cannot be monitored. Values of a fail-safe CPU are "
                         + "only written in a simulation.",
                         details: new { readerCode = code, host = Text(error, "path"), inner });
+                case "PLC_REQUEST_TOO_LONG":
+                    // The connection works; an S7-1500 without TLS (older firmware) takes only short requests.
+                    return new TiaMcpException(
+                        McpErrorCodes.InvalidArgument,
+                        message,
+                        "This CPU (older firmware without TLS) takes only short requests; this one was not sent and nothing was changed. "
+                        + "writeValues: pass fewer values per call. monitor: the block has too many values for the program status "
+                        + "here; monitor a smaller block, or follow single variables with TiaPlcOnline(watch).",
+                        details: new { readerCode = code, host = Text(error, "path"), inner });
+                case "PLC_NOT_SUPPORTED":
+                    return new TiaMcpException(
+                        McpErrorCodes.PlcOperationNotAllowed,
+                        message,
+                        "This CPU does not offer that over protocol s7comm. For an S7-1200 or S7-1500 leave out protocol: only "
+                        + "readValues and watch work there over s7comm.",
+                        details: new { readerCode = code, host = Text(error, "path"), inner });
                 case "PROJECT_LOCKED":
                     return new TiaMcpException(
                         McpErrorCodes.ProjectFileLocked,
@@ -495,8 +538,15 @@ namespace TiaMcpXE.Bridge
                     return new TiaMcpException(
                         McpErrorCodes.NotATiaProject,
                         message,
-                        "Pass a project folder, its .apNN file, a .zapNN archive, a library folder, its .alNN file or a .zalNN "
-                        + "archive. TiaProjectFile(probe) tells what a path is.",
+                        "Pass a project folder, its .apNN file, a multiuser session (.amcNN/.alsNN), a .zapNN archive, a library folder, its .alNN file or a .zalNN "
+                        + "archive. TiaProjectFile(probe) tells what a path is. A STEP 7 V5 project (.s7p, .s7l) is read with TiaStep7Project.",
+                        details: details);
+                case "NOT_A_STEP7_PROJECT":
+                    return new TiaMcpException(
+                        McpErrorCodes.NotAStep7Project,
+                        message,
+                        "Pass the folder of a STEP 7 V5 project or library, its .s7p or .s7l file or a .zip archive of it. A TIA Portal "
+                        + "project (.apNN, .zapNN) is read with TiaProjectFile.",
                         details: details);
                 case "TIME_LIMIT":
                     return TimeoutError(operation, seconds);
@@ -513,15 +563,15 @@ namespace TiaMcpXE.Bridge
                     return new TiaMcpException(
                         McpErrorCodes.InvalidArgument,
                         message,
-                        online
-                            ? "Call TiaPlcOnline with operation help and topic=" + operation.Substring(TiaPlcOnlineOperations.ReaderPrefix.Length) + " for the arguments."
-                            : "Call TiaProjectFile with operation help and topic=" + operation + " for the arguments.");
+                        "Call " + ToolOf(operation) + " with operation help and topic=" + TopicOf(operation) + " for the arguments.");
                 case "NOT_FOUND":
                     return new TiaMcpException(
                         McpErrorCodes.NotFound,
                         message,
                         online
                             ? "TiaPlcOnline(blocks) lists the blocks in the CPU, TiaPlcOnline(tags) the PLC tags and TiaPlcOnline(dbValues) the variables of a data block."
+                            : IsStep7(operation)
+                                ? "TiaStep7Project(overview) lists the S7 programs and stations, TiaStep7Project(blocks) the blocks, TiaStep7Project(symbols) the symbols."
                             : "TiaProjectFile(structure) lists the devices, blocks, tag tables, data types and screens of the file.");
                 case "IO_ERROR":
                     return new TiaMcpException(
@@ -532,8 +582,9 @@ namespace TiaMcpXE.Bridge
                 default:
                     return new TiaMcpException(
                         McpErrorCodes.OfflineReaderFailed,
-                        "The offline reader failed in " + operation + ": " + message,
-                        "TiaProjectFile(verify) checks the project files. When it stays, send the details with TiaServer(diagnosticsPackage).",
+                        "The offline reader failed in " + CallOf(operation) + ": " + message,
+                        (online || IsStep7(operation) ? "Repeat the call once." : "TiaProjectFile(verify) checks the project files.")
+                        + " When it stays, send the details with TiaServer(diagnosticsPackage).",
                         details: details);
             }
         }
@@ -575,8 +626,8 @@ namespace TiaMcpXE.Bridge
                     + "current value and its notation.";
             }
 
-            return "Check host and port (default 102): the CPU must be an S7-1200 or S7-1500 that this computer reaches on that TCP "
-                + "port (firewall, subnet, VPN). TiaProjectFile(communication) shows the addresses configured in a project. "
+            return "Check host and port (default 102): this computer must reach the CPU on that TCP port (firewall, subnet, VPN). An "
+                + "S7-300 or S7-400 needs protocol s7comm (and slot when the CPU is not in slot 2 or 3). TiaProjectFile(communication) shows the addresses configured in a project. "
                 + "TiaPlcOnline(status) is the simplest test.";
         }
 

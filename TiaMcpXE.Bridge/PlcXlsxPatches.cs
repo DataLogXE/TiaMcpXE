@@ -17,6 +17,11 @@ namespace TiaMcpXE.Bridge
         public string Action { get; set; }
 
         public List<string> Columns { get; } = new List<string>();
+
+        /// <summary>Row in the sheet and the text cells written there (column index and value).</summary>
+        public int RowIndex { get; set; }
+
+        public Dictionary<int, string> Cells { get; } = new Dictionary<int, string>();
     }
 
     /// <summary>
@@ -28,6 +33,7 @@ namespace TiaMcpXE.Bridge
     {
         internal const string InstanceAlarmSheet = "Instance alarms";
         internal const string SupervisionSheet = "ProDiag Supervisions";
+        internal const string InheritedText = "### Inherited from Type ###";
 
         private static readonly string[] AlarmTextFields =
         {
@@ -138,6 +144,7 @@ namespace TiaMcpXE.Bridge
                     var column = TextColumn(header, field.Substring(field.IndexOf(':') + 1), culture, InstanceAlarmSheet);
                     SetCell(rows, rowIndex, column, value);
                     change.Columns.Add(header[column]);
+                    change.Cells[column] = value;
                 }
 
                 if (change.Columns.Count == 0)
@@ -145,10 +152,58 @@ namespace TiaMcpXE.Bridge
                     throw new ArgumentException("Alarm '" + name + "' at '" + loc + "': nothing to set (alarmClass, alarmText, infoText or additionalText1..9).");
                 }
 
+                change.RowIndex = rowIndex;
                 changes.Add(change);
             }
 
+            RequireSameInheritance(rows, header, changes);
             return changes;
+        }
+
+        /// <summary>
+        /// TIA imports a row only when a text is inherited from the type alarm in all languages or in none, and reports a
+        /// refused row just as a warning in its log. So a mixed row is refused before the import, with the missing languages.
+        /// </summary>
+        private static void RequireSameInheritance(List<string[]> rows, string[] header, List<PlcXlsxRowChange> changes)
+        {
+            foreach (var change in changes)
+            {
+                foreach (var column in change.Cells.Keys)
+                {
+                    var field = header[column].Substring(header[column].LastIndexOf(" / ", StringComparison.Ordinal));
+                    var languages = Enumerable.Range(0, header.Length)
+                        .Where(c => header[c].StartsWith("\"", StringComparison.Ordinal) && header[c].EndsWith("]" + field, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    var inherited = languages.Where(c => Same(Cell(rows[change.RowIndex], c), InheritedText)).ToList();
+                    if (inherited.Count == 0 || inherited.Count == languages.Count)
+                    {
+                        continue;
+                    }
+
+                    throw new ArgumentException(
+                        "Alarm '" + change.Key + "': TIA takes a text only when it is inherited from the type alarm in all languages or in none. "
+                        + "Still inherited: " + string.Join("; ", inherited.Select(c => header[c]))
+                        + ". Add one alarms item per language (same location and alarm, with culture and the text of that language).");
+                }
+            }
+        }
+
+        /// <summary>Changed alarm texts that a new export does not show (key and column), so TIA did not take them.</summary>
+        internal static List<string> NotTaken(List<string[]> rows, List<PlcXlsxRowChange> changes)
+        {
+            var header = RequireHeader(rows, "Location", InstanceAlarmSheet);
+            var location = Column(header, "Location");
+            var alarm = RequireColumn(header, "Alarm name", InstanceAlarmSheet);
+            var missing = new List<string>();
+            foreach (var change in changes)
+            {
+                var row = rows.Skip(1).FirstOrDefault(r => Same(Cell(r, location) + "/" + Cell(r, alarm), change.Key));
+                missing.AddRange(change.Cells
+                    .Where(c => row == null || !string.Equals(Cell(row, c.Key).Trim(), (c.Value ?? string.Empty).Trim(), StringComparison.Ordinal))
+                    .Select(c => change.Key + ": " + header[c.Key]));
+            }
+
+            return missing;
         }
 
         /// <summary>
@@ -296,12 +351,14 @@ namespace TiaMcpXE.Bridge
         /// <summary>Column of a language dependent field, header <c>"Alarm text" - English (United States) / [en-US] / Event text</c>.</summary>
         internal static int TextColumn(string[] header, string label, string culture, string sheet)
         {
-            var prefix = "\"" + label + "\" - ";
-            var tag = "[" + culture + "]";
-            var index = Array.FindIndex(header, h => h.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && h.IndexOf(tag, StringComparison.OrdinalIgnoreCase) >= 0);
+            // TIA writes the first part in the column's own language ("Meldetext" - German (Germany) / [de-DE] / Event text);
+            // only the last part is the same in every language.
+            var field = " / " + (label == "Alarm text" || label == "Specific text field" ? "Event text" : label);
+            var tag = "[" + culture + "]" + field;
+            var index = Array.FindIndex(header, h => h.StartsWith("\"", StringComparison.Ordinal) && h.EndsWith(tag, StringComparison.OrdinalIgnoreCase));
             if (index < 0)
             {
-                var available = header.Where(h => h.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+                var available = header.Where(h => h.StartsWith("\"", StringComparison.Ordinal) && h.EndsWith("]" + field, StringComparison.OrdinalIgnoreCase)).ToList();
                 throw new ArgumentException(
                     "Sheet '" + sheet + "' of the export has no column for " + label + " in " + culture + "; "
                     + (available.Count == 0 ? "the export has no " + label + " column." : "columns: " + string.Join("; ", available) + "."));

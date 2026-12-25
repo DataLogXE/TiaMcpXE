@@ -286,8 +286,7 @@ namespace TiaMcpXE.Bridge
                         AllowedAddresses = AllowedTargetAddresses.Allowed.ToArray(),
                         AllowedWriteAddresses = AllowedTargetAddresses.AllowedWrite.ToArray(),
                         AllowedProjectServers = AllowedProjectServers.Allowed.ToArray(),
-                        AllowedWriteProjectServers = AllowedProjectServers.AllowedWrite.ToArray(),
-                        AllowedDeleteProjectServers = AllowedProjectServers.AllowedDelete.ToArray()
+                        AllowedWriteProjectServers = AllowedProjectServers.AllowedWrite.ToArray()
                     }, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

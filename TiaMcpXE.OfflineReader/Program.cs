@@ -7,7 +7,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenPEData;
+using OpenPEData.Projects.Step7;
+using OpenPEData.Projects.Tia;
 using OpenPEData.Online;
+using OpenPEData.Online.S7CommPlus;
 
 namespace TiaMcpXE.OfflineReader;
 
@@ -339,6 +342,10 @@ internal static class Program
                 return "PLC_ACCESS_DENIED";
             case PlcOperationNotAllowedException:
                 return "PLC_NOT_ALLOWED";
+            case PlcOperationNotSupportedException:
+                return "PLC_NOT_SUPPORTED";
+            case PlcConnectionException when ex.Message.Contains("request is too long", StringComparison.OrdinalIgnoreCase):
+                return "PLC_REQUEST_TOO_LONG";
             case PlcConnectionException:
                 return "PLC_CONNECTION";
             case ProjectLockedException:
@@ -349,6 +356,8 @@ internal static class Program
                 return "UNSUPPORTED_VERSION";
             case UnsupportedFormatException:
                 return "UNSUPPORTED_FORMAT";
+            case NotAStep7ProjectException:
+                return "NOT_A_STEP7_PROJECT";
             case NotATiaProjectException:
                 return "NOT_A_TIA_PROJECT";
             case OperationCanceledException when timeLimitPassed:

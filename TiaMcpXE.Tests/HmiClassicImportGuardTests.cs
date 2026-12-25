@@ -19,6 +19,18 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void DownloadWithoutConnectionModesNamesTheLimit()
+        {
+            var station = TiaOpennessHmiClassicOperations.NoDownloadModes(true, "HMI_RT_1");
+            var panel = TiaOpennessHmiClassicOperations.NoDownloadModes(false, "HMI_1");
+
+            Assert.AreEqual(McpErrorCodes.OperationNotSupported, station.Code);
+            StringAssert.Contains(station.Message, "PC station");
+            Assert.AreEqual(McpErrorCodes.OperationNotSupported, panel.Code);
+            StringAssert.Contains(panel.Message, "HMI_1");
+        }
+
+        [TestMethod]
         public void CircleWithDifferentHeightIsRefused()
         {
             var problems = HmiClassicImportGuard.FindCrashingContent(Screen(
@@ -43,6 +55,17 @@ namespace TiaMcpXE.Tests
         public void MalformedXmlIsReported()
         {
             Assert.AreEqual(1, HmiClassicImportGuard.FindCrashingContent("<Document>").Count);
+        }
+
+        [TestMethod]
+        public void ConnectionWithoutDriverIsRefused()
+        {
+            const string Connection = "<Document><Hmi.Communication.Connection ID=\"0\"><AttributeList>{0}<Name>Con1</Name></AttributeList></Hmi.Communication.Connection></Document>";
+            var problems = HmiClassicImportGuard.FindCrashingContent(string.Format(Connection, string.Empty));
+
+            Assert.AreEqual(1, problems.Count);
+            StringAssert.Contains(problems[0], "Con1");
+            Assert.AreEqual(0, HmiClassicImportGuard.FindCrashingContent(string.Format(Connection, "<Driver>SIMATIC S7 1500</Driver>")).Count);
         }
     }
 }

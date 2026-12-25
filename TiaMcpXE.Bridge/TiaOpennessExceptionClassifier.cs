@@ -49,7 +49,8 @@ namespace TiaMcpXE.Bridge
             {
                 var typeName = current.GetType().Name;
                 if (typeName == "NonRecoverableException"
-                    || current is InvalidComObjectException)
+                    || current is InvalidComObjectException
+                    || IsPortalDisposed(current))
                 {
                     return true;
                 }
@@ -79,6 +80,24 @@ namespace TiaMcpXE.Bridge
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// The object is gone because TIA Portal itself ended, not because it was deleted in a project: either the disposed
+        /// object is the TiaPortal, or TIA says so in the text of any other object (a call that was running). Windows may
+        /// still list the process at that moment.
+        /// </summary>
+        private static bool IsPortalDisposed(Exception ex)
+        {
+            if (ex.GetType().Name != "EngineeringObjectDisposedException")
+            {
+                return false;
+            }
+
+            var message = ex.Message ?? string.Empty;
+            return message.IndexOf("'Siemens.Engineering.TiaPortal'", StringComparison.Ordinal) >= 0
+                || message.IndexOf("killed or is no longer running", StringComparison.OrdinalIgnoreCase) >= 0
+                || message.IndexOf("disposed or stopped running", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>True for exception types declared by the Siemens.Engineering assemblies.</summary>

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TiaMcpXE.Bridge;
 
@@ -63,6 +64,42 @@ namespace TiaMcpXE.Tests
             Assert.AreEqual("Pump info", rows[1][5], "A field the JSON does not name keeps its value.");
             Assert.AreEqual("Motor 1", rows[1][7]);
             Assert.AreEqual(Inherited, rows[2][3], "Other alarms stay as exported.");
+        }
+
+        /// <summary>TIA skips a row that inherits a text in one language and sets it in another, with a warning only.</summary>
+        [TestMethod]
+        public void InheritedAlarmTextNeedsAllLanguages()
+        {
+            List<string[]> Rows() => new List<string[]>
+            {
+                new[]
+                {
+                    "Location", "Alarm name", "\"Alarm text\" - English (United States) / [en-US] / Event text",
+                    "\"Meldetext\" - German (Germany) / [de-DE] / Event text", "\"Info text\" - English (United States) / [en-US] / Info text"
+                },
+                new[] { "DB_Alarm", "Al1", Inherited, Inherited, Inherited }
+            };
+            const string one = "{\"location\":\"DB_Alarm\",\"alarm\":\"Al1\",\"alarmText\":\"Pump\"}";
+
+            var ex = Assert.ThrowsException<ArgumentException>(() => PlcXlsxPatches.ApplyAlarmTexts(Rows(), PlcXlsxPatches.ParseItems("[" + one + "]", "alarms"), "en-US"));
+            StringAssert.Contains(ex.Message, "[de-DE]");
+            Assert.IsFalse(ex.Message.Contains("Info text"), "A field that is not written may stay inherited.");
+
+            var rows = Rows();
+            PlcXlsxPatches.ApplyAlarmTexts(
+                rows, PlcXlsxPatches.ParseItems("[" + one + ",{\"location\":\"DB_Alarm\",\"alarm\":\"Al1\",\"alarmText\":\"Pumpe\",\"culture\":\"de-DE\"}]", "alarms"), "en-US");
+            CollectionAssert.AreEqual(new[] { "DB_Alarm", "Al1", "Pump", "Pumpe", Inherited }, rows[1], "The German column is found by its culture, not by the English label.");
+        }
+
+        [TestMethod]
+        public void NotTakenAlarmTextsAreFound()
+        {
+            var rows = AlarmRows();
+            var changes = PlcXlsxPatches.ApplyAlarmTexts(
+                rows, PlcXlsxPatches.ParseItems("[{\"location\":\"FB_Alarm_DB\",\"alarm\":\"Alarm_1\",\"alarmText\":\"Pump overload\"}]", "alarms"), "en-US");
+
+            Assert.AreEqual(0, PlcXlsxPatches.NotTaken(rows, changes).Count);
+            StringAssert.Contains(PlcXlsxPatches.NotTaken(AlarmRows(), changes).Single(), "FB_Alarm_DB/Alarm_1");
         }
 
         [TestMethod]

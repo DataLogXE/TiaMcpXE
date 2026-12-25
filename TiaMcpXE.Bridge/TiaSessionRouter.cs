@@ -1026,6 +1026,12 @@ namespace TiaMcpXE.Bridge
                         return await ExecuteProjectFileAsync(normalized, args, state, observer, cancellationToken).ConfigureAwait(false);
                     }
 
+                    if (normalized.StartsWith(TiaStep7ProjectOperations.MethodPrefix, StringComparison.Ordinal))
+                    {
+                        // TiaStep7Project reads the files in an OfflineReader process of the host, without a TIA session.
+                        return await ExecuteStep7ProjectAsync(normalized, args, observer, cancellationToken).ConfigureAwait(false);
+                    }
+
                     if (normalized.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal))
                     {
                         // TiaPlcOnline connects to the CPU in an OfflineReader process of the host, without a TIA session.
@@ -3450,21 +3456,7 @@ namespace TiaMcpXE.Bridge
                 return true;
             }
 
-            try
-            {
-                using (var process = Process.GetProcessById(processId))
-                {
-                    return !process.HasExited;
-                }
-            }
-            catch (ArgumentException)
-            {
-                return false;
-            }
-            catch (InvalidOperationException)
-            {
-                return false;
-            }
+            return ProcessLiveness.IsRunning(processId);
         }
 
         private void DeliverPendingNotice(ClientState state, ITiaCallObserver observer)

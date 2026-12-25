@@ -276,6 +276,21 @@ namespace TiaMcpXE.Bridge
                 return new { jobId = job.Id, cancelled = true, status = "cancelled" };
             }
 
+            // Calls outside TIA Portal (e.g. TiaProjectFile) end at once when the token is set; give them a moment to show it.
+            try
+            {
+                job.Task.Wait(1000);
+            }
+            catch (AggregateException)
+            {
+                // The outcome is read from Status below.
+            }
+
+            if (job.Status == McpJobStatus.Cancelled)
+            {
+                return new { jobId = job.Id, cancelled = true, status = "cancelled" };
+            }
+
             // A call that reports progress runs a bulk loop, which checks the token at every item (TiaMcpCallContext.StopRequested).
             return job.Call.Progress != null
                 ? (object)new
@@ -445,11 +460,14 @@ namespace TiaMcpXE.Bridge
             return status.ToString().ToLowerInvariant();
         }
 
-        /// <summary>False for a call that never reaches TIA Portal (TiaPlcOnline talks to the CPU itself).</summary>
+        /// <summary>False for a call that never reaches TIA Portal (TiaPlcOnline talks to the CPU itself, TiaPlcSim to S7-PLCSIM, TiaStep7Project reads files).</summary>
         internal static bool UsesTiaPortal(McpJob job)
         {
             var method = job?.Call?.BridgeMethod;
-            return method == null || !method.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal);
+            return method == null
+                || !(method.StartsWith(TiaPlcOnlineOperations.MethodPrefix, StringComparison.Ordinal)
+                    || method.StartsWith(TiaStep7ProjectOperations.MethodPrefix, StringComparison.Ordinal)
+                    || method.StartsWith("plcsim.", StringComparison.Ordinal));
         }
 
         /// <summary>The waiting "Openness access" dialog, for a call that it can block; a call without TIA Portal is never blocked by it.</summary>

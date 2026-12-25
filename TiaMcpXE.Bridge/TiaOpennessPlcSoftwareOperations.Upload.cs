@@ -28,7 +28,8 @@ namespace TiaMcpXE.Bridge
             string pcInterface,
             int pcInterfaceNumber,
             bool dryRun,
-            TiaOpennessDownloadSupport.CpuCredentials credentials = null)
+            TiaOpennessDownloadSupport.CpuCredentials credentials = null,
+            bool trustCertificate = false)
         {
             const string method = "tia.project.device.upload";
             RequireArg(targetAddress, "targetAddress", method);
@@ -45,7 +46,8 @@ namespace TiaMcpXE.Bridge
                 ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, StationUploadProviderTypeName + " not found.");
             var provider = TiaOpennessDeviceOperations.InvokeGetServiceAny(project, providerType)
                 ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "The project offers no StationUploadProvider.");
-            var pc = ResolvePcInterface(GetProperty(provider, "Configuration"), mode, pcInterface, pcInterfaceNumber, out var connection);
+            var configuration = GetProperty(provider, "Configuration");
+            var pc = ResolvePcInterface(configuration, mode, pcInterface, pcInterfaceNumber, out var connection);
             var stationsBefore = TiaOpennessDeviceOperations.EnumerateAllProjectDevices(project)
                 .Select(d => TiaOpennessProjectOperations.GetStringProperty(d.Device, "Name"))
                 .ToList();
@@ -68,9 +70,33 @@ namespace TiaMcpXE.Bridge
                 ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "StationUploadProvider.StationUpload(ConfigurationAddress, UploadConfigurationDelegate) not found.");
             var log = new List<TiaOpennessDownloadSupport.ConfigurationLogEntry>();
             var callback = TiaOpennessDownloadSupport.CreateDelegate(upload.GetParameters()[1].ParameterType, false, log, credentials);
-            var result = TiaOpennessDownloadSupport.RunReportingCredentialIssues(
-                () => InvokeUnwrapped(upload, provider, new[] { address, callback }), log, "Upload");
-            var credentialIssues = TiaOpennessDownloadSupport.CredentialIssues(log);
+            var legitimation = new List<object>();
+            var legitimationIssues = new List<string>();
+            object result;
+            using (OnlineLegitimationScope.Attach(configuration, trustCertificate, legitimation, credentials, legitimationIssues))
+            {
+                try
+                {
+                    result = TiaOpennessDownloadSupport.RunReportingCredentialIssues(
+                        () => InvokeUnwrapped(upload, provider, new[] { address, callback }), log, "Upload");
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && IsUntrustedDeviceError(DescribeOpennessError(ex)))
+                {
+                    throw new TiaMcpException(McpErrorCodes.PermissionDenied, DescribeOpennessError(ex), UntrustedDeviceHint, ex);
+                }
+                catch (Exception ex) when (!(ex is TiaMcpException) && legitimationIssues.Count > 0)
+                {
+                    // Openness only says "Online connection to X failed"; the unanswered request is the reason.
+                    throw new TiaMcpException(
+                        McpErrorCodes.PermissionDenied,
+                        "Upload failed after online legitimation requests were not answered: " + string.Join("; ", legitimationIssues) + ". " + DescribeOpennessError(ex),
+                        "Pass trustCertificate true after checking that the address is the intended CPU, password for the read access "
+                        + "password, or userName / password / userType for user authentication.",
+                        ex);
+                }
+            }
+
+            var credentialIssues = TiaOpennessDownloadSupport.CredentialIssues(log).Concat(legitimationIssues).ToArray();
 
             var messages = new List<object>();
             CollectDownloadMessages(GetProperty(result, "Messages"), 0, messages);
@@ -85,6 +111,7 @@ namespace TiaMcpXE.Bridge
                 warningCount = TryGetProperty(result, "WarningCount"),
                 uploadedStation = station == null ? null : TiaOpennessProjectOperations.GetStringProperty(station, "Name"),
                 credentialIssues = credentialIssues.Length == 0 ? null : credentialIssues,
+                legitimation = legitimation.Count == 0 ? null : legitimation.ToArray(),
                 configurations = log.Select(e => new { configuration = e.Type, message = e.Message, action = e.Action, value = e.Value, options = e.Options }).ToArray(),
                 messages = messages.ToArray()
             };

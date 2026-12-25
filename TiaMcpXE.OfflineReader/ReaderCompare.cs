@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using OpenPEData;
+using OpenPEData.Projects.Tia;
 
 namespace TiaMcpXE.OfflineReader;
 

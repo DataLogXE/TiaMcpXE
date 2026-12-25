@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using OpenPEData;
+using OpenPEData.Projects.Tia;
 
 namespace TiaMcpXE.OfflineReader;
 
@@ -23,6 +24,12 @@ internal static class ReaderOperations
         if (ReaderOnline.Handles(request.Operation))
         {
             ReaderOnline.Run(request, response, cancellationToken);
+            return;
+        }
+
+        if (ReaderStep7.Handles(request.Operation))
+        {
+            ReaderStep7.Run(request, response, cancellationToken);
             return;
         }
 
@@ -193,19 +200,19 @@ internal static class ReaderOperations
     {
         if (Directory.Exists(path))
         {
-            return "The folder has no TIA project or library file (.apNN or .alNN) together with its System\\PEData.plf.";
+            return "The folder has no TIA project or library file (.apNN, .alNN; multiuser session: .amcNN, .alsNN) together with its System\\PEData.plf.";
         }
 
         var extension = System.IO.Path.GetExtension(path);
-        if (!System.Text.RegularExpressions.Regex.IsMatch(extension, @"^\.(z?ap|z?al)\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        if (!System.Text.RegularExpressions.Regex.IsMatch(extension, @"^\.(z?ap|z?al|amc|als)\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
         {
-            return "'" + extension + "' is no TIA file type: expected a project or library folder, a .apNN/.alNN file in it, or a "
+            return "'" + extension + "' is no TIA file type: expected a project or library folder, a .apNN/.alNN file in it, a multiuser session (.amcNN/.alsNN), or a "
                 + ".zapNN/.zalNN archive.";
         }
 
         return extension.StartsWith(".z", StringComparison.OrdinalIgnoreCase)
             ? "The file has a TIA archive name but no readable archive content (damaged or no TIA archive)."
-            : "The .apNN/.alNN file was found, but its folder has no System\\PEData.plf, so it is no complete project or library.";
+            : "The " + extension + " file was found, but its folder has no System\\PEData.plf, so it is no complete project or library.";
     }
 
     private static JsonArray SupportedVersions()

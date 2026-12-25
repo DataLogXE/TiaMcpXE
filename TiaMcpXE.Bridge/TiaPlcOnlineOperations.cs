@@ -15,7 +15,8 @@ using System.Threading.Tasks;
 namespace TiaMcpXE.Bridge
 {
     /// <summary>
-    /// TiaPlcOnline: a direct connection to an S7-1200 or S7-1500 CPU without TIA Portal. The connection itself runs in
+    /// TiaPlcOnline: a direct connection to a CPU without TIA Portal: S7-1200 and S7-1500 (S7CommPlus), S7-300 and S7-400
+    /// (protocol s7comm, reading only). The connection itself runs in
     /// TiaMcpXE.OfflineReader.exe with OpenPEData.Online (<see cref="OfflineReaderClient"/>), one process and one
     /// connection per call; this class checks the arguments, the allowed target addresses and the paths and builds the
     /// result. It runs in the MCP host, independent of any TIA session.
@@ -71,6 +72,9 @@ namespace TiaMcpXE.Bridge
                 case "plconline.block_source":
                     operation = "blockSource";
                     Pass(readerArguments, "block", Required(args.Get("block", null), "block", "a block as type and number (FB12, DB5) or its name, a JSON array of those or a wildcard on the name (TiaPlcOnline(blocks) lists them)"));
+                    Pass(readerArguments, "mnemonics", args.Get("mnemonics", null));
+                    PassProject(readerArguments, args.Get("projectPath", null));
+                    Pass(readerArguments, "program", args.Get("program", null));
                     break;
                 case "plconline.block_networks":
                     operation = "blockNetworks";
@@ -83,6 +87,8 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "name", args.Get("name", null));
                     Pass(readerArguments, "maxItems", args.Get("maxItems", null));
                     Pass(readerArguments, "cursor", args.Get("cursor", null));
+                    PassProject(readerArguments, args.Get("projectPath", null));
+                    Pass(readerArguments, "program", args.Get("program", null));
                     break;
                 case "plconline.tags":
                     operation = "tags";
@@ -101,6 +107,7 @@ namespace TiaMcpXE.Bridge
                     Pass(readerArguments, "durationSeconds", args.Get("durationSeconds", null));
                     Pass(readerArguments, "cycleMs", args.Get("cycleMs", null));
                     Pass(readerArguments, "maxChanges", args.Get("maxChanges", null));
+                    Pass(readerArguments, "mode", args.Get("mode", null));
                     minimumTimeoutSeconds = Seconds(args.Get("durationSeconds", null), 5, 1, 300, "durationSeconds") + 30;
                     break;
                 case "plconline.write_values":
@@ -183,6 +190,9 @@ namespace TiaMcpXE.Bridge
             {
                 host = AllowedAddress(Host(args.Get("host", null)), "TiaPlcOnline(" + operation + ")", context, access);
                 readerArguments["host"] = host;
+                Pass(readerArguments, "protocol", args.Get("protocol", null)?.Trim().ToLowerInvariant());
+                Pass(readerArguments, "rack", args.Get("rack", null));
+                Pass(readerArguments, "slot", args.Get("slot", null));
                 Pass(readerArguments, "port", args.Get("port", null));
                 Pass(readerArguments, "userName", args.Get("userName", null));
                 Pass(readerArguments, "requestTimeoutSeconds", args.Get("requestTimeoutSeconds", null));
@@ -354,6 +364,15 @@ namespace TiaMcpXE.Bridge
             }
 
             return value;
+        }
+
+        /// <summary>projectPath (protocol s7comm): the STEP 7 V5 project that gives names to the blocks of the CPU.</summary>
+        private static void PassProject(IDictionary<string, string> target, string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                target["projectPath"] = TiaMcpPathGuard.EnsureFileOrDirectoryExists(value, "STEP 7 project");
+            }
         }
 
         private static void Pass(IDictionary<string, string> target, string key, string value)

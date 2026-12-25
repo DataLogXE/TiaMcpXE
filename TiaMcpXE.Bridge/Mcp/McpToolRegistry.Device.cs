@@ -78,7 +78,7 @@ namespace TiaMcpXE.Bridge
                         Param("pcInterface", PPcInterface),
                         Param("pcInterfaceNumber", PPcInterfaceNumber),
                         Param("targetInterface", PTargetInterface),
-                        Param("trustCertificate", "Optional true answers a TLS certificate request of the CPU with Trusted (e.g. an S7-PLCSIM instance); default false refuses. Check the CPU first."),
+                        Param("trustCertificate", "Optional true trusts the TLS certificate of the CPU (e.g. an S7-PLCSIM instance); default false refuses. Check the CPU first."),
                         Param("password", "Optional CPU password, sent only when the CPU asks: access-level password (read/write access, legacy) or the password of userName for a UMAC-protected CPU; forwarded to TIA as SecureString."),
                         Param("userName", "Optional user for a CPU with user management (OnlineAuthenticationConfiguration); with password."),
                         Param("userType", "Optional OnlineCredentials user type: ProjectUser (default with userName), GlobalUser, AnonymousUser, SingleSignOnUser or PasswordOnly (default without userName)."),
@@ -87,12 +87,11 @@ namespace TiaMcpXE.Bridge
                         "upload",
                         "tia.project.device.upload",
                         "upload station from PLC",
-                        "Upload a reachable PLC as a new station into the project via StationUploadProvider.StationUpload("
-                        + "ConfigurationAddress, UploadConfigurationDelegate): hardware, software and files. The address is created on "
-                        + "the PG/PC interface (pcInterface, mode). Upload dialogs are answered automatically (consistent upload of "
-                        + "data from missing products) and listed in configurations; a read-protected CPU needs password. dryRun (default true) only resolves the interface. Refused unless "
-                        + "targetAddress is allowed (Online access). Long runs return jobId (TiaJob). Returns: state, uploadedStation, "
-                        + "errorCount, configurations[], messages[].",
+                        "Uploads a reachable PLC as a new station into the project: hardware, software and files. The address is created on "
+                        + "the PG/PC interface (pcInterface, mode). Upload dialogs are answered automatically and listed in configurations; "
+                        + "a read-protected CPU needs password, a CPU with an unknown TLS certificate trustCertificate. dryRun (default true) "
+                        + "only resolves the interface. Refused unless targetAddress is allowed (Online access). Long runs return jobId "
+                        + "(TiaJob). Returns: state, uploadedStation, errorCount, legitimation[], configurations[], messages[].",
                         Req("targetAddress", "pcInterface"),
                         Param("path", PProject),
                         Param("targetAddress", "IP address of the PLC to upload, e.g. 192.0.2.1."),
@@ -102,6 +101,7 @@ namespace TiaMcpXE.Bridge
                         Param("password", "Optional CPU password, sent only when the CPU asks: access-level password (read/write access, legacy) or the password of userName for a UMAC-protected CPU; forwarded to TIA as SecureString."),
                         Param("userName", "Optional user for a CPU with user management (OnlineAuthenticationConfiguration); with password."),
                         Param("userType", "Optional OnlineCredentials user type: ProjectUser (default with userName), GlobalUser, AnonymousUser, SingleSignOnUser or PasswordOnly (default without userName)."),
+                        Param("trustCertificate", "Optional true trusts the TLS certificate of the CPU (e.g. an S7-PLCSIM instance); default false refuses. Check the CPU first."),
                         Param("dryRun", "Optional; default true only resolves the PG/PC interface. Set false to upload.")),
                     DestructiveOp(
                         "download",
@@ -128,7 +128,7 @@ namespace TiaMcpXE.Bridge
                         Param("blockBindingPassword", "Optional block binding password, sent only for a BlockBindingPassword request; forwarded as SecureString."),
                         Param("userName", "Optional user for a CPU with user management (OnlineAuthenticationConfiguration); with password."),
                         Param("userType", "Optional OnlineCredentials user type: ProjectUser (default with userName), GlobalUser, AnonymousUser, SingleSignOnUser or PasswordOnly (default without userName)."),
-                        Param("trustCertificate", "Optional true answers a TLS certificate request of the CPU with Trusted (e.g. an S7-PLCSIM instance); default false refuses. Check the CPU first."),
+                        Param("trustCertificate", "Optional true trusts the TLS certificate of the CPU (e.g. an S7-PLCSIM instance); default false refuses. Check the CPU first."),
                         Param("startAfterDownload", "Optional; default true starts the CPU after the download (StartModules), false leaves it in STOP."),
                         Param("userManagementData", "Optional UserManagementDownload answer: keep (online data), update (keep online passwords) or reset (to the project); default TIA's preselection.")),
                     ReadOnlyOp(
@@ -724,7 +724,7 @@ namespace TiaMcpXE.Bridge
                         "Export a hardware file to a new targetPath (existing files are not overwritten): exportKind gsdml = "
                         + "I-device GSDML of a PROFINET interface (GsdExportProvider.Export), opcUaNodeset = OPC UA server "
                         + "interface of a CPU (OpcUaExportProvider), psc = SIMATIC memory card configuration of the station "
-                        + "(CardReaderPscProvider), resourceAssignment (ResourceAssignment.Export), telecontrolDataPoints "
+                        + "(CardReaderPscProvider; TIA refuses it for S7-1200/1500 CPUs), resourceAssignment (ResourceAssignment.Export), telecontrolDataPoints "
                         + "(TelecontrolManagement.ExportDataPoints). Returns: api, targetPath, filesWritten.",
                         Req("device", "exportKind", "targetPath"),
                         Param("path", PProject),
@@ -747,7 +747,7 @@ namespace TiaMcpXE.Bridge
                         Param("device", PDevice),
                         Param("deviceItemPath", "CPU DeviceItem. " + PDeviceItemPath),
                         Param("htmlDirectory", "Optional HTML source directory (not stored in the project)."),
-                        Param("defaultHtmlPage", "Default HTML page file; required with htmlDirectory."),
+                        Param("defaultHtmlPage", "Default HTML page: file name in htmlDirectory or full path; required with htmlDirectory."),
                         Param("applicationName", "Optional web application name."),
                         Param("overrideExisting", "Optional true replaces previously generated blocks (WebDBGenerateOptions.Override).")),
                     Op(
@@ -925,7 +925,8 @@ namespace TiaMcpXE.Bridge
                         "write channel parameters",
                         "Write dynamic attributes of one I/O channel (SetAttribute per key, values coerced to the type from "
                         + "GetAttributeInfos; non-writable keys are skipped with an error row). Read names and current values with "
-                        + "channelGet first; enum values are passed by name. channelNumber must select exactly one channel; add "
+                        + "channelGet first; enum values are passed by name, the OB of a hardware interrupt (e.g. "
+                        + "HardwareInterruptRisingEdgeInterrupt) by its block name or PLC station/block name. channelNumber must select exactly one channel; add "
                         + "channelType and ioType when inputs and outputs share numbers. Returns: deviceItemPath, number, "
                         + "attributeResults[].name, attributeResults[].ok, attributeResults[].error.",
                         Req("device", "deviceItemPath", "channelNumber", "attributesJson"),

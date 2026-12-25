@@ -33,6 +33,7 @@ namespace TiaMcpXE.Bridge
             + "| LAD or FBD networks as XML for an import | **TiaProjectFile(simaticMl)** | FlgNet per network, as the Openness export |\r\n"
             + "| What runs in the CPU (state, values, diagnostic buffer) | **TiaPlcOnline** | the file holds the project, not the CPU; guide " + PlcOnlineResourceUri + " |\r\n"
             + "| What kind a library type is (faceplate, graphic, text list) | **TiaProjectFile(list, objectKind libraryType)** | typeKind; Openness says LibraryType for all of them |\r\n"
+            + "| A STEP 7 V5 project (.s7p, .s7l) | **TiaStep7Project** | TiaProjectFile reads TIA Portal projects only; guide " + Step7ProjectResourceUri + " |\r\n"
             + "| Find a text in code, comments, addresses, screens | **TiaProjectFile(search)** | whole project in one call, no compile |\r\n"
             + "| Who uses a tag, DB member or block | **TiaProjectFile(xref)** | TIA Portal's own cross references, also STL and GRAPH |\r\n"
             + "| Load and work memory, call and dependency structure, assignment list | **TiaProjectFile(programInfo)** | Openness has no memory figures |\r\n"

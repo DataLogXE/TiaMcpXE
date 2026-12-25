@@ -58,6 +58,7 @@ namespace TiaMcpXE.Tests
             yield return ("McpServerInstructions.DialogsGuideMarkdown", McpServerInstructions.DialogsGuideMarkdown);
             yield return ("McpServerInstructions.RecipesGuideMarkdown", McpServerInstructions.RecipesGuideMarkdown);
             yield return ("McpServerInstructions.PlcOnlineGuideMarkdown", McpServerInstructions.PlcOnlineGuideMarkdown);
+            yield return ("McpServerInstructions.Step7ProjectGuideMarkdown", McpServerInstructions.Step7ProjectGuideMarkdown);
             foreach (var (id, text) in TiaCompileDiagnostics.RuleTexts)
             {
                 yield return ("TiaCompileDiagnostics." + id, text);

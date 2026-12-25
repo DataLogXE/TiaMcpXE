@@ -234,6 +234,7 @@ namespace TiaMcpXE.Bridge
                 BuildTiaProjectTool(),
                 BuildTiaProjectSecurityTool(),
                 BuildTiaProjectFileTool(),
+                BuildTiaStep7ProjectTool(),
                 BuildTiaDeviceTool(),
                 BuildTiaDeviceItemTool(),
                 BuildTiaCaxTool(),
@@ -583,8 +584,27 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>
+        /// Arguments (tool.argument) whose accepted values or meaning differ between operations. The published schema
+        /// lists their description per operation; for all others the description of the first operation is enough and
+        /// help holds the rest, because listing every variant would add 30,000 characters to tools/list.
+        /// </summary>
+        private static readonly HashSet<string> DescribedPerOperation = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "TiaDevice.dryRun",
+            "TiaHmiUnified.detail",
+            "TiaPlcOnline.block",
+            "TiaPlcOnline.detail",
+            "TiaPlcOnline.name",
+            "TiaPlcOnline.variables",
+            "TiaPlcSoftware.dryRun",
+            "TiaPlcSoftware.members",
+            "TiaPlcSoftware.textLists"
+        };
+
+        /// <summary>
         /// Union of all argument keys of a tool's operations. Each key keeps the description of its first
-        /// operation; keys not shared by every operation name the operations that use (or do not use) them.
+        /// operation (<see cref="DescribedPerOperation"/>: one per operation); keys not shared by every operation name
+        /// the operations that use (or do not use) them.
         /// </summary>
         private static IEnumerable<KeyValuePair<string, string>> BuildParameterUnion(McpToolDefinition tool)
         {
@@ -609,6 +629,12 @@ namespace TiaMcpXE.Bridge
             var allLabels = tool.Operations.Select(OperationLabel).ToArray();
             foreach (var name in order)
             {
+                if (DescribedPerOperation.Contains(tool.Name + "." + name))
+                {
+                    yield return new KeyValuePair<string, string>(name, DescribePerOperation(tool, name));
+                    continue;
+                }
+
                 var used = users[name];
                 var unused = allLabels.Except(used, StringComparer.Ordinal).ToArray();
                 var description = descriptions[name];
@@ -621,6 +647,17 @@ namespace TiaMcpXE.Bridge
 
                 yield return new KeyValuePair<string, string>(name, description);
             }
+        }
+
+        /// <summary>One description per operation, operations with the same text together: <c>blocks: ... tags: ...</c>.</summary>
+        private static string DescribePerOperation(McpToolDefinition tool, string name)
+        {
+            var variants = tool.Operations
+                .SelectMany(op => op.Parameters
+                    .Where(p => string.Equals(p.Name, name, StringComparison.Ordinal))
+                    .Select(p => new { Label = OperationLabel(op), Text = p.Description.Trim() }))
+                .GroupBy(v => v.Text, StringComparer.Ordinal);
+            return string.Join(" ", variants.Select(v => CompactOperationLabels(tool, v.Select(x => x.Label)) + ": " + v.Key));
         }
 
         /// <summary>

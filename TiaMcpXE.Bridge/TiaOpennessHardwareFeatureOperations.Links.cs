@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json.Nodes;
 
 namespace TiaMcpXE.Bridge
 {
@@ -177,8 +178,31 @@ namespace TiaMcpXE.Bridge
                 var rejected = false;
                 var propertyResults = ApplyDeviceItemPropertyWrites(area, props, ref rejected);
                 var attributeResults = ApplyDeviceItemAttributeWrites(area, attrs, ref rejected);
-                return new { device = deviceKey, deviceItemPath = itemPath, propertyResults, attributeResults, transferArea = DescribeTransferArea(area) };
+                return new
+                {
+                    device = deviceKey,
+                    deviceItemPath = itemPath,
+                    propertyResults,
+                    attributeResults,
+                    transferArea = DescribeTransferArea(area),
+                    notTaken = PropertiesNotTaken(area, props)
+                };
             });
+        }
+
+        /// <summary>
+        /// Properties TIA Portal accepted without an error but did not keep, e.g. PartnerToLocalLength on an area with
+        /// direction LocalToPartner; null when every one has its value.
+        /// </summary>
+        private static string[] PropertiesNotTaken(object area, JsonObject props)
+        {
+            var kept = (props ?? new JsonObject())
+                .Where(p => p.Value != null)
+                .Select(p => new { p.Key, Wanted = p.Value.ToString(), Now = GetPropertyValue(area, p.Key)?.ToString() })
+                .Where(p => p.Now != null && !string.Equals(p.Wanted, p.Now, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.Key + " is still " + p.Now + " (requested " + p.Wanted + "); it may not apply to the direction of this area")
+                .ToArray();
+            return kept.Length == 0 ? null : kept;
         }
 
         private static object TransferAreaDelete(object portal, Type portalType, string projectKey, string deviceKey, string dip, int position, int? extendedPosition)
@@ -440,7 +464,18 @@ namespace TiaMcpXE.Bridge
         {
             var left = ResolveFeatureOwner(portal, portalType, projectKey, deviceKey, dip, out _, out var leftPath);
             var right = ResolveFeatureOwner(portal, portalType, projectKey, targetDevice, targetDeviceItemPath, out _, out var rightPath);
-            var result = InvokeFeature(left, "CompareTo", right);
+            object result;
+            try
+            {
+                result = InvokeFeature(left, "CompareTo", right);
+            }
+            catch (TiaMcpException ex) when (string.IsNullOrWhiteSpace(dip) && ex.Message.IndexOf("is not supported", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                throw new TiaMcpException(McpErrorCodes.OperationNotSupported, ex.Message,
+                    "TIA Portal cannot compare these stations as a whole: pass deviceItemPath and targetDeviceItemPath (e.g. the two CPUs) and "
+                    + "compare module by module; TiaDevice(getDetails) shows the paths.");
+            }
+
             var root = GetPropertyValue(result, "RootElement");
             var rows = new List<object>();
             FlattenHardwareCompare(root, string.Empty, 0, maxDepth is > 0 and <= 30 ? maxDepth.Value : 8, includeIdentical, rows);

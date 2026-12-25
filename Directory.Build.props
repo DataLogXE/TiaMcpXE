@@ -1,0 +1,10 @@
+<Project>
+
+  <!-- File properties of all TiaMcpXE executables and libraries (Company, Copyright); the version stays in each project. -->
+  <PropertyGroup>
+    <Authors>DataLogXE</Authors>
+    <Company>DataLogXE</Company>
+    <Copyright>Copyright (c) 2026 DataLogXE</Copyright>
+  </PropertyGroup>
+
+</Project>

@@ -114,8 +114,8 @@ namespace TiaMcpXE.Tests
         public void EveryOperationNamesItsEngine()
         {
             var operations = McpToolRegistry.Tools.SelectMany(t => t.Operations.Select(o => (Tool: t.Name, Op: o))).ToList();
-            Assert.IsTrue(operations.Where(o => o.Tool == "TiaProjectFile" || o.Tool == "TiaPlcOnline").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.OpenPEData));
-            Assert.IsTrue(operations.Where(o => o.Tool != "TiaProjectFile" && o.Tool != "TiaPlcOnline").All(o => McpToolRegistry.EngineOf(o.Op) != McpOperationEngine.OpenPEData));
+            Assert.IsTrue(operations.Where(o => o.Tool == "TiaProjectFile" || o.Tool == "TiaPlcOnline" || o.Tool == "TiaStep7Project").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.OpenPEData));
+            Assert.IsTrue(operations.Where(o => o.Tool != "TiaProjectFile" && o.Tool != "TiaPlcOnline" && o.Tool != "TiaStep7Project").All(o => McpToolRegistry.EngineOf(o.Op) != McpOperationEngine.OpenPEData));
             Assert.IsTrue(operations.Where(o => o.Tool == "TiaPlcSoftware").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.Openness));
             Assert.IsTrue(operations.Where(o => o.Tool == "TiaJob" || o.Tool == "TiaPlcSim").All(o => McpToolRegistry.EngineOf(o.Op) == McpOperationEngine.Server));
             Assert.AreEqual(

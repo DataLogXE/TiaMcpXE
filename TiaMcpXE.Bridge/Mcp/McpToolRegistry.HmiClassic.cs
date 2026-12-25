@@ -49,7 +49,7 @@ namespace TiaMcpXE.Bridge
                     {
                         Param("path", PProject),
                         Param("device", PHmiClassicDevice),
-                        Param("pcInterface", "PG/PC interface name, e.g. a network adapter (TiaDevice(connectionTargetsList) lists them)."),
+                        Param("pcInterface", "PG/PC interface name, e.g. a network adapter; TiaDevice(connectionTargetsList) of a PLC in the project lists them (HMI devices have no list)."),
                         Param("expectedAddress", "IP address of the panel the download must go to (safety check; anything else is refused)."),
                         Param("mode", "Optional connection mode; default PN/IE."),
                         Param("targetInterface", "Optional target interface name; default the first one."),
@@ -147,8 +147,8 @@ namespace TiaMcpXE.Bridge
                     : "Export one " + kind.Label + " (name) to an XML file, or without name every " + kind.Label
                       + (kind.HasFolders ? " below folderPath to a directory tree mirroring the folders" : " to a directory")
                       + " via Export(FileInfo, ExportOptions); objects Openness cannot export are listed in failed[].")
-                + (kind.Kind.StartsWith("screen") ? " Screens with alarm views, trend views, recipe views, screen windows and "
-                    + "other objects outside the manual's exportable list fail." : string.Empty)
+                + (kind.Kind.StartsWith("screen") ? " Alarm, trend and recipe views, screen windows and other objects "
+                        + "outside the manual's exportable list fail or are missing in the file (see note)." : string.Empty)
                 + " Existing files are kept unless overwrite is true. Returns: exported, files[].",
                 scopeRequired.Concat(new[] { "targetPath" }).ToArray(),
                 named.Concat(folder).Concat(new[]

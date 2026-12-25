@@ -43,6 +43,16 @@ namespace TiaMcpXE.Bridge
                 }
             }
 
+            foreach (var connection in document.Descendants().Where(e => e.Name.LocalName == "Hmi.Communication.Connection"))
+            {
+                var attributes = connection.Element("AttributeList");
+                if (string.IsNullOrWhiteSpace(attributes?.Element("Driver")?.Value))
+                {
+                    problems.Add("Connection '" + (attributes?.Element("Name")?.Value ?? "(unnamed)")
+                        + "' has no Driver (e.g. SIMATIC S7 1500); importing it ended the TIA Portal V21 process.");
+                }
+            }
+
             return problems;
         }
     }

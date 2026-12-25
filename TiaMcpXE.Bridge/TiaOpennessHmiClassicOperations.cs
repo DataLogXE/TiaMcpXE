@@ -628,7 +628,7 @@ namespace TiaMcpXE.Bridge
                 var found = FindItem(target, kind, tagTable, name);
                 var file = Directory.Exists(full) ? Path.Combine(full, SafeFileName(found.Name) + ".xml") : full;
                 ExportOne(found.Item, file, options, overwrite);
-                return new { exported = 1, files = new[] { file } };
+                return new { exported = 1, files = new[] { file }, note = ExportNote(kind) };
             }
 
             Directory.CreateDirectory(full);
@@ -651,7 +651,16 @@ namespace TiaMcpXE.Bridge
                 }
             }
 
-            return new { exported = files.Count, files, failed, directory = full };
+            return new { exported = files.Count, files, failed, directory = full, note = ExportNote(kind) };
+        }
+
+        /// <summary>Openness leaves objects it cannot export out of the file without an error (live V21: alarm view).</summary>
+        private static string ExportNote(ClassicKind kind)
+        {
+            return kind.Kind.StartsWith("screen", StringComparison.Ordinal)
+                ? "Objects Openness cannot export (alarm, trend and recipe views, screen windows) are missing in the file without an "
+                    + "error; importing it again would delete them. TiaProjectFile(get) with objectKind screen lists every object of the saved screen."
+                : null;
         }
 
         private static void ExportOne(object item, string file, object options, bool overwrite)
@@ -924,6 +933,11 @@ namespace TiaMcpXE.Bridge
 
             var configuration = GetProperty(provider, "Configuration");
             var modes = Enumerate(GetProperty(configuration, "Modes")).ToList();
+            if (modes.Count == 0)
+            {
+                throw NoDownloadModes(TiaOpennessHmiUnifiedOperations.IsPcStation(device), found.Path);
+            }
+
             var modeName = string.IsNullOrWhiteSpace(mode) ? "PN/IE" : mode.Trim();
             var configurationMode = modes.FirstOrDefault(m => string.Equals(GetProperty(m, "Name") as string, modeName, StringComparison.OrdinalIgnoreCase))
                 ?? throw new TiaMcpException(McpErrorCodes.InvalidArgument,
@@ -1014,6 +1028,19 @@ namespace TiaMcpXE.Bridge
                 messages = DescribeMessages(GetProperty(result, "Messages"), 0),
                 configurations = log.Select(e => (object)new { phase = e.Phase, type = e.Type, message = e.Message, action = e.Action, value = e.Value }).ToList()
             };
+        }
+
+        /// <summary>The error for a DownloadProvider without connection modes, as WinCC RT Advanced in a PC station returns it.</summary>
+        internal static TiaMcpException NoDownloadModes(bool pcStation, string itemPath)
+        {
+            return pcStation
+                ? new TiaMcpException(McpErrorCodes.OperationNotSupported,
+                    "Openness offers no download path for this PC station: the DownloadProvider of '" + itemPath
+                        + "' (WinCC RT Advanced) has no connection modes. This is a TIA Portal Openness limit, not a wrong argument; retrying does not help.",
+                    "Download the PC station by hand in TIA Portal. Panels can be downloaded with TiaHmiClassic(download).")
+                : new TiaMcpException(McpErrorCodes.OperationNotSupported,
+                    "The DownloadProvider of '" + itemPath + "' offers no connection mode, so TIA Portal has no download path to this device.",
+                    "Check the interfaces of the device in TIA Portal.");
         }
 
         private sealed class DownloadProviderMatch
