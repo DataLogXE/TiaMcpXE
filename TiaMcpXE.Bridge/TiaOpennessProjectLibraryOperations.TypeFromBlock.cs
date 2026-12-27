@@ -33,24 +33,50 @@ namespace TiaMcpXE.Bridge
             }
 
             var objectKind = TypeSourceObjectKind(sourceKind);
-            var name = blockName.Trim();
+            if (tiaPortalType.Assembly.GetType("Siemens.Engineering.Library.LibraryImportOptions", false) == null)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OperationNotSupported,
+                    "Openness creates library types from program objects only from TIA Portal V20 on. Nothing was changed.",
+                    "Create the type in the TIA Portal user interface, or keep the object as master copy (TiaProjectLibrary(masterCopyCreate)).");
+            }
+
+            var name = TiaOpennessPlcSoftwareOperations.RequireUntypedObject(
+                tiaPortalInstance, tiaPortalType, projectKey, device, objectKind, blockName, method);
             var directory = Path.Combine(Path.GetTempPath(), "TiaMcpXE", "documents", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try
             {
-                TiaOpennessPlcSoftwareOperations.ExportPlcDocuments(
+                var export = TiaOpennessPlcSoftwareOperations.ExportPlcDocuments(
                     tiaPortalInstance, tiaPortalType, projectKey, device, objectKind, name, null, null, null, true, directory);
-                if (!new DirectoryInfo(directory).GetFiles(name + ".*").Any())
+                var document = new DirectoryInfo(directory).GetFiles("*.s7dcl").FirstOrDefault();
+                if (document == null)
                 {
+                    var reason = Children(export, "items").Select(i => GetProperty(i, "message") as string).FirstOrDefault(m => m != null);
                     throw new TiaMcpException(
                         McpErrorCodes.OperationNotSupported,
-                        "'" + name + "' could not be exported as SIMATIC SD document, so no type was created. Nothing was changed.",
+                        "'" + name + "' could not be exported as SIMATIC SD document, so no type was created. Nothing was changed."
+                            + (reason == null ? string.Empty : " TIA Portal: " + reason),
                         "SD documents exist for SCL, LAD and FBD blocks and PLC data types that compile without errors. Compile the "
                         + "object first; an STL or GRAPH block cannot become a type this way.");
                 }
 
+                // V20 refuses a document whose file name contains a dot; the object name stands in the document itself.
+                const string fileName = "document";
+                foreach (var file in new DirectoryInfo(directory).GetFiles())
+                {
+                    file.MoveTo(Path.Combine(directory, fileName + file.Extension));
+                }
+
                 var created = CreateProjectLibraryTypeFromDocument(
-                    tiaPortalInstance, tiaPortalType, projectKey, directory, name, null, null, null, device, folderPath, "true");
+                    tiaPortalInstance, tiaPortalType, projectKey, directory, fileName, null, null, null, device, folderPath, "true", name);
+
+                // TIA Portal numbers the type when the library already has one of this name.
+                var typeName = GetProperty(created, "createdType") as string ?? name;
+                if (!string.Equals(typeName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    TiaMcpCallContext.AddNotice("The library already has a type '" + name + "', so TIA Portal named the new type '" + typeName + "'.");
+                }
 
                 object released = null;
                 string releaseError = null;
@@ -60,13 +86,13 @@ namespace TiaMcpXE.Bridge
                     try
                     {
                         released = ReleaseProjectLibraryTypeVersion(
-                            tiaPortalInstance, tiaPortalType, projectKey, name, null, versionNumber, null, comment, null);
+                            tiaPortalInstance, tiaPortalType, projectKey, typeName, null, versionNumber, null, comment, null);
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException) && !TiaOpennessExceptionClassifier.IsSessionLoss(ex))
                     {
                         releaseError = McpErrorMapper.FormatMessage(TiaOpennessExceptionClassifier.Unwrap(ex) ?? ex);
                         TiaMcpCallContext.AddNotice(
-                            "The type '" + name + "' was created, but its first version is still in work: " + releaseError
+                            "The type '" + typeName + "' was created, but its first version is still in work: " + releaseError
                             + " Release it with TiaProjectLibrary(typeVersionRelease).");
                     }
                 }
@@ -74,7 +100,7 @@ namespace TiaMcpXE.Bridge
                 return new
                 {
                     created = true,
-                    typeName = name,
+                    typeName,
                     sourceKind = objectKind == "type" ? "PlcType" : "PlcCodeBlock",
                     device = device?.Trim(),
                     folderPath = string.IsNullOrWhiteSpace(folderPath) ? null : folderPath.Trim(),

@@ -240,7 +240,7 @@ namespace TiaMcpXE.Bridge
                         Param("library", PLibrary),
                         Param("path", PPath),
                         Param("device", PDevice),
-                        Param("blockName", "Name of the object to copy, or the folder path (e.g. Motors/Pumps) for a group source kind."),
+                        Param("blockName", "Name of the object to copy, searched in all folders, or its path (e.g. Motors/Pumps/Start); for a group source kind the folder path (e.g. Motors/Pumps)."),
                         Param("sourceKind", "Optional PlcCodeBlock (default), PlcType, PlcTagTable, PlcWatchTable, PlcBlockGroup, PlcTypeGroup, PlcTagTableGroup or PlcUnit (software unit)."),
                         Param("targetFolder", "Optional subfolder in the global library master copies, slash-separated.")),
                     Op(
@@ -362,7 +362,7 @@ namespace TiaMcpXE.Bridge
                         Param("path", PProject),
                         Param("device", PDevice),
                         Param("sourceKind", "Optional PlcCodeBlock (default), PlcType, PlcTagTable, PlcWatchTable, PlcBlockGroup, PlcTypeGroup, PlcTagTableGroup, PlcUnit (software unit) or Device (a station with its modules and software)."),
-                        Param("blockName", "Name of the object to copy, the folder path (e.g. Motors/Pumps) for a group source kind, or the station name for Device."),
+                        Param("blockName", "Name of the object to copy, searched in all folders, or its path (e.g. Motors/Pumps/Start); for a group source kind the folder path (e.g. Motors/Pumps), for Device the station name."),
                         Param("masterCopyFolderPath", "Optional user folder path under the project master copy folder.")),
                     Op(
                         "typeCreateFromDocument",
@@ -372,9 +372,9 @@ namespace TiaMcpXE.Bridge
                         + "PLC documents (S7DCL, SCL, SimaticML) need device: the PLC whose block folder (or type folder for a PLC "
                         + "data type) is the target environment; without it TIA answers \"The selected target is invalid\". "
                         + "A new type goes into folderPath (created when missing), else the type root folder. A PLC object with "
-                        + "the same name blocks a new type; replaceExisting deletes it first so it comes back as the typed instance. "
+                        + "the same name blocks a new type; replaceExisting replaces it by the typed instance in the same folder. "
                         + "addVersionTypeName with createOptions Override replaces the content of the type's in-work version. "
-                        + "Returns: created, mode, device, folderPath, replacedExisting.",
+                        + "Returns: created, mode, device, folderPath, replacedExisting, instanceGroupPath.",
                         Req("documentDirectory", "fileNameWithoutExtension"),
                         Param("path", PProject),
                         Param("device", "PLC station for PLC documents; omit for WinCC documents."),
@@ -384,7 +384,7 @@ namespace TiaMcpXE.Bridge
                         Param("addVersionTypeName", "If set, adds a version to this existing type."),
                         Param("createOptions", "CreateOptions when adding a version, e.g. None or Override."),
                         Param("folderPath", "Optional type folder for a new type, slash-separated (e.g. Motors/Pumps); missing folders are created."),
-                        Param("replaceExisting", "Optional true with device: delete a PLC block or data type of the same name first, so it becomes the type's instance.")),
+                        Param("replaceExisting", "Optional true with device: replace a PLC block or data type of the same name by the type's instance. If the type is refused, the object is restored.")),
                     Op(
                         "typeCreateFromBlock",
                         "tia.project.library.type.create_from_block",
@@ -392,7 +392,8 @@ namespace TiaMcpXE.Bridge
                         "Turn a block (FB, FC) or PLC data type of the program into a versioned library type, the TIA way to reuse "
                         + "logic; a master copy (masterCopyCreate) is only an unversioned copy. Openness has no direct call, so the "
                         + "object is exported as SIMATIC SD document, the type is created from it (CreateFromDocuments) and the "
-                        + "program object becomes its instance; the first version is released unless release is false. Needs an "
+                        + "program object becomes its instance in the same folder; the first version is released unless release is false. "
+                        + "If TIA Portal refuses the type, the object is restored. Needs an "
                         + "SCL, LAD or FBD object that compiles. Returns: created, typeName, released, release.version.",
                         Req("device", "blockName"),
                         Param("path", PProject),

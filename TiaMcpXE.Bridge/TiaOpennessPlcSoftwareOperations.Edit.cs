@@ -1025,13 +1025,16 @@ namespace TiaMcpXE.Bridge
                 : Path.GetFullPath(targetPath.Trim());
             Directory.CreateDirectory(directory);
             var items = missing.Select(m => (object)new { name = m, status = "error", reason = McpErrorCodes.NotFound }).ToList();
+            var usedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var r in selected)
             {
                 try
                 {
+                    var fileName = UniqueDocumentFileName(r.Name, usedFileNames);
+
                     // ExportAsDocuments refuses to overwrite; replace the previous documents of this object.
-                    DeleteDocumentFiles(directory, r.Name);
-                    var result = InvokeMethodNamed(r.Item, "ExportAsDocuments", new object[] { new DirectoryInfo(directory), r.Name });
+                    DeleteDocumentFiles(directory, fileName);
+                    var result = InvokeMethodNamed(r.Item, "ExportAsDocuments", new object[] { new DirectoryInfo(directory), fileName });
                     var files = new List<string>();
                     if (GetProperty(result, "ExportedDocuments") is IEnumerable docs)
                     {
@@ -1067,6 +1070,46 @@ namespace TiaMcpXE.Bridge
             }
 
             return new { kind = kind.Kind, device = deviceName, targetDirectory = directory, items = items.ToArray() };
+        }
+
+        /// <summary>
+        /// Document file name of an object: characters a file name cannot hold (a slash) become '_'; two objects that end up
+        /// with the same file name get a number.
+        /// </summary>
+        internal static string UniqueDocumentFileName(string objectName, HashSet<string> usedFileNames)
+        {
+            var baseName = SanitizeFileName(objectName);
+            var fileName = baseName;
+            for (var i = 2; !usedFileNames.Add(fileName); i++)
+            {
+                fileName = baseName + "_" + i;
+            }
+
+            return fileName;
+        }
+
+        /// <summary>
+        /// Name of the block or PLC data type as the program writes it. An instance of a library type is refused: a second type
+        /// from it would take it away from its own type.
+        /// </summary>
+        internal static string RequireUntypedObject(
+            object tiaPortalInstance, Type tiaPortalType, string projectKey, string deviceKey, string objectKind, string name, string method)
+        {
+            var item = ResolveKindItem(tiaPortalInstance, tiaPortalType, projectKey, deviceKey, KindByName(objectKind), name, null, method, out _, out _);
+            var exactName = TiaOpennessProjectOperations.GetStringProperty(item, "Name");
+            var typedInfo = tiaPortalType.Assembly.GetType(LibraryTypeInstanceInfoTypeName, false);
+            var version = typedInfo == null
+                ? null
+                : GetProperty(TiaOpennessDeviceOperations.InvokeGetServiceAny(item, typedInfo), "LibraryTypeVersion");
+            if (version != null)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OperationNotSupported,
+                    "'" + exactName + "' is already an instance of a library type, so no type was created. Nothing was changed.",
+                    "Change its type with TiaProjectLibrary(typeVersionEdit); TiaProjectLibrary(typesList) lists the types.");
+            }
+
+            return exactName;
         }
 
         public static object ImportPlcDocuments(

@@ -399,7 +399,8 @@ namespace TiaMcpXE.Bridge
             string createOptions,
             string device,
             string folderPath = null,
-            string replaceExisting = null)
+            string replaceExisting = null,
+            string objectName = null)
         {
             if (string.IsNullOrWhiteSpace(documentDirectory))
             {
@@ -434,6 +435,11 @@ namespace TiaMcpXE.Bridge
             var target = string.IsNullOrWhiteSpace(device)
                 ? null
                 : ResolveDocumentTargetGroup(tiaPortalInstance, tiaPortalType, projectKey, device, dir, fileNameWithoutExtension.Trim());
+
+            // The instance is created in the target folder: an object of this name keeps its folder.
+            var rootGroup = target;
+            var existing = target == null ? null : FindPlcObjectInGroup(target, objectName ?? fileNameWithoutExtension.Trim());
+            target = existing?.Group ?? target;
 
             if (!string.IsNullOrWhiteSpace(addVersionTypeName) && addVersionTypeName != "_")
             {
@@ -484,23 +490,20 @@ namespace TiaMcpXE.Bridge
             }
 
             // A PLC object with the same name blocks the import ("instance with the same name already exists"); with
-            // replaceExisting it is deleted first and comes back as the typed instance.
-            string replaced = null;
-            if (target != null && string.Equals(replaceExisting?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
-            {
-                var existing = FindPlcObjectInGroup(target, fileNameWithoutExtension.Trim());
-                if (existing != null)
-                {
-                    replaced = existing.GetType().Name + " " + TiaOpennessProjectOperations.GetStringProperty(existing, "Name");
-                    InvokeUnwrapped(RequirePublicMethod(existing, "Delete", 0), existing, new object[0]);
-                }
-            }
+            // replaceExisting it is replaced by the typed instance.
+            var replace = existing != null && string.Equals(replaceExisting?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            var replaced = replace
+                ? existing.Item.GetType().Name + " " + TiaOpennessProjectOperations.GetStringProperty(existing.Item, "Name")
+                : null;
             var typeArgs = target == null
                 ? new object[] { dir, fileNameWithoutExtension.Trim(), iVal }
                 : new object[] { dir, fileNameWithoutExtension.Trim(), target, iVal };
             var createM = FindCreateFromDocuments(types, typeArgs.Length, importT)
                 ?? throw new InvalidOperationException("CreateFromDocuments(DirectoryInfo, string, ..., LibraryImportOptions) not on LibraryTypeComposition.");
-            var typeResult = createM.Invoke(types, typeArgs);
+            PlcObjectLocation instance = null;
+            var typeResult = replace
+                ? ReplaceByTypeInstance(rootGroup, existing, GetProperty(pl, "MasterCopyFolder"), () => InvokeUnwrapped(createM, types, typeArgs), out instance)
+                : InvokeUnwrapped(createM, types, typeArgs);
             var createdType = GetProperty(typeResult, "CreatedType");
             return new
             {
@@ -509,6 +512,7 @@ namespace TiaMcpXE.Bridge
                 device = device?.Trim(),
                 folderPath = string.IsNullOrWhiteSpace(folderPath) ? null : folderPath.Trim(),
                 replacedExisting = replaced,
+                instanceGroupPath = instance?.GroupPath,
                 createdType = TiaOpennessProjectOperations.GetStringProperty(createdType, "Name"),
                 createdTypeGuid = GetProperty(createdType, "Guid")?.ToString(),
                 transferResultState = GetProperty(typeResult, "TransferResultState")?.ToString(),
@@ -545,41 +549,6 @@ namespace TiaMcpXE.Bridge
         /// PlcSoftware.BlockGroup of <paramref name="device"/>, or PlcSoftware.TypeGroup when the document declares a PLC
         /// data type (a .udt file or a source whose first declaration is TYPE).
         /// </summary>
-        /// <summary>Block or PLC data type named <paramref name="name"/> in a PLC group or its sub groups.</summary>
-        private static object FindPlcObjectInGroup(object group, string name)
-        {
-            if (group == null)
-            {
-                return null;
-            }
-
-            foreach (var compositionName in new[] { "Types", "Blocks" })
-            {
-                if (GetProperty(group, compositionName) is IEnumerable items)
-                {
-                    var match = items.Cast<object>().FirstOrDefault(o => string.Equals(TiaOpennessProjectOperations.GetStringProperty(o, "Name"), name, StringComparison.OrdinalIgnoreCase));
-                    if (match != null)
-                    {
-                        return match;
-                    }
-                }
-            }
-
-            if (GetProperty(group, "Groups") is IEnumerable groups)
-            {
-                foreach (var sub in groups)
-                {
-                    var match = FindPlcObjectInGroup(sub, name);
-                    if (match != null)
-                    {
-                        return match;
-                    }
-                }
-            }
-
-            return null;
-        }
-
         private static object ResolveDocumentTargetGroup(            object tiaPortalInstance, Type tiaPortalType, string projectKey, string device, DirectoryInfo dir, string fileName)
         {
             var prj = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _);
@@ -730,7 +699,7 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>sourceKind of masterCopyCreate: root group property, item composition (null = the group itself).</summary>
-        private static readonly Dictionary<string, (string Root, string Items)> MasterCopySourceKinds =
+        internal static readonly Dictionary<string, (string Root, string Items)> MasterCopySourceKinds =
             new Dictionary<string, (string Root, string Items)>(StringComparer.OrdinalIgnoreCase)
             {
                 ["PlcCodeBlock"] = ("BlockGroup", "Blocks"),
@@ -744,45 +713,74 @@ namespace TiaMcpXE.Bridge
                 ["Device"] = (null, null)
             };
 
-        /// <summary>An object by name anywhere below the root group, or for group kinds the folder at the slash path.</summary>
-        private static object FindMasterCopySource(object plcSoftware, (string Root, string Items) kind, string nameOrPath)
+        /// <summary>
+        /// Source object of a master copy below the root group of <paramref name="kind"/>. An object is found by its name at
+        /// every folder level, or by its folder path (Motors/Pumps/Start); a folder kind takes the folder path only.
+        /// </summary>
+        internal static object FindMasterCopySource(object plcSoftware, (string Root, string Items) kind, string nameOrPath)
         {
             var root = GetProperty(plcSoftware, kind.Root);
-            if (kind.Items == null)
+            return (kind.Items == null ? null : FindItemByName(root, kind.Items, nameOrPath))
+                ?? FindByFolderPath(root, kind.Items, nameOrPath);
+        }
+
+        private static object FindItemByName(object group, string items, string name)
+        {
+            return ChildByName(group, items, name)
+                ?? Children(group, "Groups").Select(sub => FindItemByName(sub, items, name)).FirstOrDefault(found => found != null);
+        }
+
+        /// <summary>
+        /// Follows a slash path. TIA Portal allows a slash inside names, so the path is compared with the real folder names
+        /// instead of being split. <paramref name="items"/> null = the path names a folder.
+        /// </summary>
+        private static object FindByFolderPath(object group, string items, string path)
+        {
+            path = path.Trim().Trim('/').Trim();
+            foreach (var sub in Children(group, "Groups"))
             {
-                var folder = root;
-                foreach (var segment in nameOrPath.Split('/').Select(s => s.Trim()).Where(s => s.Length > 0))
+                var name = TiaOpennessProjectOperations.GetStringProperty(sub, "Name");
+                if (string.IsNullOrEmpty(name) || !path.StartsWith(name, StringComparison.OrdinalIgnoreCase))
                 {
-                    folder = (GetProperty(folder, "Groups") as IEnumerable ?? new object[0]).Cast<object>()
-                        .FirstOrDefault(g => string.Equals(TiaOpennessProjectOperations.GetStringProperty(g, "Name"), segment, StringComparison.OrdinalIgnoreCase));
-                    if (folder == null)
+                    continue;
+                }
+
+                var rest = path.Substring(name.Length).TrimStart();
+                if (rest.Length == 0)
+                {
+                    if (items == null)
                     {
-                        return null;
+                        return sub;
                     }
+
+                    continue;
                 }
 
-                return ReferenceEquals(folder, root) ? null : folder;
-            }
-
-            var pending = new Stack<object>();
-            pending.Push(root);
-            while (pending.Count > 0)
-            {
-                var group = pending.Pop();
-                var match = (GetProperty(group, kind.Items) as IEnumerable ?? new object[0]).Cast<object>()
-                    .FirstOrDefault(o => string.Equals(TiaOpennessProjectOperations.GetStringProperty(o, "Name"), nameOrPath, StringComparison.OrdinalIgnoreCase));
-                if (match != null)
+                if (rest[0] != '/')
                 {
-                    return match;
+                    continue;
                 }
 
-                foreach (var sub in (GetProperty(group, "Groups") as IEnumerable ?? new object[0]).Cast<object>())
+                rest = rest.Substring(1).Trim();
+                var found = (items == null ? null : ChildByName(sub, items, rest)) ?? FindByFolderPath(sub, items, rest);
+                if (found != null)
                 {
-                    pending.Push(sub);
+                    return found;
                 }
             }
 
             return null;
+        }
+
+        private static object ChildByName(object group, string composition, string name)
+        {
+            return Children(group, composition)
+                .FirstOrDefault(o => string.Equals(TiaOpennessProjectOperations.GetStringProperty(o, "Name"), name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static IEnumerable<object> Children(object owner, string composition)
+        {
+            return (GetProperty(owner, composition) as IEnumerable ?? new object[0]).Cast<object>().Where(o => o != null);
         }
 
         public static object CreateMasterCopyFromPlcObject(            object tiaPortalInstance,
@@ -844,8 +842,6 @@ namespace TiaMcpXE.Bridge
                 codeBlock = string.Equals(kind, "PlcUnit", StringComparison.OrdinalIgnoreCase)
                     ? (TiaOpennessPlcSoftwareOperations.UnitCompositionOf(sw, device.Trim()) as IEnumerable ?? new object[0]).Cast<object>()
                         .FirstOrDefault(u => string.Equals(TiaOpennessProjectOperations.GetStringProperty(u, "Name"), blockName.Trim(), StringComparison.OrdinalIgnoreCase))
-                    : kind == "PlcCodeBlock"
-                    ? FindPlcCodeBlockByName(sw, blockName.Trim())
                     : FindMasterCopySource(sw, MasterCopySourceKinds[kind], blockName.Trim());
             }
 
@@ -2503,76 +2499,6 @@ namespace TiaMcpXE.Bridge
             }
 
             return null;
-        }
-
-        private static object FindPlcCodeBlockByName(object plcSw, string blockName)
-        {
-            var blockGroup = GetProperty(
-                GetProperty(
-                    plcSw,
-                    "BlockGroup"),
-                "Groups") as IEnumerable;
-            if (blockGroup != null)
-            {
-                var idx = 0;
-                foreach (var g in blockGroup)
-                {
-                    var blocks = GetProperty(
-                        g,
-                        "Blocks");
-                    if (TryFindInComposition(
-                            blocks,
-                            "Find",
-                            blockName,
-                            out var f))
-                    {
-                        return f;
-                    }
-
-                    idx++;
-                    if (idx > 20)
-                    {
-                        break; // cap group scan
-                    }
-                }
-            }
-
-            var b2 = GetProperty(
-                GetProperty(
-                    plcSw,
-                    "BlockGroup"),
-                "Blocks");
-            if (TryFindInComposition(
-                    b2,
-                    "Find",
-                    blockName,
-                    out var found))
-            {
-                return found;
-            }
-
-            return null;
-        }
-
-        private static bool TryFindInComposition(object comp, string method, string name, out object f)
-        {
-            f = null;
-            if (comp == null)
-            {
-                return false;
-            }
-
-            var m = comp.GetType()
-                .GetMethod(
-                    method,
-                    BindingFlags.Instance | BindingFlags.Public,
-                    null,
-                    new[] { typeof(string) },
-                    null);
-            f = m?.Invoke(
-                comp,
-                new object[] { name });
-            return f != null;
         }
 
         private static object FindPlcBlockComposition(object sw)

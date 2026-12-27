@@ -71,6 +71,7 @@ Read projects and diagnose S7 CPUs even without TIA Portal.
 
 31 tools with 855 operations, 62 prompts and 21 guides
 ([coverage of the Openness V21 manual](TiaMcpXE.Tests/Data/OpennessV21Coverage.tsv)).
+TiaMcpXE is also listed on [Glama](https://glama.ai/mcp/servers/DataLogXE/TiaMcpXE).
 
 <details>
 <summary><b>Details and limits</b></summary>

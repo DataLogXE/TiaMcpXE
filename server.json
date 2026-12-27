@@ -3,7 +3,7 @@
   "name": "io.github.DataLogXE/tiamcpxe",
   "title": "TiaMcpXE",
   "description": "Siemens TIA Portal V19-V21 and S7 CPUs: engineering, offline project reading, diagnostics, PLCSIM.",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "repository": { "url": "https://github.com/DataLogXE/TiaMcpXE", "source": "github" },
   "websiteUrl": "https://github.com/DataLogXE/TiaMcpXE#quick-start"
 }
