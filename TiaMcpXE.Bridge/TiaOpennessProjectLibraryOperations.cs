@@ -740,6 +740,7 @@ namespace TiaMcpXE.Bridge
                 ["PlcBlockGroup"] = ("BlockGroup", null),
                 ["PlcTypeGroup"] = ("TypeGroup", null),
                 ["PlcTagTableGroup"] = ("TagTableGroup", null),
+                ["PlcUnit"] = (null, null),
                 ["Device"] = (null, null)
             };
 
@@ -840,7 +841,10 @@ namespace TiaMcpXE.Bridge
 
                 // Besides code blocks, PLC data types, tag tables, watch tables and whole PLC folders are
                 // IMasterCopySource in V21.
-                codeBlock = kind == "PlcCodeBlock"
+                codeBlock = string.Equals(kind, "PlcUnit", StringComparison.OrdinalIgnoreCase)
+                    ? (TiaOpennessPlcSoftwareOperations.UnitCompositionOf(sw, device.Trim()) as IEnumerable ?? new object[0]).Cast<object>()
+                        .FirstOrDefault(u => string.Equals(TiaOpennessProjectOperations.GetStringProperty(u, "Name"), blockName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    : kind == "PlcCodeBlock"
                     ? FindPlcCodeBlockByName(sw, blockName.Trim())
                     : FindMasterCopySource(sw, MasterCopySourceKinds[kind], blockName.Trim());
             }
@@ -1011,13 +1015,18 @@ namespace TiaMcpXE.Bridge
 
             if (string.IsNullOrWhiteSpace(device))
             {
-                throw new ArgumentException("args.device is required when targetKind is PlcBlocks.");
+                throw new ArgumentException("args.device is required when targetKind is PlcBlocks or PlcUnit.");
+            }
+
+            if (k.Equals("PlcUnit", StringComparison.OrdinalIgnoreCase))
+            {
+                return InstantiateMasterCopyAsUnit(prj, copy, tiaPortalType, masterCopyName, device, newObjectName);
             }
 
             if (!k.Equals("PlcBlocks", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
-                    "args.targetKind: supported values are 'Auto', 'PlcBlocks', 'Device', 'DeviceItem', 'DeviceGroup' (or 'DeviceUserGroup'), 'Subnet'.");
+                    "args.targetKind: supported values are 'Auto', 'PlcBlocks', 'PlcUnit', 'Device', 'DeviceItem', 'DeviceGroup' (or 'DeviceUserGroup'), 'Subnet'.");
             }
 
             return InstantiateProjectLibraryMasterCopyPlcBlocks(
@@ -1205,6 +1214,35 @@ namespace TiaMcpXE.Bridge
             }
 
             return childComp;
+        }
+
+        /// <summary>PlcUnitComposition.CreateFrom(MasterCopy): a software unit with its blocks, types and tags.</summary>
+        private static object InstantiateMasterCopyAsUnit(
+            object prj, object copy, Type tiaPortalType, string masterCopyName, string device, string newObjectName)
+        {
+            if (!TiaOpennessDeviceOperations.TryFindDeviceInProject(prj, device.Trim(), out var dev, out var hint))
+            {
+                throw new InvalidOperationException("Device not found: " + device + ". " + hint);
+            }
+
+            var units = TiaOpennessPlcSoftwareOperations.UnitCompositionOf(
+                TiaOpennessPlcSoftwareOperations.FindPlcSoftwareOnStation(dev, device.Trim(), tiaPortalType), device.Trim());
+            var create = units.GetType().GetMethod("CreateFrom", BindingFlags.Instance | BindingFlags.Public, null, new[] { copy.GetType() }, null)
+                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "PlcUnitComposition.CreateFrom(MasterCopy) is not available.");
+            var unit = create.Invoke(units, new[] { copy });
+            if (!string.IsNullOrWhiteSpace(newObjectName) && newObjectName != "_")
+            {
+                SetBlockAttribute(unit, "Name", newObjectName.Trim());
+            }
+
+            return new
+            {
+                created = true,
+                targetKind = "PlcUnit",
+                masterCopyName = masterCopyName.Trim(),
+                device = device.Trim(),
+                newObjectName = TiaOpennessProjectOperations.GetStringProperty(unit, "Name")
+            };
         }
 
         private static object InstantiateProjectLibraryMasterCopyPlcBlocks(

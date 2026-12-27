@@ -15,7 +15,7 @@ namespace TiaMcpXE.Bridge
     /// UMAC / project user management via TIA Openness V21 <c>Siemens.Engineering.Umac</c> (reflection).
     /// Entry: <c>Project.GetService&amp;lt;UmacConfigurator&amp;gt;</c> per Siemens.Openness API (user roles and function rights).
     /// </summary>
-    internal static class TiaOpennessUmacOperations
+    internal static partial class TiaOpennessUmacOperations
     {
         private const string UmacConfiguratorTypeName = "Siemens.Engineering.Umac.UmacConfigurator";
         private const string UmacDeviceTypeName = "Siemens.Engineering.Umac.UmacDevice";

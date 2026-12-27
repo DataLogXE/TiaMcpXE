@@ -150,6 +150,8 @@ namespace TiaMcpXE.Bridge
                     return UnitRelationDelete(portal, portalType, args.Get("path", null), args.Get("device", null),
                         FeatureRequired(args.Get("name", null), "name"),
                         FeatureRequired(args.Get("relatedObject", null), "relatedObject"));
+                case "tia.project.plc.feature.program.update":
+                    return ProgramUpdate(portal, portalType, args.Get("path", null), args.Get("device", null));
                 default:
                     throw new TiaMcpException(McpErrorCodes.MethodNotFound, "Unknown PLC feature method: " + method + ".");
             }
@@ -234,10 +236,7 @@ namespace TiaMcpXE.Bridge
 
         private static object RequirePlcUnit(object portal, Type portalType, string projectKey, string deviceKey, string unitName, string method, out string deviceName)
         {
-            var units = ResolveUnitGroup(portal, portalType, projectKey, deviceKey, method, out deviceName);
-            var composition = GetProperty(units, "Units") ?? throw new InvalidOperationException("Units composition not found.");
-            return InvokeMethod(composition, "Find", new object[] { unitName.Trim() })
-                ?? throw new TiaMcpException(McpErrorCodes.NotFound, "Software unit not found: " + unitName.Trim() + ".", "TiaPlcSoftware(unitList) lists the units.");
+            return FindUnit(ResolveUnitGroup(portal, portalType, projectKey, deviceKey, method, out deviceName), unitName);
         }
 
         private static FileInfo PrepareFeatureExportFile(string targetPath)
@@ -1122,6 +1121,19 @@ namespace TiaMcpXE.Bridge
             public string Value { get; }
         }
 
+        // ----- program update --------------------------------------------------------------------------------------
+
+        /// <summary>PlcSoftware.UpdateProgram() (manual "Updating PLC program"): every instruction gets its latest version.</summary>
+        private static object ProgramUpdate(object portal, Type portalType, string projectKey, string deviceKey)
+        {
+            var sw = ResolvePlcSoftware(portal, portalType, projectKey, deviceKey, PlcFeatureMethodPrefix + "program.update", out var deviceName);
+            EnsurePlcOffline(sw, portalType, deviceName);
+            var update = sw.GetType().GetMethod("UpdateProgram", Type.EmptyTypes)
+                ?? throw new TiaMcpException(McpErrorCodes.NotSupportedInVersion, "PlcSoftware.UpdateProgram() is not available in this Openness version.");
+            InvokeUnwrapped(update, sw, new object[0]);
+            return new { updated = true, device = deviceName };
+        }
+
         // ----- loadable files --------------------------------------------------------------------------------------
 
         private static object LoadableGenerate(
@@ -1150,6 +1162,10 @@ namespace TiaMcpXE.Bridge
             if (forUnits)
             {
                 selection.AddRange(unitNames.Select(u => RequirePlcUnit(portal, portalType, projectKey, deviceKey, u, method, out _)));
+                if (selection.Any(u => u.GetType().Name == "PlcSafetyUnit"))
+                {
+                    throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "TIA generates no loadable file for the safety unit; only standard software units are allowed.");
+                }
             }
             else
             {

@@ -66,7 +66,7 @@ namespace TiaMcpXE.Bridge
 
             operations.AddRange(BuildPlcEditOperations());
             operations.AddRange(BuildPlcFeatureOperations());
-            operations = operations.Select(WithExpectedContentHash).ToList();
+            operations = operations.Select(WithExpectedContentHash).Select(WithUnit).ToList();
 
             return new McpToolDefinition(
                 "TiaPlcSoftware",
@@ -97,6 +97,19 @@ namespace TiaMcpXE.Bridge
         internal const string ExpectedContentHashDescription =
             "Optional contentHash from get/attributeGet; refused with CONTENT_CHANGED if changed. Other objects: JSON "
             + "{name: hash}; \"absent\" = must not exist.";
+
+        /// <summary>Adds <c>unit</c> to every operation that also works on the content of a software unit.</summary>
+        private static McpToolOperation WithUnit(McpToolOperation op)
+        {
+            if (!TiaOpennessPlcSoftwareOperations.SupportsUnitScope(op.BridgeMethod))
+            {
+                return op;
+            }
+
+            return new McpToolOperation(
+                op.Operation, op.ObjectKind, op.BridgeMethod, op.Summary, op.Description, op.Required,
+                op.Parameters.Concat(new[] { Param("unit", PUnit) }).ToArray(), op.Destructive, op.ReadOnlyOverride);
+        }
 
         private static McpToolOperation WithExpectedContentHash(McpToolOperation op)
         {
@@ -561,7 +574,7 @@ namespace TiaMcpXE.Bridge
                     + "only with includeSystemBlocks, as systemBlocks[].";
             }
 
-            return baseText;
+            return baseText + " documents[] lists the named value types (from V20), which are documents without a PLC data type.";
         }
 
         private static string PlcExportDescription(PlcKind kind)

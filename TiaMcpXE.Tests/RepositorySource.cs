@@ -39,7 +39,18 @@ namespace TiaMcpXE.Tests
         public static string HmiClassicOperationsPath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessHmiClassicOperations.cs");
 
+        /// <summary>TiaSafetyValidation operations dispatched as <c>case "tia.project.safety_validation.*"</c> blocks.</summary>
+        public static string SafetyValidationOperationsPath =>
+            Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessSafetyValidationOperations.cs");
+
+        /// <summary>Central user operations dispatched as <c>case "tia.project.umac.central.*"</c> blocks.</summary>
+        public static string CentralUserOperationsPath =>
+            Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessUmacOperations.Central.cs");
+
         /// <summary>VCI operations dispatched as <c>case "tia.project.vci.*"</c> blocks.</summary>
+        public static string TestSuiteOperationsPath =>
+            Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessTestSuiteOperations.cs");
+
         public static string VersionControlOperationsPath =>
             Path.Combine(RepositoryRoot, "TiaMcpXE.Bridge", "TiaOpennessVersionControlOperations.cs");
 

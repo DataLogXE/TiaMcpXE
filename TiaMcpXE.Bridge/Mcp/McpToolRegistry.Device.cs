@@ -19,9 +19,9 @@ namespace TiaMcpXE.Bridge
                         "onlineStateGet",
                         "tia.project.device.online_state.get",
                         "CPU online states",
-                        "Online state of PLC CPUs via Openness OnlineProvider.State (Offline, Connecting, Online, NotReachable, ...): "
+                        "Online state of PLC CPUs via Openness OnlineProvider.State (Offline, Connecting, Online, NotReachable, ...), R/H systems with both CPUs: "
                         + "all PLCs of the project, or one with device. Openness export and import fail while a CPU is online. "
-                        + "Returns: count, items[] (device, plc, cpu, state, isOnline).",
+                        + "Returns: count, items[] (device, plc, cpu, state, isOnline, primaryState, backupState).",
                         Req(),
                         Param("path", PProject),
                         Param("device", PPlcDevice)),
@@ -70,7 +70,7 @@ namespace TiaMcpXE.Bridge
                         + "While online, Openness export and import of PLC software are blocked; use "
                         + "TiaPlcSoftware(compare) with online true for the online/offline comparison and TiaDevice(goOffline) "
                         + "afterwards. Refused (PERMISSION_DENIED) unless the address is allowed (button Online access of TiaMcpXE, see "
-                        + McpServerInstructions.RecipesResourceUri + "). Returns: previousState, state.",
+                        + McpServerInstructions.RecipesResourceUri + "). Returns: stationPart, previousState, state.",
                         Req(),
                         Param("path", PProject),
                         Param("device", PPlcDevice),
@@ -82,7 +82,8 @@ namespace TiaMcpXE.Bridge
                         Param("password", "Optional CPU password, sent only when the CPU asks: access-level password (read/write access, legacy) or the password of userName for a UMAC-protected CPU; forwarded to TIA as SecureString."),
                         Param("userName", "Optional user for a CPU with user management (OnlineAuthenticationConfiguration); with password."),
                         Param("userType", "Optional OnlineCredentials user type: ProjectUser (default with userName), GlobalUser, AnonymousUser, SingleSignOnUser or PasswordOnly (default without userName)."),
-                        Param("targetAddress", "Optional IP address to go online to instead of the project address, via GoOnline(ConfigurationAddress) (V21, S7-1200/1500; needs pcInterface; the address must be routable).")),
+                        Param("targetAddress", "Optional IP address to go online to instead of the project address, via GoOnline(ConfigurationAddress) (V21, S7-1200/1500; needs pcInterface; the address must be routable)."),
+                        Param("stationPart", "Optional for an R/H system: primary (default) or backup CPU. Only one of them can be online.")),
                     DestructiveOp(
                         "upload",
                         "tia.project.device.upload",
@@ -130,7 +131,10 @@ namespace TiaMcpXE.Bridge
                         Param("userType", "Optional OnlineCredentials user type: ProjectUser (default with userName), GlobalUser, AnonymousUser, SingleSignOnUser or PasswordOnly (default without userName)."),
                         Param("trustCertificate", "Optional true trusts the TLS certificate of the CPU (e.g. an S7-PLCSIM instance); default false refuses. Check the CPU first."),
                         Param("startAfterDownload", "Optional; default true starts the CPU after the download (StartModules), false leaves it in STOP."),
-                        Param("userManagementData", "Optional UserManagementDownload answer: keep (online data), update (keep online passwords) or reset (to the project); default TIA's preselection.")),
+                        Param("userManagementData", "Optional UserManagementDownload answer: keep (online data), update (keep online passwords) or reset (to the project); default TIA's preselection."),
+                        Param("stationPart", "Optional for an R/H system: primary (default) or backup CPU. For a PC station with a software controller: pcStation loads the station configuration (options Hardware) and comes before the download of the controller."),
+                        Param("skipWebApplications", "Optional names of web applications (View of Things) that are not downloaded, updated or deleted; default all."),
+                        Param("waitOnReboot", "Optional for pcStation; default true waits until the PC has rebooted.")),
                     ReadOnlyOp(
                         "downloadToFolder",
                         "tia.project.device.download_to_folder",
@@ -383,7 +387,7 @@ namespace TiaMcpXE.Bridge
                         Param("path", PProject),
                         Param("device", PDevice),
                         Param("deviceItemPath", PDeviceItemPath),
-                        Param("attributesJson", "JSON object string: attribute name to value (typed coercion via GetAttributeInfos)."),
+                        Param("attributesJson", "JSON object string: attribute name to value (typed coercion via GetAttributeInfos); PlcAccessCommunicationModule takes the name or path of a CP of the station."),
                         Param("propertiesJson", "JSON object string: CLR property name to value (primitives, string, decimal, DateTime, enum).")),
                     Op(
                         "addressList",
@@ -750,6 +754,64 @@ namespace TiaMcpXE.Bridge
                         Param("defaultHtmlPage", "Default HTML page: file name in htmlDirectory or full path; required with htmlDirectory."),
                         Param("applicationName", "Optional web application name."),
                         Param("overrideExisting", "Optional true replaces previously generated blocks (WebDBGenerateOptions.Override).")),
+                    Op(
+                        "webApplicationList",
+                        "tia.hw.web_application.list",
+                        "list web applications",
+                        "List the web applications of a CPU and which one is its default page (DefaultWebPagesFeature); empty "
+                        + "while the web server is off. Returns: items[].name, applicationType, isDefault.",
+                        Req("device"),
+                        Param("path", PProject),
+                        Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem. " + PDeviceItemPath)),
+                    Op(
+                        "webApplicationDefaultSet",
+                        "tia.hw.web_application.default_set",
+                        "set default web page",
+                        "Make a web application the default page of the CPU (WebApplicationConfiguration.IsDefault). Returns: items[].",
+                        Req("device", "name"),
+                        Param("path", PProject),
+                        Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem. " + PDeviceItemPath),
+                        Param("name", "Web application name from webApplicationList.")),
+                    Op(
+                        "certificateServiceList",
+                        "tia.hw.certificate_service.list",
+                        "list runtime certificates",
+                        "List the services that get their certificate at runtime (CertificateManagementConfiguration."
+                        + "CertificateSupportedServices). Usage Runtime and the expiry alarm are set with serviceSet on "
+                        + "CertificateManagementConfiguration. Returns: usage, items[] (id, serviceGroupName, applicationUri, guid).",
+                        Req("device"),
+                        Param("path", PProject),
+                        Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem. " + PDeviceItemPath)),
+                    Op(
+                        "certificateServiceCreate",
+                        "tia.hw.certificate_service.create",
+                        "add certificate service",
+                        "Add an OPC UA client with a certificate provided at runtime; needs usage Runtime and attribute "
+                        + "OpcUaClient true on the CPU item OPC UA (setDetails). TIA Portal adds the web server "
+                        + "and the OPC UA server itself when they are activated. Openness cannot delete a service (TIA Portal V21 "
+                        + "ignores it). Returns: service.",
+                        Req("device", "id", "serviceGroupName"),
+                        Param("path", PProject),
+                        Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem. " + PDeviceItemPath),
+                        Param("id", "Service id (integer as string)."),
+                        Param("serviceGroupName", "Service group name, at most 64 characters."),
+                        Param("serviceType", "Optional; default OpcUaClient.")),
+                    Op(
+                        "certificateServiceSet",
+                        "tia.hw.certificate_service.set",
+                        "change certificate service",
+                        "Change group name or id of a service with a runtime certificate. Returns: service.",
+                        Req("device", "id"),
+                        Param("path", PProject),
+                        Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem. " + PDeviceItemPath),
+                        Param("id", "Service id from certificateServiceList."),
+                        Param("newId", "Optional new id."),
+                        Param("serviceGroupName", "Optional new group name, at most 64 characters.")),
                     Op(
                         "displayLogoSet",
                         "tia.hw.display_logo.set",

@@ -661,6 +661,18 @@ namespace TiaMcpXE.Bridge
                         Param("path", PProject),
                         Param("device", PDevice),
                         Param("block", "Optional F-block name; default the program signatures.")),
+                    ReadOnlyOp(
+                        "safetyPrint",
+                        "tia.project.safety.print",
+                        "write safety printout",
+                        "Write the safety printout of an F-CPU (S7-1200/1500) as PDF or XPS file via SafetyPrintout.Print; compile first. "
+                        + "TIA Portal uses the Windows printer Microsoft Print to PDF or XPS Document Writer. Returns: file, size.",
+                        Req("device", "targetPath"),
+                        Param("path", PProject),
+                        Param("device", PDevice),
+                        Param("targetPath", "New file ending with .pdf, .xps or .oxps."),
+                        Param("content", "Optional: All (default) or Compact."),
+                        Param("layout", "Optional document layout; default DocuInfo_ISO_A4_Portrait.")),
                     Op(
                         "safetyBaseIdGenerate",
                         "tia.project.safety.base_id.generate",
@@ -676,7 +688,8 @@ namespace TiaMcpXE.Bridge
                         "tia.project.safety.global_settings.get",
                         "read safety global settings",
                         "Read the TIA Portal GlobalSettings of the safety program: SafetyModificationsPossible, "
-                        + "UsernameForFChangeHistory, GenerationOfDefaultFailsafeProgram. No project needed.",
+                        + "UsernameForFChangeHistory, GenerationOfDefaultFailsafeProgram, "
+                        + "ManagementOfFailsafeInSoftwareUnitsEnvironment. No project needed.",
                         Req()),
                     Op(
                         "safetyGlobalSettingsSet",
@@ -684,7 +697,8 @@ namespace TiaMcpXE.Bridge
                         "set safety global settings",
                         "Set TIA Portal GlobalSettings of the safety program from a JSON object: SafetyModificationsPossible (false "
                         + "locks every F-program change), UsernameForFChangeHistory (max 256 characters, empty resets), "
-                        + "GenerationOfDefaultFailsafeProgram. Returns: setCount, results[], settings.",
+                        + "GenerationOfDefaultFailsafeProgram, ManagementOfFailsafeInSoftwareUnitsEnvironment (true: a new F-CPU "
+                        + "gets a safety unit for its F-program). Returns: setCount, results[], settings.",
                         Req("attributes"),
                         Param("attributes", "JSON object, e.g. {\"UsernameForFChangeHistory\": \"Operator\"}.")),
                     Op(
@@ -726,7 +740,8 @@ namespace TiaMcpXE.Bridge
                         + "masterSecretConfigurationValue. Guide: " + masterSecretGuide + ".",
                         Req("device"),
                         Param("path", PProject),
-                        Param("device", PDevice)),
+                        Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem; needed for an R/H system with two CPUs.")),
                     DestructiveOp(
                         "plcMasterSecretUnprotect",
                         "tia.project.plc_master_secret.unprotect",
@@ -739,6 +754,7 @@ namespace TiaMcpXE.Bridge
                         Req("device"),
                         Param("path", PProject),
                         Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem; needed for an R/H system with two CPUs."),
                         Param(
                             "password",
                             "Master secret password from TIA Setup; omit when MasterSecretConfiguration is WithoutPassword; "
@@ -754,6 +770,7 @@ namespace TiaMcpXE.Bridge
                         Req("device", "password"),
                         Param("path", PProject),
                         Param("device", PDevice),
+                        Param("deviceItemPath", "Optional CPU DeviceItem; needed for an R/H system with two CPUs."),
                         Param("password", "New master secret password; ask the user, never invent one.")),
                     Op(
                         "plcCertificateList",
@@ -871,8 +888,8 @@ namespace TiaMcpXE.Bridge
                         "webserverUserList",
                         "tia.hw.webserver_user.list",
                         "list web server users",
-                        "List the web server users of a CPU via GetService<WebserverUserManagement>().WebserverUsers. "
-                        + "Returns: items[].userName, items[].permissions.",
+                        "List the web server users of a CPU via GetService<WebserverUserManagement>().WebserverUsers, or the fixed users "
+                        + "of a SIWAREX module (SimpleWebserverUserManagement). Returns: fixedUsers, items[].userName, permissions, active.",
                         Req("device"),
                         Param("path", PProject),
                         Param("device", PDevice),
@@ -894,15 +911,17 @@ namespace TiaMcpXE.Bridge
                         "webserverUserSet",
                         "tia.hw.webserver_user.set",
                         "update web server user",
-                        "Change permissions and/or the password of a web server user (WebserverUser.Permissions, SetPassword). "
-                        + "Returns: user, passwordChanged.",
+                        "Change permissions and/or the password of a web server user (WebserverUser.Permissions, SetPassword); a fixed "
+                        + "user of a SIWAREX module also takes active and newName. Returns: user, passwordChanged.",
                         Req("device", "userName"),
                         Param("path", PProject),
                         Param("device", PDevice),
                         Param("deviceItemPath", "Optional CPU DeviceItem path when multiple CPUs exist. " + PDeviceItemPath),
                         Param("userName", "User name."),
                         Param("password", "Optional new password; forwarded to TIA as SecureString."),
-                        Param("permissions", WebserverPermissionsDescription)),
+                        Param("permissions", WebserverPermissionsDescription + " SIWAREX: None, ReadOnly or ReadWrite."),
+                        Param("active", "Optional true or false, SIWAREX users only."),
+                        Param("newName", "Optional new user name, SIWAREX users only.")),
                     DestructiveOp(
                         "webserverUserDelete",
                         "tia.hw.webserver_user.delete",

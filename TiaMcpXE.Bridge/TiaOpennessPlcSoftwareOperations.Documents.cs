@@ -441,6 +441,7 @@ namespace TiaMcpXE.Bridge
                     throw new ArgumentException("mode must be append, insert, replace, replaceAll or delete.");
             }
 
+            CheckSclNetworkCount(TryGetProperty(item, "ProgrammingLanguage")?.ToString(), blockName, normalizedMode, doc.Networks.Count);
             var group = ResolveGroupByPath(sw, foundGroupPath, BlockKind);
             var source = doc.Render();
             res.RemoveUnreferenced(source);
@@ -603,6 +604,23 @@ namespace TiaMcpXE.Bridge
         private static Dictionary<string, string> ResolveText(SimaticSdResources res, Dictionary<string, string> pragmas, string pragma)
         {
             return pragmas.TryGetValue(pragma, out var id) && res.Texts.TryGetValue(id, out var texts) && texts.Count > 0 ? texts : null;
+        }
+
+        /// <summary>
+        /// A block with the language SCL holds exactly one network; TIA Portal refuses the import of more with a message that
+        /// does not say so. LAD and FBD blocks may hold any number of SCL networks.
+        /// </summary>
+        internal static void CheckSclNetworkCount(string blockLanguage, string blockName, string mode, int networkCount)
+        {
+            if (networkCount > 1 && string.Equals(blockLanguage, "SCL", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.InvalidArgument,
+                    "Block '" + blockName + "' is an SCL block and can hold only one network; mode " + mode + " would give it " + networkCount
+                    + ". Nothing was changed.",
+                    "Read the code with TiaPlcSoftware(networkGet, block), add the new statements to it and write the whole code as one "
+                    + "network with TiaPlcSoftware(networkWrite, block), mode replace, index 1.");
+            }
         }
 
         private static void CheckPosition(int position, int max)
@@ -840,7 +858,7 @@ namespace TiaMcpXE.Bridge
             var block = FindItemRecursive(group, blockName, BlockKind, out _, string.Empty);
             var compilableType = TiaOpennessProjectOperations.ResolveCompilableType(tiaPortalType.Assembly);
             var compilable = (block == null ? null : TiaOpennessProjectOperations.GetCompilableService(block, compilableType))
-                ?? TiaOpennessProjectOperations.GetCompilableService(sw, compilableType);
+                ?? TiaOpennessProjectOperations.GetCompilableService(PlcSoftwareOf(sw), compilableType);
             if (compilable == null)
             {
                 return null;
@@ -852,7 +870,7 @@ namespace TiaMcpXE.Bridge
             {
                 // Blocks written with compileAfter false are still uncompiled; the block compile reports them as errors
                 // (40 errors in test run 2). Compile the whole PLC software once instead.
-                var plc = TiaOpennessProjectOperations.GetCompilableService(sw, compilableType);
+                var plc = TiaOpennessProjectOperations.GetCompilableService(PlcSoftwareOf(sw), compilableType);
                 if (plc != null)
                 {
                     result = TiaOpennessProjectOperations.CompileViaICompilable(plc);

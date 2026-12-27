@@ -39,19 +39,20 @@ namespace TiaMcpXE.Bridge
             else
             {
                 scopeObject = sw;
-                scope = "plcSoftware";
+                scope = ReferenceEquals(PlcSoftwareOf(sw), sw) ? "plcSoftware" : "unit";
                 target = TiaOpennessProjectOperations.GetStringProperty(sw, "Name");
             }
 
+            var plcSoftware = PlcSoftwareOf(sw);
             string fallbackFrom = null;
             var compilable = TiaOpennessProjectOperations.GetCompilableService(scopeObject, compilableType);
-            if (compilable == null && !ReferenceEquals(scopeObject, sw))
+            if (compilable == null && !ReferenceEquals(scopeObject, plcSoftware))
             {
                 // Not every object offers ICompilable; the PLC software always does.
                 fallbackFrom = scope;
                 scope = "plcSoftware";
-                target = TiaOpennessProjectOperations.GetStringProperty(sw, "Name");
-                compilable = TiaOpennessProjectOperations.GetCompilableService(sw, compilableType);
+                target = TiaOpennessProjectOperations.GetStringProperty(plcSoftware, "Name");
+                compilable = TiaOpennessProjectOperations.GetCompilableService(plcSoftware, compilableType);
             }
 
             if (compilable == null)

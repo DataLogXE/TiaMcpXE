@@ -1,0 +1,9 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.DataLogXE/tiamcpxe",
+  "title": "TiaMcpXE",
+  "description": "Siemens TIA Portal V19-V21 and S7 CPUs: engineering, offline project reading, diagnostics, PLCSIM.",
+  "version": "0.1.7",
+  "repository": { "url": "https://github.com/DataLogXE/TiaMcpXE", "source": "github" },
+  "websiteUrl": "https://github.com/DataLogXE/TiaMcpXE#quick-start"
+}

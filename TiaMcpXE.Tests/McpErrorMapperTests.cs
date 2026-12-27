@@ -24,6 +24,7 @@ namespace TiaMcpXE.Tests
         [DataRow("Der Baustein ist inkonsistent.", "NOT_CONSISTENT")]
         [DataRow("The export cannot be made because the file 'C:\\x' already exists.", "ALREADY_EXISTS")]
         [DataRow("Die Datei existiert bereits.", "ALREADY_EXISTS")]
+        [DataRow("The composition already contains an object with the same values for the identifier(s) 'Name'.", "ALREADY_EXISTS")]
         [DataRow("Object is know-how protected.", "KNOW_HOW_PROTECTED")]
         [DataRow("block not found: X", "NOT_FOUND")]
         [DataRow("Objekt nicht gefunden", "NOT_FOUND")]

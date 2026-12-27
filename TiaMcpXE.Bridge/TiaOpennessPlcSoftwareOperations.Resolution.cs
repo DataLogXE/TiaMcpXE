@@ -46,6 +46,20 @@ namespace TiaMcpXE.Bridge
             out string deviceName,
             out string projectName)
         {
+            var plcSoftware = ResolveWholePlcSoftware(tiaPortalInstance, tiaPortalType, projectKey, deviceKey, forMethod, out deviceName, out projectName);
+            return ApplyUnitScope(plcSoftware, deviceName);
+        }
+
+        /// <summary>As <see cref="ResolvePlcSoftware(object, Type, string, string, string, out string, out string)"/>, but never a software unit.</summary>
+        private static object ResolveWholePlcSoftware(
+            object tiaPortalInstance,
+            Type tiaPortalType,
+            string projectKey,
+            string deviceKey,
+            string forMethod,
+            out string deviceName,
+            out string projectName)
+        {
             var project = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _);
             projectName = TiaOpennessProjectOperations.GetStringProperty(project, "Name");
             var scope = PlcSoftwareCandidateSelector.SplitScope(deviceKey, out var key);

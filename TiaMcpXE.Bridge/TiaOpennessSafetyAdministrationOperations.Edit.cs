@@ -161,6 +161,62 @@ namespace TiaMcpXE.Bridge
             return new { generated = true, cpu = GetPublicPropertyValue(cpu, "Name") as string };
         }
 
+        /// <summary>
+        /// Safety printout of an F-CPU as PDF or XPS file (SafetyPrintout.Print on the CPU). TIA Portal prints through the
+        /// Windows printer of the file type, so that printer must be enabled.
+        /// </summary>
+        public static object PrintSafety(
+            Assembly asm, object tiaPortalInstance, Type tiaPortalType, string projectKey, string deviceKey, string targetPath, string content, string layout)
+        {
+            if (string.IsNullOrWhiteSpace(targetPath))
+            {
+                throw new ArgumentException("args.targetPath is required.");
+            }
+
+            var file = new System.IO.FileInfo(System.IO.Path.GetFullPath(targetPath.Trim()));
+            var printerName = SafetyPrinterFor(file.Extension);
+            if (file.Exists)
+            {
+                throw new TiaMcpException(McpErrorCodes.AlreadyExists, "Target file already exists: " + file.FullName + ".", "Pass a new file as targetPath.");
+            }
+
+            var admin = ResolveSafetyAdministration(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey, null);
+            var cpu = GetPublicPropertyValue(admin, "Parent")
+                ?? throw new InvalidOperationException("SafetyAdministration.Parent (CPU) is not available.");
+            var printout = TiaOpennessDeviceOperations.InvokeGetServiceAny(cpu, FindSafetyType(admin, "SafetyPrintout"))
+                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "The CPU offers no SafetyPrintout (S7-1200/1500 F-CPUs only).");
+            var printer = Enum.Parse(FindSafetyType(admin, "SafetyPrintoutFilePrinter"), printerName);
+            var option = TiaOpennessTestSuiteOperations.ParseEnum(FindSafetyType(admin, "SafetyPrintoutOption"), content, "content", "All");
+            var layoutName = string.IsNullOrWhiteSpace(layout) ? "DocuInfo_ISO_A4_Portrait" : layout.Trim();
+            file.Directory?.Create();
+            var printed = TiaOpennessTestSuiteOperations.Invoke(printout, "Print", printer, file, layoutName, option);
+            file.Refresh();
+            if ((printed is bool ok && !ok) || !file.Exists)
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OpennessError,
+                    "TIA Portal wrote no safety printout (" + printerName + ", layout " + layoutName + ").",
+                    "Compile the safety program first, check that the Windows printer is enabled (Windows features: Microsoft Print to PDF or "
+                    + "Microsoft XPS Document Writer) and that the layout exists in the project or in TIA Portal.");
+            }
+
+            return new { printed = true, cpu = GetPublicPropertyValue(cpu, "Name") as string, file = file.FullName, size = file.Length, content = option.ToString(), layout = layoutName };
+        }
+
+        internal static string SafetyPrinterFor(string extension)
+        {
+            switch ((extension ?? string.Empty).ToLowerInvariant())
+            {
+                case ".pdf":
+                    return "MicrosoftPrintToPdf";
+                case ".xps":
+                case ".oxps":
+                    return "MicrosoftXpsDocumentWriter";
+                default:
+                    throw new ArgumentException("targetPath must end with .pdf, .xps or .oxps.");
+            }
+        }
+
         /// <summary>F-signatures of the safety program, or of one F-block (PlcBlock.GetService&lt;SafetySignatureProvider&gt;).</summary>
         public static object GetSafetySignatures(
             Assembly asm, object tiaPortalInstance, Type tiaPortalType, string projectKey, string deviceKey, string blockName)
@@ -204,7 +260,8 @@ namespace TiaMcpXE.Bridge
             {
                 safetyModificationsPossible = InvokeGetter(settings, "SafetyModificationsPossible"),
                 usernameForFChangeHistory = InvokeGetter(settings, "UsernameForFChangeHistory"),
-                generationOfDefaultFailsafeProgram = InvokeGetter(settings, "GenerationOfDefaultFailsafeProgram")
+                generationOfDefaultFailsafeProgram = InvokeGetter(settings, "GenerationOfDefaultFailsafeProgram"),
+                managementOfFailsafeInSoftwareUnitsEnvironment = HasGlobalSetting(settings, SafetyUnitSetting) ? InvokeGetter(settings, SafetyUnitSetting) : null
             };
         }
 
@@ -212,7 +269,8 @@ namespace TiaMcpXE.Bridge
         {
             var values = ParseObject(attributesJson, "attributes");
             var settings = ResolveGlobalSettings(tiaPortalInstance);
-            var allowed = new[] { "SafetyModificationsPossible", "UsernameForFChangeHistory", "GenerationOfDefaultFailsafeProgram" };
+            var allowed = new[] { "SafetyModificationsPossible", "UsernameForFChangeHistory", "GenerationOfDefaultFailsafeProgram", SafetyUnitSetting }
+                .Where(a => HasGlobalSetting(settings, a)).ToArray();
             var results = new List<MemberResult>();
             foreach (var pair in values)
             {
@@ -243,6 +301,14 @@ namespace TiaMcpXE.Bridge
         // ------------------------------------------------------------------
         // Helpers
         // ------------------------------------------------------------------
+
+        /// <summary>Hosts the F-program of a new F-CPU in the safety unit instead of the program blocks.</summary>
+        private const string SafetyUnitSetting = "ManagementOfFailsafeInSoftwareUnitsEnvironment";
+
+        private static bool HasGlobalSetting(object settings, string member)
+        {
+            return settings.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public).Any(m => m.Name == member && m.GetParameters().Length == 1);
+        }
 
         private sealed class MemberResult
         {

@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Security;
 
@@ -20,9 +21,10 @@ namespace TiaMcpXE.Bridge
             object tiaPortalInstance,
             Type tiaPortalType,
             string projectKey,
-            string deviceKey)
+            string deviceKey,
+            string deviceItemPath)
         {
-            var configurator = ResolveConfigurator(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey);
+            var configurator = ResolveConfigurator(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey, deviceItemPath);
             var mode = ReadMasterSecretConfiguration(configurator);
             return new
             {
@@ -38,9 +40,10 @@ namespace TiaMcpXE.Bridge
             Type tiaPortalType,
             string projectKey,
             string deviceKey,
+            string deviceItemPath,
             string password)
         {
-            var configurator = ResolveConfigurator(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey);
+            var configurator = ResolveConfigurator(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey, deviceItemPath);
             var mode = ReadMasterSecretConfiguration(configurator);
             if (mode == MasterSecretMode.None)
             {
@@ -158,6 +161,7 @@ namespace TiaMcpXE.Bridge
             Type tiaPortalType,
             string projectKey,
             string deviceKey,
+            string deviceItemPath,
             string password)
         {
             if (string.IsNullOrEmpty(password))
@@ -165,7 +169,7 @@ namespace TiaMcpXE.Bridge
                 throw new ArgumentException("args.password (the new master secret password; ask the user) is required.");
             }
 
-            var configurator = ResolveConfigurator(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey);
+            var configurator = ResolveConfigurator(asm, tiaPortalInstance, tiaPortalType, projectKey, deviceKey, deviceItemPath);
             var mode = ReadMasterSecretConfiguration(configurator);
             if (mode == MasterSecretMode.WithPassword || mode == MasterSecretMode.WithPasswordAllDataProtection)
             {
@@ -195,7 +199,8 @@ namespace TiaMcpXE.Bridge
             object tiaPortalInstance,
             Type tiaPortalType,
             string projectKey,
-            string deviceKey)
+            string deviceKey,
+            string deviceItemPath)
         {
             var project = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _);
             if (!TiaOpennessDeviceOperations.TryFindDeviceInProject(
@@ -207,21 +212,36 @@ namespace TiaMcpXE.Bridge
                 throw new InvalidOperationException("Device not found: " + (hint ?? deviceKey));
             }
 
-            var cpuItems = TiaOpennessSafetyAdministrationOperations.CollectCpuDeviceItems(device, asm);
-            if (cpuItems.Count == 0)
+            object cpu;
+            if (!string.IsNullOrWhiteSpace(deviceItemPath))
             {
-                throw new InvalidOperationException("No CPU DeviceItem found under device: " + deviceKey);
+                if (!TiaOpennessNetworkOperations.TryFindDeviceItem(
+                        tiaPortalInstance, tiaPortalType, projectKey, deviceKey, deviceItemPath.Trim(), out cpu, out var itemHint))
+                {
+                    throw new TiaMcpException(McpErrorCodes.NotFound, "CPU DeviceItem not found: " + deviceItemPath + ".", itemHint);
+                }
+            }
+            else
+            {
+                var cpuItems = TiaOpennessSafetyAdministrationOperations.CollectCpuDeviceItems(device, asm);
+                if (cpuItems.Count == 0)
+                {
+                    throw new InvalidOperationException("No CPU DeviceItem found under device: " + deviceKey);
+                }
+
+                if (cpuItems.Count > 1)
+                {
+                    throw new TiaMcpException(
+                        McpErrorCodes.InvalidArgument,
+                        "'" + deviceKey + "' has " + cpuItems.Count + " CPUs: "
+                        + string.Join(", ", cpuItems.Select(c => TiaOpennessProjectOperations.GetStringProperty(c, "Name"))) + ".",
+                        "Pass deviceItemPath of one CPU; an R/H system needs the call for both CPUs.");
+                }
+
+                cpu = cpuItems[0];
             }
 
-            if (cpuItems.Count > 1)
-            {
-                throw new InvalidOperationException(
-                    "Multiple CPU DeviceItems found under device "
-                    + deviceKey
-                    + "; specify a station with a single CPU.");
-            }
-
-            var configurator = TryGetConfigurator(asm, cpuItems[0]);
+            var configurator = TryGetConfigurator(asm, cpu);
             if (configurator == null)
             {
                 throw new InvalidOperationException(

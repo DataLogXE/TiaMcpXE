@@ -10,6 +10,10 @@ namespace TiaMcpXE.Bridge
             "Requires an open UMAC-protected project; new V21 projects have it, older or upgraded projects without protection get it with TiaUmacUser(projectProtect). "
             + "Guide: " + McpServerInstructions.UmacResourceUri + ".";
 
+        private const string PCentralType = "user (default) or group.";
+
+        private const string PCentralName = "Name from centralList.";
+
         private static McpToolDefinition BuildTiaUmacUserTool()
         {
             return new McpToolDefinition(
@@ -121,6 +125,75 @@ namespace TiaMcpXE.Bridge
                         Param("path", PProject),
                         Param("user", "Project user name."),
                         Param("role", "Role name to remove.")),
+                    Op(
+                        "centralList",
+                        "tia.project.umac.central.list",
+                        "central users and groups",
+                        "List the central (UMC) users and user groups of the project. Returns: users[], groups[] (name, isActive, domainId, roles[]).",
+                        Req(),
+                        Param("path", PProject)),
+                    Op(
+                        "centralCreate",
+                        "tia.project.umac.central.create",
+                        "add central user or group",
+                        "Add a central (UMC) user or group: offline by name, or with umcUser and umcPassword from the UMC server. Returns: item, offline.",
+                        Req("name"),
+                        Param("path", PProject),
+                        Param("type", PCentralType),
+                        Param("name", "Name in the UMC server."),
+                        Param("umcUser", "Optional UMC user with view right; reads the item from the UMC server."),
+                        Param("umcPassword", "Password of umcUser.")),
+                    Op(
+                        "centralSet",
+                        "tia.project.umac.central.set",
+                        "change central user or group",
+                        "Rename a central user or group and/or switch it on or off. Returns: changed[], item.",
+                        Req("name"),
+                        Param("path", PProject),
+                        Param("type", PCentralType),
+                        Param("name", PCentralName),
+                        Param("newName", "Optional new name."),
+                        Param("active", "Optional true or false.")),
+                    DestructiveOp(
+                        "centralDelete",
+                        "tia.project.umac.central.delete",
+                        "delete central user or group",
+                        "Delete a central user or group from the project; the UMC server keeps it. Returns: deleted, item.",
+                        Req("name"),
+                        Param("path", PProject),
+                        Param("type", PCentralType),
+                        Param("name", PCentralName)),
+                    Op(
+                        "centralRoleAssign",
+                        "tia.project.umac.central.role.assign",
+                        "assign role to central user",
+                        "Add a system or custom role to a central user or group. Returns: item with roles[].",
+                        Req("name", "role"),
+                        Param("path", PProject),
+                        Param("type", PCentralType),
+                        Param("name", PCentralName),
+                        Param("role", "System or custom role name.")),
+                    Op(
+                        "centralRoleRemove",
+                        "tia.project.umac.central.role.remove",
+                        "remove role from central user",
+                        "Remove a role from a central user or group. Returns: item with roles[].",
+                        Req("name", "role"),
+                        Param("path", PProject),
+                        Param("type", PCentralType),
+                        Param("name", PCentralName),
+                        Param("role", "Role name to remove.")),
+                    Op(
+                        "centralCompare",
+                        "tia.project.umac.central.compare",
+                        "compare with UMC server",
+                        "Check the central users and groups against the configured UMC server; with synchronize true update them first. "
+                        + "Returns: consistent, synchronized.",
+                        Req(),
+                        Param("path", PProject),
+                        Param("synchronize", "Optional true updates the project from the server first."),
+                        Param("umcUser", "Optional UMC user with view right."),
+                        Param("umcPassword", "Password of umcUser.")),
                     Op(
                         "anonymousGet",
                         "tia.project.umac.anonymous_user.get",

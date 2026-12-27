@@ -40,7 +40,7 @@ namespace TiaMcpXE.Bridge
             (McpErrorCodes.OnlineMode, new[] { "online mode", "go offline", "online-modus", "onlinemodus", "online-betrieb" }),
             (McpErrorCodes.NotConsistent, new[] { "not consistent", "inconsistent", "inkonsistent", "nicht konsistent" }),
             (McpErrorCodes.KnowHowProtected, new[] { "know-how protect", "know-how-schutz", "know-how-geschützt" }),
-            (McpErrorCodes.AlreadyExists, new[] { "already exists", "existiert bereits", "bereits vorhanden" }),
+            (McpErrorCodes.AlreadyExists, new[] { "already exists", "already contains an object with the same", "existiert bereits", "bereits vorhanden" }),
             (McpErrorCodes.NotConnected, new[] { "not connected to an active tia portal session", "bridge is not connected", "no active tia portal session" }),
             (McpErrorCodes.NotFound, new[] { "not found", "does not exist", "nicht gefunden", "existiert nicht", "not in project library", "no network interface candidate matches", "not in global library", "no element '" }),
             (McpErrorCodes.PermissionDenied, new[] { "access denied", "zugriff verweigert", "denied" }),

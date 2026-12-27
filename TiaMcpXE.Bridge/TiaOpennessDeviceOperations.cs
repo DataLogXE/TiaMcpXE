@@ -419,7 +419,17 @@ namespace TiaMcpXE.Bridge
                 }
 
                 object value;
-                if (clrTarget != null)
+                if (ModuleAttributes.Contains(name))
+                {
+                    var module = TiaOpennessJsonCoercion.JsonNodeToClrValue(pair.Value)?.ToString();
+                    value = string.IsNullOrWhiteSpace(module) ? null : FindStationModule(deviceItem, module);
+                    if (value == null && !string.IsNullOrWhiteSpace(module))
+                    {
+                        results.Add(new { name, ok = false, value = (object)module, error = "no module with this name or DeviceItem path in the station" });
+                        continue;
+                    }
+                }
+                else if (clrTarget != null)
                 {
                     if (!TryCoerceJsonNodeToPropertyType(pair.Value, clrTarget, out value, out var coerceErr))
                     {
@@ -434,7 +444,7 @@ namespace TiaMcpXE.Bridge
 
                 if (TiaOpennessProjectOperations.TryInvokeAnyCatching(deviceItem, "SetAttribute", out _, out var err, name, value))
                 {
-                    results.Add(new { name, ok = true, value, error = (string)null });
+                    results.Add(new { name, ok = true, value = ModuleValueForJson(value), error = (string)null });
                 }
                 else
                 {
@@ -444,7 +454,7 @@ namespace TiaMcpXE.Bridge
                         {
                             name,
                             ok = false,
-                            value,
+                            value = ModuleValueForJson(value),
                             error = string.IsNullOrEmpty(err) ? "SetAttribute(string,object) failed" : err
                         });
                 }
@@ -1007,6 +1017,11 @@ namespace TiaMcpXE.Bridge
                 case Enum e:
                     return e.ToString();
                 default:
+                    if (IsModule(raw))
+                    {
+                        return DescribeHardwareObjectPath(raw);
+                    }
+
                     // E.g. the OB of a hardware interrupt: its name says more than the type name.
                     return raw.GetType().Name == "OB"
                         ? TiaOpennessProjectOperations.GetStringProperty(raw, "Name") ?? raw.ToString()

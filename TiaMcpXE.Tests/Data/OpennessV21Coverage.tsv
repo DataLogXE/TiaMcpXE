@@ -6,8 +6,9 @@
 #   op       covered by the listed operations, Tool(operation) separated by ", " (checked against the registry)
 #   internal used by the server itself; no operation of its own is needed
 #   concept  explanation or example without a function of its own; not counted
-#   limit    deliberately not offered; reference gives the decision or the Openness limit
-#   gap      not offered yet; counts against the coverage
+#   limit    deliberately not offered; reference gives the decision or the Openness limit; counts as not covered
+#   gap      not offered yet; counts as not covered
+# Coverage = (op + internal) / (all sections without concept).
 TIA Portal Openness object	TIA Portal Openness object model	concept	object model overview
 TIA Portal Openness object	Blocks and types of the TIA Portal Openness object model	concept	object model overview
 TIA Portal Openness object	Hierarchy of hardware objects of the object model	concept	object model overview
@@ -195,12 +196,12 @@ Functions on device items	Creating and exporting psc file	op	TiaDeviceItem(featu
 Functions on device items	Connection handling for extension racks	op	TiaNetworkNode(imPortGet), TiaNetworkNode(imPortConnect), TiaNetworkNode(imPortDisconnect)
 Functions on device items	Telecontrol management datapoint	op	TiaDeviceItem(telecontrolDataPointList), TiaDeviceItem(telecontrolDataPointCreate), TiaDeviceItem(telecontrolDataPointDelete), TiaDeviceItem(telecontrolDataPointImport)
 PLC / Functions for downloading data to PLC device	Accessing system diagnostics properties for S7-1200/1500 PLCs	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
-PLC / Functions for downloading data to PLC device	Downloading PC System	gap	download of PC systems not offered
+PLC / Functions for downloading data to PLC device	Downloading PC System	gap	implemented (TiaDevice download, stationPart pcStation), not tested: no PC station
 PLC / Functions for downloading data to PLC device	Downloading to PLC devices	op	TiaDevice(download)
 PLC / Functions for downloading data to PLC device	Downloading PLC to a Windows folder	op	TiaDevice(downloadToFolder)
 PLC / Functions for downloading data to PLC device	Downloading User Management data	op	TiaDevice(download)
 PLC / Functions for downloading data to PLC device	Downloading Master Secret to PLC	op	TiaDevice(download)
-PLC / Functions for downloading data to PLC device	Downloading to PLC with VoT	gap	download with View of Things not offered
+PLC / Functions for downloading data to PLC device	Downloading to PLC with VoT	gap	implemented (TiaDevice download, skipWebApplications), not tested: no View of Things application
 PLC / Functions for downloading data to PLC device	Managing PLC Master Secret in PLCs	op	TiaProjectSecurity(plcMasterSecretGet), TiaProjectSecurity(plcMasterSecretProtect), TiaProjectSecurity(plcMasterSecretUnprotect)
 PLC / Functions for downloading data to PLC device	Setting / deleting a PLC Master Secret in a PLCs	op	TiaProjectSecurity(plcMasterSecretProtect), TiaProjectSecurity(plcMasterSecretUnprotect)
 PLC / Functions for downloading data to PLC device	Running and stopping PLC	op	TiaDevice(download)
@@ -209,11 +210,11 @@ PLC / Functions for downloading data to PLC device	Protecting PLC through passwo
 PLC / Functions for downloading data to PLC device	Handling PLC block binding passwords	op	TiaDevice(download)
 PLC / Functions for downloading data to PLC device	Uploading PLC device	op	TiaDevice(upload)
 PLC / Functions for downloading data to PLC device	Comparing PLC software	op	TiaPlcSoftware(compare)
-PLC / Functions for downloading data to PLC device	Updating PLC program	gap	updating the offline program from the online PLC not offered
+PLC / Functions for downloading data to PLC device	Updating PLC program	op	TiaPlcSoftware(programUpdate)
 PLC / Functions for downloading data to PLC device	Comparing PLC hardware	op	TiaDevice(hardwareCompare)
 PLC / Functions for downloading data to PLC device	Setting password policy for PLC	op	TiaProjectSecurity(passwordPolicyGet), TiaProjectSecurity(passwordPolicySet)
-PLC / Functions for downloading data to PLC device	Managing dynamic certificate settings	gap	dynamic certificate settings not offered
-PLC / Functions for downloading data to PLC device	Managing runtime account locking configuration	gap	runtime account locking not offered
+PLC / Functions for downloading data to PLC device	Managing dynamic certificate settings	op	TiaDeviceItem(certificateServiceList), TiaDeviceItem(certificateServiceCreate), TiaDeviceItem(certificateServiceSet), TiaDeviceItem(serviceSet)
+PLC / Functions for downloading data to PLC device	Managing runtime account locking configuration	op	TiaDeviceItem(serviceGet), TiaDeviceItem(serviceSet)
 PLC / Functions for accessing PLC service	Access level setting	op	TiaProjectSecurity(accessLevelGet), TiaProjectSecurity(accessLevelSet)
 PLC / Functions for accessing PLC service	Accessing Software Checksum	op	TiaPlcSoftware(checksumGet)
 PLC / Functions for accessing PLC service	Assigning PC interface	op	TiaDeviceItem(pcInterfaceGet), TiaDeviceItem(pcInterfaceAssign)
@@ -225,21 +226,21 @@ PLC / Functions for accessing PLC service	Accessing Configuration accessible dev
 PLC / Functions for accessing PLC service	Accessing fingerprint for quick station compare	op	TiaPlcSoftware(fingerprintGet)
 PLC / Functions for accessing PLC service	Accessing Cross Reference Service on Step7	op	TiaPlcSoftware(crossReferenceList)
 PLC / Functions for accessing PLC service	Getting Cross References for Step7	op	TiaPlcSoftware(crossReferenceList)
-PLC / Functions for accessing PLC service	Setting PLC online of R/H system	gap	R/H systems not offered
-PLC / Functions for accessing PLC service	Accessing software container from primary PLC of R/H system	gap	R/H systems not offered
-PLC / Functions for accessing PLC service	Downloading PLCs of R/H System	gap	R/H systems not offered
+PLC / Functions for accessing PLC service	Setting PLC online of R/H system	gap	state, targets and offline work (TiaDevice onlineStateGet, connectionTargetsList, goOffline); goOnline with stationPart not tested: no R/H system
+PLC / Functions for accessing PLC service	Accessing software container from primary PLC of R/H system	op	TiaPlcSoftware(list), TiaPlcSoftware(get)
+PLC / Functions for accessing PLC service	Downloading PLCs of R/H System	gap	TiaDevice(downloadToFolder) works for R/H; the online download (stationPart) is not tested: no R/H system
 PLC / Functions for accessing PLC service	Establishing or disconnecting the online connection to the PLC	op	TiaDevice(goOnline), TiaDevice(goOffline)
 PLC / Functions for accessing PLC service	Assigning project language to PLC	op	TiaDeviceItem(serviceGet), TiaDeviceItem(serviceSet)
 PLC / Functions for accessing PLC service	Assigning watch & force tables for web server and PLC display	op	TiaProjectSecurity(webserverTableAccessList), TiaProjectSecurity(webserverTableAccessSet), TiaProjectSecurity(webserverTableAccessDelete)
 PLC / Functions for accessing PLC service	Managing certificate	op	TiaProjectSecurity(plcCertificateList), TiaProjectSecurity(plcCertificateCreate), TiaProjectSecurity(plcCertificateImport), TiaProjectSecurity(plcCertificateExport), TiaProjectSecurity(plcCertificateDelete), TiaProjectSecurity(webserverCertificateAssign)
-PLC / Functions for accessing PLC service	Managing Web Application Configuration	gap	web application configuration not offered
+PLC / Functions for accessing PLC service	Managing Web Application Configuration	op	TiaDeviceItem(webApplicationList), TiaDeviceItem(webApplicationDefaultSet)
 PLC / Functions for accessing PLC service	Managing system web page	op	TiaDeviceItem(webPagesGenerate), TiaDeviceItem(serviceSet)
-PLC / Functions for accessing PLC service	Managing Webserver user of SIWAREX modules	gap	SIWAREX web server users not offered
+PLC / Functions for accessing PLC service	Managing Webserver user of SIWAREX modules	op	TiaProjectSecurity(webserverUserList), TiaProjectSecurity(webserverUserSet)
 PLC / Functions for accessing PLC service	Managing Syslog configuration	op	TiaProjectSecurity(syslogGet), TiaProjectSecurity(syslogSet), TiaProjectSecurity(syslogServerCreate), TiaProjectSecurity(syslogServerDelete)
 PLC / Functions for accessing PLC service	Supporting secure S7 communication TLS	op	TiaDeviceItem(serviceGet), TiaDeviceItem(serviceSet), TiaProjectSecurity(plcCertificateCreate)
 PLC / Functions for accessing PLC service	Updating module description	op	TiaDeviceItem(moduleDescriptionUpdate)
 PLC / Functions for accessing PLC service	Supporting UMAC on PLC device	op	TiaUmacRight(deviceList), TiaUmacRight(deviceSet), TiaUmacRole(deviceRightAssign)
-PLC / Functions for accessing PLC service	Supporting IP Accessibility	gap	IP accessibility not offered
+PLC / Functions for accessing PLC service	Supporting IP Accessibility	op	TiaDeviceItem(setDetails), TiaDeviceItem(getDetails)
 PLC / Functions for accessing PLC service	Accessing PLC access control configuration provider	op	TiaProjectSecurity(accessLevelGet), TiaProjectSecurity(accessLevelSet)
 PLC / Functions for accessing PLC service	Setting a display password	op	TiaProjectSecurity(displayPasswordSet)
 PLC / Functions for accessing PLC service	Accessing web server and OPC UA user management	op	TiaProjectSecurity(webserverUserList), TiaProjectSecurity(webserverUserCreate), TiaProjectSecurity(opcUaUserList), TiaProjectSecurity(opcUaUserCreate)
@@ -270,7 +271,7 @@ PLC / Blocks	Accessing PLC system data types	op	TiaPlcSoftware(list)
 PLC / Blocks	Deleting an external file	internal	TiaPlcSoftware(sourceImport) deletes its external sources unless keepSources
 PLC / Blocks	Starting the block editor	op	TiaPlcSoftware(editorOpen)
 PLC / Blocks	Changing blocks using fingerprints	op	TiaPlcSoftware(fingerprintGet)
-PLC / Blocks	Generating/deleting blocks for user defined pages	gap	user defined web page blocks not offered
+PLC / Blocks	Generating/deleting blocks for user defined pages	op	TiaDeviceItem(webPagesGenerate)
 PLC / Blocks	Writing access for OB block priority attribute	op	TiaPlcSoftware(attributeSet)
 PLC / Blocks	Generating block/UDT from external source file in specific user group	op	TiaPlcSoftware(sourceImport)
 PLC / Blocks	Generating loadable file for blocks outside of software units	op	TiaPlcSoftware(loadableGenerate)
@@ -312,24 +313,24 @@ PLC / Tags and Tag tables	Accessing PLC tags	op	TiaPlcSoftware(tagCreate), TiaPl
 PLC / Tags and Tag tables	Accessing PLC constants	op	TiaPlcSoftware(constantCreate), TiaPlcSoftware(constantSet), TiaPlcSoftware(constantDelete), TiaPlcSoftware(systemConstantList)
 PLC / Functions for software units	Accessing software unit	op	TiaPlcSoftware(unitList)
 PLC / Functions for software units	Working with software unit	op	TiaPlcSoftware(unitCreate), TiaPlcSoftware(unitDelete)
-PLC / Functions for software units	Accessing software unit underlying objects	limit	content of software units out of scope
+PLC / Functions for software units	Accessing software unit underlying objects	op	TiaPlcSoftware(list), TiaPlcSoftware(get), TiaPlcSoftware(export), TiaPlcSoftware(import), TiaPlcSoftware(compile)
 PLC / Functions for software units	Accessing to existing relations of a unit	op	TiaPlcSoftware(unitRelationCreate), TiaPlcSoftware(unitRelationDelete)
-PLC / Functions for software units	Updating software unit properties	limit	content of software units out of scope
-PLC / Functions for software units	Publishing software unit object	limit	content of software units out of scope
-PLC / Functions for software units	Adding external sources in units	limit	content of software units out of scope
-PLC / Functions for software units	Units as mastercopies	limit	content of software units out of scope
+PLC / Functions for software units	Updating software unit properties	op	TiaPlcSoftware(unitSet)
+PLC / Functions for software units	Publishing software unit object	op	TiaPlcSoftware(attributeSet)
+PLC / Functions for software units	Adding external sources in units	op	TiaPlcSoftware(sourceImport)
+PLC / Functions for software units	Units as mastercopies	op	TiaProjectLibrary(masterCopyCreate), TiaProjectLibrary(masterCopyInstantiate)
 PLC / Functions for software units	Updating existing relations & create/delete relations	op	TiaPlcSoftware(unitRelationCreate), TiaPlcSoftware(unitRelationDelete)
-PLC / Functions for software units	Accessing name value type document	limit	content of software units out of scope
-PLC / Functions for software units	Accessing namespaces for software units	limit	content of software units out of scope
-PLC / Functions for software units	Accessing namespaces for program blocks	limit	content of software units out of scope
-PLC / Functions for software units	Accessing namespaces for UDT	limit	content of software units out of scope
-PLC / Functions for software units	Generating loadable file for software units	limit	content of software units out of scope
-PLC / Functions for fail-safe unit	Generating fail-safe unit	limit	content of software units out of scope
-PLC / Functions for fail-safe unit	Accessing the SafetyUnit	limit	content of software units out of scope
-PLC / Functions for fail-safe unit	Creating/deleting SafetyUnit relations	limit	content of software units out of scope
-PLC / Functions for fail-safe unit	Creating/Accessing SafetyUnit elements/objects	limit	content of software units out of scope
-PLC / Functions for fail-safe unit	Exporting/Importing supervisions under SafetyUnit	limit	content of software units out of scope
-PLC / Functions for fail-safe unit	Publishing blocks under the SafetyUnit	limit	content of software units out of scope
+PLC / Functions for software units	Accessing name value type document	op	TiaPlcSoftware(list)
+PLC / Functions for software units	Accessing namespaces for software units	op	TiaPlcSoftware(unitSet)
+PLC / Functions for software units	Accessing namespaces for program blocks	op	TiaPlcSoftware(attributeSet)
+PLC / Functions for software units	Accessing namespaces for UDT	op	TiaPlcSoftware(attributeSet)
+PLC / Functions for software units	Generating loadable file for software units	op	TiaPlcSoftware(loadableGenerate)
+PLC / Functions for fail-safe unit	Generating fail-safe unit	op	TiaProjectSecurity(safetyGlobalSettingsSet)
+PLC / Functions for fail-safe unit	Accessing the SafetyUnit	op	TiaPlcSoftware(unitList)
+PLC / Functions for fail-safe unit	Creating/deleting SafetyUnit relations	op	TiaPlcSoftware(unitRelationCreate), TiaPlcSoftware(unitRelationDelete)
+PLC / Functions for fail-safe unit	Creating/Accessing SafetyUnit elements/objects	op	TiaPlcSoftware(list), TiaPlcSoftware(get), TiaPlcSoftware(sourceImport)
+PLC / Functions for fail-safe unit	Exporting/Importing supervisions under SafetyUnit	op	TiaPlcSoftware(supervisionExport), TiaPlcSoftware(supervisionImport)
+PLC / Functions for fail-safe unit	Publishing blocks under the SafetyUnit	op	TiaPlcSoftware(attributeSet)
 HMIC / Screens	Creating user-defined screen folders	op	TiaHmiClassic(folderCreate)
 HMIC / Screens	Deleting a screen from a folder	op	TiaHmiClassic(delete)
 HMIC / Screens	Deleting a screen template from a folder	op	TiaHmiClassic(delete)
@@ -420,31 +421,31 @@ UM / Functions for accessing user, roles and function rights	Device Function Rig
 UM / Functions for accessing user, roles and function rights	System Roles	op	TiaUmacRole(systemRolesList), TiaUmacRole(systemRoleGet)
 UM / Functions for accessing user, roles and function rights	Custom Roles	op	TiaUmacRole(list), TiaUmacRole(create), TiaUmacRole(delete), TiaUmacRole(setName)
 UM / Functions for accessing user, roles and function rights	Project Users	op	TiaUmacUser(usersList), TiaUmacUser(userAdd), TiaUmacUser(userRemove)
-UM / Functions for UMAC Global Users and UMC Server	Authentication to connect to a UMC Server	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Retrieving an UMC User Group from a UMC Server	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Retrieving an UMC User from a UMC Server	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Adding an UMC User Group	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Getting all UMC groups in TIA Portal	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Adding an UMC User to TIA Portal	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Getting all UMC Users in TIA Portal project	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Finding an UMC  User added in TIA Portal	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Finding an UMC User group added in TIA Portal project	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Assigning role to UMC User	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Getting the list of assigned roles of UMC User and UMC User Group.	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Getting status on markable object	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Marking and unmarking objects	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Assigning role to UMC User Group	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Removing role from UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Activating/Deactivating UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Checking state for UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Deleting UMC User and UMC User Group	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Synchronizing UMC user	limit	UMC server functions not offered: no test environment
-UM / Functions for UMAC Global Users and UMC Server	Checking UMC  data consistency	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Authentication to connect to a UMC Server	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
+UM / Functions for UMAC Global Users and UMC Server	Retrieving an UMC User Group from a UMC Server	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
+UM / Functions for UMAC Global Users and UMC Server	Retrieving an UMC User from a UMC Server	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
+UM / Functions for UMAC Global Users and UMC Server	Adding an UMC User Group	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
+UM / Functions for UMAC Global Users and UMC Server	Getting all UMC groups in TIA Portal	op	TiaUmacUser(centralList)
+UM / Functions for UMAC Global Users and UMC Server	Adding an UMC User to TIA Portal	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
+UM / Functions for UMAC Global Users and UMC Server	Getting all UMC Users in TIA Portal project	op	TiaUmacUser(centralList)
+UM / Functions for UMAC Global Users and UMC Server	Finding an UMC  User added in TIA Portal	op	TiaUmacUser(centralList)
+UM / Functions for UMAC Global Users and UMC Server	Finding an UMC User group added in TIA Portal project	op	TiaUmacUser(centralList)
+UM / Functions for UMAC Global Users and UMC Server	Assigning role to UMC User	op	TiaUmacUser(centralRoleAssign)
+UM / Functions for UMAC Global Users and UMC Server	Getting the list of assigned roles of UMC User and UMC User Group.	op	TiaUmacUser(centralList)
+UM / Functions for UMAC Global Users and UMC Server	Getting status on markable object	op	TiaMultiuser(markState)
+UM / Functions for UMAC Global Users and UMC Server	Marking and unmarking objects	op	TiaMultiuser(mark), TiaMultiuser(unmark)
+UM / Functions for UMAC Global Users and UMC Server	Assigning role to UMC User Group	op	TiaUmacUser(centralRoleAssign)
+UM / Functions for UMAC Global Users and UMC Server	Removing role from UMC User and UMC User Group	op	TiaUmacUser(centralRoleRemove)
+UM / Functions for UMAC Global Users and UMC Server	Activating/Deactivating UMC User and UMC User Group	op	TiaUmacUser(centralSet)
+UM / Functions for UMAC Global Users and UMC Server	Checking state for UMC User and UMC User Group	op	TiaUmacUser(centralList)
+UM / Functions for UMAC Global Users and UMC Server	Deleting UMC User and UMC User Group	op	TiaUmacUser(centralDelete)
+UM / Functions for UMAC Global Users and UMC Server	Synchronizing UMC user	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
+UM / Functions for UMAC Global Users and UMC Server	Checking UMC  data consistency	limit	implemented (centralCreate with umcUser, centralCompare), not tested: no UMC server
 UM / Functions for UMAC Global Users and UMC Server	Setting runtime session timeout	op	TiaUmacUser(userSet)
 UM / Functions for UMAC Global Users and UMC Server	Setting alias for local user	op	TiaUmacUser(userSet)
 UM / Functions for UMAC Global Users and UMC Server	Setting password policies for UMAC	op	TiaProjectSecurity(passwordPolicyGet), TiaProjectSecurity(passwordPolicySet)
 UM / Functions for UMAC Global Users and UMC Server	Accessing Anonymous user in protected project	op	TiaUmacUser(anonymousGet), TiaUmacUser(anonymousActivate), TiaUmacUser(anonymousDeactivate), TiaUmacUser(anonymousRoleAssign)
-UM / Functions for UMAC Global Users and UMC Server	Managing offline UMC User And User Groups	limit	UMC server functions not offered: no test environment
+UM / Functions for UMAC Global Users and UMC Server	Managing offline UMC User And User Groups	op	TiaUmacUser(centralCreate), TiaUmacUser(centralSet)
 UM / Functions for UMAC Global Users and UMC Server	Complete sample code	concept	example code
 Functions on OPC	Configuring OPC UA server secure communication protocol	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
 Functions on OPC	Setting OPC UA security policy	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
@@ -473,37 +474,37 @@ F-related Openness / SafetyAdministration	LoginToSafetyOfflineProgram	op	TiaProj
 F-related Openness / SafetyAdministration	LogoffFromSafetyOfflineProgram	op	TiaProjectSecurity(safetySessionLogoff)
 F-related Openness / SafetyAdministration	Runtime Groups	op	TiaProjectSecurity(safetyRuntimeGroupList), TiaProjectSecurity(safetyRuntimeGroupCreate), TiaProjectSecurity(safetyRuntimeGroupDelete), TiaProjectSecurity(safetyRuntimeGroupSet)
 F-related Openness / SafetyAdministration	Safety settings	op	TiaProjectSecurity(safetySettingsGet), TiaProjectSecurity(safetySettingsSet)
-F-related Openness	SafetyPrintout	gap	safety printout not offered
+F-related Openness	SafetyPrintout	op	TiaProjectSecurity(safetyPrint)
 F-related Openness / Hardware attributes	Hardware attributes	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
 F-related Openness / Hardware attributes	Failsafe_FCapabilityActivated	op	TiaDeviceItem(getDetails), TiaDeviceItem(setDetails)
-Functions for Safety Validation Assistant	Accessing Safety Validation Assistant	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Querying the Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Querying the Evaluation Devices	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Creating new Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Duplicating Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Copying Activation Tests from a library	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Querying Available Devices of the Activation Test	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Modifying Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Overall state of the Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Validity of the Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Generating Activation Test reports	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Exporting Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Importing Activation Tests	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Querying the Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Creating new Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Duplicating Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Resetting Test Results of Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Modifying Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	State of the Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Validity of the Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Exporting Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Importing Safety Functions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Querying the Conditions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Creating new Conditions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Validity of the Conditions	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Getting the Trace Configuration	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Modifying Trace Configuration	limit	Safety Validation Assistant not offered: no test environment
-Functions for Safety Validation Assistant	Validity of the Trace Configuration	limit	Safety Validation Assistant not offered: no test environment
+Functions for Safety Validation Assistant	Accessing Safety Validation Assistant	op	TiaSafetyValidation(list)
+Functions for Safety Validation Assistant	Querying the Activation Tests	op	TiaSafetyValidation(list)
+Functions for Safety Validation Assistant	Querying the Evaluation Devices	op	TiaSafetyValidation(devicesList)
+Functions for Safety Validation Assistant	Creating new Activation Tests	op	TiaSafetyValidation(testCreate), TiaSafetyValidation(groupCreate)
+Functions for Safety Validation Assistant	Duplicating Activation Tests	op	TiaSafetyValidation(testCreate)
+Functions for Safety Validation Assistant	Copying Activation Tests from a library	op	TiaSafetyValidation(createFromMasterCopy)
+Functions for Safety Validation Assistant	Querying Available Devices of the Activation Test	op	TiaSafetyValidation(devicesList)
+Functions for Safety Validation Assistant	Modifying Activation Tests	op	TiaSafetyValidation(testSet), TiaSafetyValidation(testDelete)
+Functions for Safety Validation Assistant	Overall state of the Activation Tests	op	TiaSafetyValidation(list)
+Functions for Safety Validation Assistant	Validity of the Activation Tests	op	TiaSafetyValidation(validityCheck)
+Functions for Safety Validation Assistant	Generating Activation Test reports	op	TiaSafetyValidation(reportCreate)
+Functions for Safety Validation Assistant	Exporting Activation Tests	op	TiaSafetyValidation(export)
+Functions for Safety Validation Assistant	Importing Activation Tests	op	TiaSafetyValidation(import)
+Functions for Safety Validation Assistant	Querying the Safety Functions	op	TiaSafetyValidation(get)
+Functions for Safety Validation Assistant	Creating new Safety Functions	op	TiaSafetyValidation(functionCreate)
+Functions for Safety Validation Assistant	Duplicating Safety Functions	op	TiaSafetyValidation(functionCreate)
+Functions for Safety Validation Assistant	Resetting Test Results of Safety Functions	op	TiaSafetyValidation(functionSet)
+Functions for Safety Validation Assistant	Modifying Safety Functions	op	TiaSafetyValidation(functionSet), TiaSafetyValidation(functionDelete)
+Functions for Safety Validation Assistant	State of the Safety Functions	op	TiaSafetyValidation(get)
+Functions for Safety Validation Assistant	Validity of the Safety Functions	op	TiaSafetyValidation(validityCheck)
+Functions for Safety Validation Assistant	Exporting Safety Functions	op	TiaSafetyValidation(export)
+Functions for Safety Validation Assistant	Importing Safety Functions	op	TiaSafetyValidation(import)
+Functions for Safety Validation Assistant	Querying the Conditions	op	TiaSafetyValidation(get)
+Functions for Safety Validation Assistant	Creating new Conditions	op	TiaSafetyValidation(conditionCreate), TiaSafetyValidation(conditionSet), TiaSafetyValidation(conditionDelete)
+Functions for Safety Validation Assistant	Validity of the Conditions	op	TiaSafetyValidation(validityCheck)
+Functions for Safety Validation Assistant	Getting the Trace Configuration	op	TiaSafetyValidation(get)
+Functions for Safety Validation Assistant	Modifying Trace Configuration	op	TiaSafetyValidation(traceSet)
+Functions for Safety Validation Assistant	Validity of the Trace Configuration	op	TiaSafetyValidation(validityCheck)
 Overview	Basic principles of importing/exporting	concept	overview
 Overview	Field of application for Import/Export	concept	overview
 Overview	Version Specific Simatic ML Import	internal	imports pass the SimaticML version of the running TIA Portal

@@ -97,6 +97,8 @@ namespace TiaMcpXE.Bridge
 
         private const string Blocks = "tia.project.plc.block.";
         private const string Types = "tia.project.plc.type.";
+        private const string TestSuite = "tia.project.testsuite.";
+        private const string SafetyValidation = TiaOpennessSafetyValidationOperations.MethodPrefix;
 
         public static IReadOnlyList<Feature> Features { get; } = new[]
         {
@@ -114,7 +116,8 @@ namespace TiaMcpXE.Bridge
             new Feature(
                 "plcSimulationSettings",
                 "PLC simulation settings of a device (PlcSimulationSettingsProvider).",
-                21, "Siemens.Engineering.SW.PlcSimulationSettingsProvider", null, null,
+                21, "Siemens.Engineering.SW.PlcSimulationSettingsProvider", null,
+                "virtual PLC settings and settings per device only; the simulation support of the project works in every version",
                 "tia.project.device.plc_simulation.set")
             {
                 CompanionTypeNames = new[] { "Siemens.Engineering.SW.VirtualPlcSettingsProvider" }
@@ -176,7 +179,43 @@ namespace TiaMcpXE.Bridge
                 20, null, null,
                 "alarm texts with parameter fields only; plain alarm texts work in every version",
                 "tia.project.hmi_unified.discrete_alarm.create", "tia.project.hmi_unified.discrete_alarm.set",
-                "tia.project.hmi_unified.analog_alarm.create", "tia.project.hmi_unified.analog_alarm.set")
+                "tia.project.hmi_unified.analog_alarm.create", "tia.project.hmi_unified.analog_alarm.set"),
+            new Feature(
+                "applicationTestSets",
+                "Application test sets of TIA Portal Test Suite Advanced (ApplicationTestSet, .ttst files).",
+                20, "Siemens.Engineering.TestSuite.ApplicationTest.ApplicationTestSet", null,
+                "objectType testSet only; rule sets and test cases work in every version",
+                TestSuite + "get", TestSuite + "import", TestSuite + "rename", TestSuite + "delete", TestSuite + "show",
+                TestSuite + "run"),
+            new Feature(
+                "systemTestDeleteRename",
+                "Deleting and renaming system tests of TIA Portal Test Suite Advanced (SystemTestCase.Delete).",
+                20, "Siemens.Engineering.TestSuite.SystemTest.SystemTestCase", "Delete",
+                "objectType systemTest only; setting its name ends the TIA Portal V19 process",
+                TestSuite + "rename", TestSuite + "delete"),
+            new Feature(
+                "safetyValidationAssistant",
+                "Safety Validation Assistant: safety activation tests (SafetyValidationAssistant).",
+                21, "Siemens.Engineering.SafetyValidation.SafetyValidationAssistant", null, null,
+                SafetyValidation + "list", SafetyValidation + "get", SafetyValidation + "devices",
+                SafetyValidation + "test.create", SafetyValidation + "test.set", SafetyValidation + "test.delete",
+                SafetyValidation + "group.create", SafetyValidation + "group.set", SafetyValidation + "group.delete",
+                SafetyValidation + "validity", SafetyValidation + "report", SafetyValidation + "export", SafetyValidation + "import",
+                SafetyValidation + "function.create", SafetyValidation + "function.set", SafetyValidation + "function.delete",
+                SafetyValidation + "trace.set",
+                SafetyValidation + "condition.create", SafetyValidation + "condition.set", SafetyValidation + "condition.delete",
+                SafetyValidation + "master_copy.create", SafetyValidation + "master_copy.instantiate"),
+            new Feature(
+                "webApplicationConfiguration",
+                "Default web application of a CPU web server (DefaultWebPagesFeature.WebApplicationConfigurations).",
+                21, "Siemens.Engineering.HW.Features.DefaultWebPagesFeature", "WebApplicationConfigurations", null,
+                "tia.hw.web_application.list", "tia.hw.web_application.default_set"),
+            new Feature(
+                "offlineCentralUsers",
+                "Central (UMC) users and groups added offline or renamed (UmcUserComposition.CreateOfflineUmcUser).",
+                20, "Siemens.Engineering.Umac.UmcUserComposition", "CreateOfflineUmcUser",
+                "adding without umcUser and renaming only; the other functions for central users work in every version",
+                "tia.project.umac.central.create", "tia.project.umac.central.set")
         };
 
         /// <summary>TIA Portal major versions whose Openness was measured for <see cref="Feature.Since"/> (V19, V20, V21).</summary>

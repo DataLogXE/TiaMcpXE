@@ -62,6 +62,9 @@ namespace TiaMcpXE.Tests
             var plcFeatureSource = File.ReadAllText(RepositorySource.PlcFeatureOperationsPath);
             var hmiClassicSource = File.ReadAllText(RepositorySource.HmiClassicOperationsPath);
             var versionControlSource = File.ReadAllText(RepositorySource.VersionControlOperationsPath);
+            var testSuiteSource = File.ReadAllText(RepositorySource.TestSuiteOperationsPath);
+            var safetyValidationSource = File.ReadAllText(RepositorySource.SafetyValidationOperationsPath);
+            var centralUserSource = File.ReadAllText(RepositorySource.CentralUserOperationsPath);
             var sessionRouterSource = File.ReadAllText(RepositorySource.SessionRouterPath);
             var plcSimSource = File.ReadAllText(RepositorySource.PlcSimRuntimePath);
             var projectFileSource = File.ReadAllText(RepositorySource.ProjectFileOperationsPath);
@@ -77,6 +80,9 @@ namespace TiaMcpXE.Tests
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(plcFeatureSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(hmiClassicSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(versionControlSource));
+            _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(testSuiteSource));
+            _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(safetyValidationSource));
+            _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(centralUserSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(sessionRouterSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(plcSimSource));
             _allConsumedKeys.UnionWith(RepositorySource.ExtractArgumentKeys(projectFileSource));
@@ -100,7 +106,7 @@ namespace TiaMcpXE.Tests
                 }
             }
 
-            foreach (var source in new[] { hardwareFeatureSource, plcFeatureSource, hmiClassicSource, versionControlSource, plcSimSource, projectFileSource, plcOnlineSource, step7ProjectSource, multiuserSource })
+            foreach (var source in new[] { hardwareFeatureSource, plcFeatureSource, hmiClassicSource, versionControlSource, testSuiteSource, safetyValidationSource, centralUserSource, plcSimSource, projectFileSource, plcOnlineSource, step7ProjectSource, multiuserSource })
             {
                 foreach (var pair in RepositorySource.SplitSwitchHandlerBlocks(source))
                 {
@@ -178,6 +184,12 @@ namespace TiaMcpXE.Tests
                 if (TiaOpennessPlcSoftwareOperations.ContentHashKindOfMethod(op.BridgeMethod) != null)
                 {
                     blockKeys.Add("expectedContentHash");
+                }
+
+                // TiaBridgeService.ExecuteInstanceMethodCore reads unit for the operations on the content of a software unit.
+                if (TiaOpennessPlcSoftwareOperations.SupportsUnitScope(op.BridgeMethod))
+                {
+                    blockKeys.Add("unit");
                 }
 
                 // TiaProjectFileOperations.ExecuteAsync reads the parameters all its operations share after the switch.

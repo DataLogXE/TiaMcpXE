@@ -61,6 +61,8 @@ namespace TiaMcpXE.Tests
 
                 var (status, _) = await CallAsync(dispatcher, "TiaJob", new { operation = "result", jobId }).ConfigureAwait(false);
                 StringAssert.Contains(status, "blockedBy", "TiaJob(result) keeps reporting the dialog.");
+                var (list, _) = await CallAsync(dispatcher, "TiaJob", new { operation = "list" }).ConfigureAwait(false);
+                StringAssert.Contains(list, "blockedBy", "TiaJob(list) reports the dialog too.");
 
                 TiaOpennessAccessDialogHandler.SetPendingDialogSinceForTest(null);
                 release.SetResult(new { attached = true });

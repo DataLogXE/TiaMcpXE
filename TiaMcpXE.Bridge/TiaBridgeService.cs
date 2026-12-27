@@ -352,7 +352,10 @@ namespace TiaMcpXE.Bridge
 
             try
             {
-                return ExecuteWithContentHashGuard(normalizedMethod, args);
+                using (TiaOpennessPlcSoftwareOperations.EnterUnitScope(normalizedMethod, args.Get("unit", null)))
+                {
+                    return ExecuteWithContentHashGuard(normalizedMethod, args);
+                }
             }
             catch (Exception ex) when (LogUnexpectedError(normalizedMethod, ex))
             {
@@ -1774,6 +1777,22 @@ namespace TiaMcpXE.Bridge
                     args.Get("name", null));
             }
 
+            if (normalizedMethod == "tia.project.plc.block.unit.set")
+            {
+                EnsurePortalConnected();
+                return TiaOpennessPlcSoftwareOperations.SetPlcUnit(
+                    _tiaPortalInstance,
+                    _tiaPortalType,
+                    args.Get("path", null),
+                    args.Get("device", null),
+                    args.Get("name", null),
+                    args.Get("newName", null),
+                    args.Get("author", null),
+                    args.Get("comment", null),
+                    args.Get("culture", null),
+                    args.Get("namespacePreset", null));
+            }
+
             if (normalizedMethod == "tia.project.plc.block.unit.delete")
             {
                 EnsurePortalConnected();
@@ -2465,7 +2484,8 @@ namespace TiaMcpXE.Bridge
                     args.Get("targetInterface", null),
                     args.AsBool("trustCertificate", false),
                     args.Get("targetAddress", null),
-                    TiaOpennessDownloadSupport.CpuCredentials.From(args.Get("password", null), args.Get("userName", null), args.Get("userType", null)));
+                    TiaOpennessDownloadSupport.CpuCredentials.From(args.Get("password", null), args.Get("userName", null), args.Get("userType", null)),
+                    args.Get("stationPart", null));
             }
 
             if (normalizedMethod == "tia.project.device.upload")
@@ -2502,7 +2522,10 @@ namespace TiaMcpXE.Bridge
                     TiaOpennessDownloadSupport.CpuCredentials.From(args.Get("password", null), args.Get("userName", null), args.Get("userType", null),
                         args.Get("masterSecretPassword", null), args.Get("blockBindingPassword", null)),
                     args.HasArgument("startAfterDownload") ? args.AsBool("startAfterDownload", true) : (bool?)null,
-                    args.Get("userManagementData", null));
+                    args.Get("userManagementData", null),
+                    args.Get("stationPart", null),
+                    args.Get("skipWebApplications", null),
+                    args.HasArgument("waitOnReboot") ? args.AsBool("waitOnReboot", true) : (bool?)null);
             }
 
             if (normalizedMethod == "tia.project.device.download_to_folder")
@@ -4430,6 +4453,26 @@ namespace TiaMcpXE.Bridge
                     _tiaPortalType);
             }
 
+            if (normalizedMethod.StartsWith(TiaOpennessTestSuiteOperations.MethodPrefix, StringComparison.Ordinal))
+            {
+                EnsurePortalConnected();
+                return TiaOpennessTestSuiteOperations.Dispatch(
+                    normalizedMethod,
+                    args,
+                    _tiaPortalInstance,
+                    _tiaPortalType);
+            }
+
+            if (normalizedMethod.StartsWith(TiaOpennessSafetyValidationOperations.MethodPrefix, StringComparison.Ordinal))
+            {
+                EnsurePortalConnected();
+                return TiaOpennessSafetyValidationOperations.Dispatch(
+                    normalizedMethod,
+                    args,
+                    _tiaPortalInstance,
+                    _tiaPortalType);
+            }
+
             if (normalizedMethod.StartsWith(TiaOpennessHmiClassicOperations.MethodPrefix, StringComparison.Ordinal))
             {
                 EnsurePortalConnected();
@@ -4975,6 +5018,12 @@ namespace TiaMcpXE.Bridge
                     fr);
             }
 
+            if (normalizedMethod.StartsWith(TiaOpennessUmacOperations.CentralMethodPrefix, StringComparison.Ordinal))
+            {
+                EnsurePortalConnected();
+                return TiaOpennessUmacOperations.DispatchCentral(normalizedMethod, args, _opennessAssembly, _tiaPortalInstance, _tiaPortalType);
+            }
+
             if (normalizedMethod == "tia.project.umac.users.list")
             {
                 EnsurePortalConnected();
@@ -5292,6 +5341,14 @@ namespace TiaMcpXE.Bridge
                     args.Get("block", null));
             }
 
+            if (normalizedMethod == "tia.project.safety.print")
+            {
+                EnsurePortalConnected();
+                return TiaOpennessSafetyAdministrationOperations.PrintSafety(
+                    _opennessAssembly, _tiaPortalInstance, _tiaPortalType, args.Get("path", null), args.Get("device", null),
+                    args.Get("targetPath", null), args.Get("content", null), args.Get("layout", null));
+            }
+
             if (normalizedMethod == "tia.project.safety.base_id.generate")
             {
                 EnsurePortalConnected();
@@ -5355,7 +5412,8 @@ namespace TiaMcpXE.Bridge
                     _tiaPortalInstance,
                     _tiaPortalType,
                     args.Get("path", null),
-                    args.Get("device", null) ?? args.Get("name", null));
+                    args.Get("device", null) ?? args.Get("name", null),
+                    args.Get("deviceItemPath", null));
             }
 
             if (normalizedMethod == "tia.project.plc_master_secret.unprotect")
@@ -5367,6 +5425,7 @@ namespace TiaMcpXE.Bridge
                     _tiaPortalType,
                     args.Get("path", null),
                     args.Get("device", null) ?? args.Get("name", null),
+                    args.Get("deviceItemPath", null),
                     args.Get("password", null));
             }
 
@@ -5379,6 +5438,7 @@ namespace TiaMcpXE.Bridge
                     _tiaPortalType,
                     args.Get("path", null),
                     args.Get("device", null) ?? args.Get("name", null),
+                    args.Get("deviceItemPath", null),
                     args.Get("password", null));
             }
 

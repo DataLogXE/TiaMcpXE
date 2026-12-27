@@ -97,7 +97,7 @@ namespace TiaMcpXE.Bridge
                     throw relativePaths;
                 }
 
-                McpArgumentValidator.NormalizeNameFilter(args);
+                McpArgumentValidator.NormalizeNameFilter(args, resolved.BridgeMethod);
 
                 if (!string.IsNullOrWhiteSpace(instance))
                 {

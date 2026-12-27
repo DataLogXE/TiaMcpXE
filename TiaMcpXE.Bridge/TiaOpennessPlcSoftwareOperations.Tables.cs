@@ -617,6 +617,7 @@ namespace TiaMcpXE.Bridge
                         safety = prop == "SafetyUnits",
                         author = TryGetProperty(u, "Author")?.ToString(),
                         namespacePreset = TryGetProperty(u, "NamespacePreset")?.ToString(),
+                        comment = TryGetProperty(u, "Comment") is object comment ? PlcMultilingualText.Read(comment) : null,
                         blockCount = TryGetCompositionCount(GetProperty(u, "BlockGroup"), "Blocks"),
                         relations = relations.ToArray()
                     });
@@ -650,14 +651,8 @@ namespace TiaMcpXE.Bridge
 
         private static object ResolveUnitGroup(object tiaPortalInstance, Type tiaPortalType, string projectKey, string deviceKey, string method, out string deviceName)
         {
-            var sw = ResolvePlcSoftware(tiaPortalInstance, tiaPortalType, projectKey, deviceKey, method, out deviceName);
-            var providerType = sw.GetType().Assembly.GetType("Siemens.Engineering.SW.Units.PlcUnitProvider", false)
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "PlcUnitProvider not found.");
-            var provider = GetGenericService(sw, providerType)
-                ?? throw new TiaMcpException(
-                    McpErrorCodes.OperationNotSupported,
-                    "PLC '" + deviceName + "' offers no PlcUnitProvider: this CPU does not support software units.");
-            return GetProperty(provider, "UnitGroup") ?? throw new InvalidOperationException("PlcUnitProvider.UnitGroup not found.");
+            var sw = ResolveWholePlcSoftware(tiaPortalInstance, tiaPortalType, projectKey, deviceKey, method, out deviceName, out _);
+            return UnitGroupOf(sw, deviceName);
         }
     }
 }

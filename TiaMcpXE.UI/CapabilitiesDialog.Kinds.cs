@@ -22,6 +22,8 @@ public partial class CapabilitiesDialog
 {
     private const string None = "·";
 
+    private const double KindColumnWidth = 240;
+
     private ICollectionView _kindView;
     private List<KindRow> _kindRows = new List<KindRow>();
     private IReadOnlyList<Tile> _kindTiles = Array.Empty<Tile>();
@@ -120,8 +122,9 @@ public partial class CapabilitiesDialog
             CellTemplate = (DataTemplate)FindResource("KindCellTemplate"),
             SortMemberPath = nameof(KindRow.Label),
             ClipboardContentBinding = new Binding(nameof(KindRow.Label)),
-            Width = new DataGridLength(200),
-            MinWidth = 160
+            // Fits the longest label with its badge ("ProDiag supervision", export/import); not smaller, or the badge is cut off.
+            Width = new DataGridLength(KindColumnWidth),
+            MinWidth = KindColumnWidth
         });
 
         AddCount("Read", "Openness", "Live reads: list, get, export, search, validate.", nameof(KindRow.Read));

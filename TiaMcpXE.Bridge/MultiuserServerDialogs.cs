@@ -14,7 +14,8 @@ namespace TiaMcpXE.Bridge
     /// Dialogs that stop a Multiuser server call until the user answers them: the confirmation of the project server's
     /// certificate ("Confirm certificate", a Windows Security dialog of CredentialUIBroker.exe, seen live in V19 for an
     /// instance without user interface) and the login to the project server. The Openness call waits without timeout; the
-    /// orchestrator reports such a window in <c>blockedBy</c> of waiting jobs, like the Openness access dialog.
+    /// orchestrator reports such a window in <c>blockedBy</c> of waiting jobs, like the Openness access dialog. The license
+    /// dialog ("Automation License Management - ...") stops every call that needs a missing license in the same way.
     /// </summary>
     public static class MultiuserServerDialogs
     {
@@ -22,6 +23,8 @@ namespace TiaMcpXE.Bridge
         {
             "certificate", "zertifikat", "project server", "projektserver", "projekt-server", "server login", "log on to"
         };
+
+        internal const string LicenseDialogTitle = "Automation License Management";
 
         /// <summary>True for a window title of a certificate or project server login dialog of TIA Portal (English, German).</summary>
         internal static bool IsServerDialogTitle(string title)
@@ -35,6 +38,12 @@ namespace TiaMcpXE.Bridge
             return TitleKeywords.Any(k => lower.IndexOf(k, StringComparison.Ordinal) >= 0);
         }
 
+        /// <summary>True for the dialog about a missing license; the product name follows the fixed part of the title.</summary>
+        internal static bool IsLicenseDialogTitle(string title)
+        {
+            return title != null && title.IndexOf(LicenseDialogTitle, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>Title of the Windows credential and certificate dialog (English and German Windows).</summary>
         internal static bool IsWindowsSecurityTitle(string title)
         {
@@ -42,18 +51,26 @@ namespace TiaMcpXE.Bridge
                    || string.Equals(title, "Windows-Sicherheit", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>Guidance for a visible certificate or login dialog, or null.</summary>
-        public static string PendingGuidance()
+        /// <summary>
+        /// Guidance for a visible certificate, login or license dialog, or null. With <paramref name="processId"/> a dialog of
+        /// another TIA Portal process is ignored, because it does not block a call to this one.
+        /// </summary>
+        public static string PendingGuidance(int? processId = null)
         {
             try
             {
-                var dialogs = FindDialogs();
+                var dialogs = FindDialogs().Where(d => Blocks(d.FromWindows, d.ProcessId, processId)).ToList();
                 if (dialogs.Count == 0)
                 {
                     return null;
                 }
 
                 var first = dialogs[0];
+                if (IsLicenseDialogTitle(first.Title))
+                {
+                    return LicenseGuidance(first.ProcessId, first.Title);
+                }
+
                 return (first.FromWindows
                         ? "Windows shows the dialog \"" + first.Title + "\" (certificate confirmation of the project server)"
                         : "TIA Portal process " + first.ProcessId + " shows the dialog \"" + first.Title + "\"")
@@ -66,6 +83,19 @@ namespace TiaMcpXE.Bridge
                 Trace.TraceWarning("Multiuser dialog scan failed: " + ex.Message);
                 return null;
             }
+        }
+
+        internal static bool Blocks(bool fromWindows, int dialogProcessId, int? callProcessId)
+        {
+            return fromWindows || callProcessId == null || dialogProcessId == callProcessId.Value;
+        }
+
+        internal static string LicenseGuidance(int processId, string title)
+        {
+            return "TIA Portal process " + processId + " shows the dialog \"" + title + "\" because a license is missing, and "
+                + "waits for the user. Ask the user to answer it: Skip continues without the license (the call then fails with the "
+                + "missing license), Activate uses up a trial license that exists only once per PC. Do not decide this for the user, "
+                + "and do not repeat or queue more calls until it is answered.";
         }
 
         private sealed class Dialog
@@ -114,7 +144,7 @@ namespace TiaMcpXE.Bridge
                 var text = new StringBuilder(256);
                 GetWindowText(handle, text, text.Capacity);
                 var title = text.ToString();
-                if (isPortal ? IsServerDialogTitle(title) : IsWindowsSecurityTitle(title))
+                if (isPortal ? IsServerDialogTitle(title) || IsLicenseDialogTitle(title) : IsWindowsSecurityTitle(title))
                 {
                     found.Add(new Dialog { ProcessId = (int)pid, Title = title, FromWindows = !isPortal });
                 }

@@ -12,10 +12,10 @@ namespace TiaMcpXE.Bridge
     /// </summary>
     public static partial class McpToolRegistry
     {
-        private const string PUnit = "Optional software unit; default: the PLC program outside units.";
+        private const string PUnit = "Optional software or safety unit; default: program outside units.";
         private const string PCultures = "Optional project languages (JSON array or comma separated, e.g. de-DE,en-US); default all languages.";
         private const string PNewFile = "Absolute path of the new file; existing files are not overwritten.";
-        private const string POpcUaKind = "server (server interface), reference (reference namespace) or simatic (SIMATIC server interface).";
+        private const string POpcUaKind = "server (companion specification interface), reference (reference namespace) or simatic (interface with own nodes, type Interface in TIA Portal).";
 
         private static IEnumerable<McpToolOperation> BuildPlcFeatureOperations()
         {
@@ -332,6 +332,14 @@ namespace TiaMcpXE.Bridge
                     Param("exportMode", "Optional ExportOptions: WithReadOnly (default; the snapshot values are read-only attributes), WithDefaults or None.")
                 },
                 readOnly: true);
+
+            yield return KindOp(
+                "programUpdate", "block", feature + "program.update", "update instruction versions",
+                "Update every instruction of the PLC program to its latest version via PlcSoftware.UpdateProgram(), like the TIA command "
+                + "\"Update program\"; save the project first and compile afterwards. Returns: updated.",
+                Req(),
+                new[] { Param("path", PProject), Param("device", PPlcDevice) },
+                destructive: true);
 
             yield return KindOp(
                 "loadableGenerate", "block", feature + "loadable.generate", "generate loadable file",

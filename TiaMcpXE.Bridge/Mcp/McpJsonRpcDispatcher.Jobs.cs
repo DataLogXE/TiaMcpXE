@@ -366,7 +366,7 @@ namespace TiaMcpXE.Bridge
             {
                 payload["hint"] = blockedBy != null
                     ? "Waiting for the user: tell the user to answer the "
-                        + (blockedBy.IndexOf("Openness access", StringComparison.Ordinal) >= 0 ? "\"Openness access\" dialog" : "certificate or login dialog")
+                        + DialogName(blockedBy)
                         + " in TIA Portal, then call "
                         + "TiaJob(result) with jobId=" + job.Id + "; do not repeat the original call."
                     : status == McpJobStatus.Queued || status == McpJobStatus.Running
@@ -436,6 +436,12 @@ namespace TiaMcpXE.Bridge
                 summary["processId"] = processId.Value;
             }
 
+            var blockedBy = job.Status == McpJobStatus.Running ? PendingDialogGuidance(job) : null;
+            if (blockedBy != null)
+            {
+                summary["blockedBy"] = blockedBy;
+            }
+
             if (job.Call.ExecMs.HasValue)
             {
                 summary["execMs"] = job.Call.ExecMs.Value;
@@ -470,10 +476,20 @@ namespace TiaMcpXE.Bridge
                     || method.StartsWith("plcsim.", StringComparison.Ordinal));
         }
 
-        /// <summary>The waiting "Openness access" dialog, for a call that it can block; a call without TIA Portal is never blocked by it.</summary>
+        /// <summary>Name of the dialog for the hint of a waiting job.</summary>
+        internal static string DialogName(string blockedBy)
+        {
+            return blockedBy.IndexOf("Openness access", StringComparison.Ordinal) >= 0
+                ? "\"Openness access\" dialog"
+                : blockedBy.IndexOf(MultiuserServerDialogs.LicenseDialogTitle, StringComparison.OrdinalIgnoreCase) >= 0
+                    ? "license dialog"
+                    : "certificate or login dialog";
+        }
+
+        /// <summary>The waiting dialog, for a call that it can block; a call without TIA Portal is never blocked by it.</summary>
         private static string PendingDialogGuidance(McpJob job)
         {
-            return UsesTiaPortal(job) ? TiaBridgeService.OpennessDialogPendingGuidance() ?? MultiuserServerDialogs.PendingGuidance() : null;
+            return UsesTiaPortal(job) ? TiaBridgeService.OpennessDialogPendingGuidance() ?? MultiuserServerDialogs.PendingGuidance(job.Call.TargetProcessId) : null;
         }
     }
 }

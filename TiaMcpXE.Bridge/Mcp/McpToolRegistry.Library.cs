@@ -241,7 +241,7 @@ namespace TiaMcpXE.Bridge
                         Param("path", PPath),
                         Param("device", PDevice),
                         Param("blockName", "Name of the object to copy, or the folder path (e.g. Motors/Pumps) for a group source kind."),
-                        Param("sourceKind", "Optional PlcCodeBlock (default), PlcType, PlcTagTable, PlcWatchTable, PlcBlockGroup, PlcTypeGroup or PlcTagTableGroup."),
+                        Param("sourceKind", "Optional PlcCodeBlock (default), PlcType, PlcTagTable, PlcWatchTable, PlcBlockGroup, PlcTypeGroup, PlcTagTableGroup or PlcUnit (software unit)."),
                         Param("targetFolder", "Optional subfolder in the global library master copies, slash-separated.")),
                     Op(
                         "updateProject",
@@ -361,7 +361,7 @@ namespace TiaMcpXE.Bridge
                         Req("device", "blockName"),
                         Param("path", PProject),
                         Param("device", PDevice),
-                        Param("sourceKind", "Optional PlcCodeBlock (default), PlcType, PlcTagTable, PlcWatchTable, PlcBlockGroup, PlcTypeGroup, PlcTagTableGroup or Device (a station with its modules and software)."),
+                        Param("sourceKind", "Optional PlcCodeBlock (default), PlcType, PlcTagTable, PlcWatchTable, PlcBlockGroup, PlcTypeGroup, PlcTagTableGroup, PlcUnit (software unit) or Device (a station with its modules and software)."),
                         Param("blockName", "Name of the object to copy, the folder path (e.g. Motors/Pumps) for a group source kind, or the station name for Device."),
                         Param("masterCopyFolderPath", "Optional user folder path under the project master copy folder.")),
                     Op(
@@ -474,7 +474,7 @@ namespace TiaMcpXE.Bridge
                         "tia.project.library.master_copy.instantiate",
                         "instantiate master copy",
                         "Instantiate a project library master copy into the project. targetKind selects the Openness target: "
-                        + "PlcBlocks (default with device) creates PLC blocks; Device (Project.Devices.CreateFrom) creates one "
+                        + "PlcBlocks (default with device) creates PLC blocks; PlcUnit a software unit; Device (Project.Devices.CreateFrom) creates one "
                         + "station; DeviceUserGroup (DeviceUserGroupComposition.CreateFrom) is required for folder master copies "
                         + "(multi-device templates, e.g. '8x ...') and creates the folder plus all contained devices in one call; "
                         + "Auto (default without device) probes Subnet, DeviceUserGroup, DeviceItem, Device. Guide: "
@@ -486,9 +486,9 @@ namespace TiaMcpXE.Bridge
                         Param("targetFolder", "Optional master copy subfolder to search in."),
                         Param(
                             "targetKind",
-                            "Auto (default without device), PlcBlocks (default with device), Device, DeviceUserGroup (alias "
+                            "Auto (default without device), PlcBlocks (default with device), PlcUnit (software unit), Device, DeviceUserGroup (alias "
                             + "DeviceGroup; use for folder master copies like '8x ...'), DeviceItem (needs parentDevice), Subnet."),
-                        Param("device", "PLC device name; required for targetKind PlcBlocks."),
+                        Param("device", "PLC device name; required for targetKind PlcBlocks and PlcUnit."),
                         Param("newName", "Optional new block, device, group, or subnet name."),
                         Param(
                             "targetGroup",

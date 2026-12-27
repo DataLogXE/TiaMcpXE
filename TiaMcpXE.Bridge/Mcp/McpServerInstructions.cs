@@ -124,7 +124,8 @@ namespace TiaMcpXE.Bridge
             ProjectFileResourceUri,
             PlcOnlineResourceUri,
             Step7ProjectResourceUri,
-            MultiuserResourceUri
+            MultiuserResourceUri,
+            TestSuiteResourceUri
         };
 
         /// <summary>Builds the MCP <c>resources/list</c> payload for all documentation resources.</summary>
@@ -211,7 +212,11 @@ namespace TiaMcpXE.Bridge
                 DocResource(
                     MultiuserResourceUri,
                     "Multiuser Engineering",
-                    "TiaMultiuser: project servers, local and exclusive sessions, server project view, markings, commit, login and allow list")
+                    "TiaMultiuser: project servers, local and exclusive sessions, server project view, markings, commit, login and allow list"),
+                DocResource(
+                    TestSuiteResourceUri,
+                    "Test Suite Advanced",
+                    "TiaTestSuite: style guide rule sets, application tests on S7-PLCSIM Advanced, system tests over OPC UA; file formats, scopes, test syntax, results, errors")
             };
         }
 
@@ -359,6 +364,11 @@ namespace TiaMcpXE.Bridge
             if (string.Equals(uri, Step7ProjectResourceUri, StringComparison.Ordinal))
             {
                 return Step7ProjectGuideMarkdown;
+            }
+
+            if (string.Equals(uri, TestSuiteResourceUri, StringComparison.Ordinal))
+            {
+                return TestSuiteGuideMarkdown;
             }
 
             if (string.Equals(uri, MultiuserResourceUri, StringComparison.Ordinal))

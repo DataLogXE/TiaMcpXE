@@ -306,10 +306,11 @@ namespace TiaMcpXE.Bridge
 
         /// <summary>
         /// nameFilter is a substring match, so <c>*</c> matched no object name and get/list returned nothing. Leading and
-        /// trailing <c>*</c> are dropped; a filter of only <c>*</c> is removed, which selects every object. Returns true when the
-        /// argument was changed.
+        /// trailing <c>*</c> are dropped; a filter of only <c>*</c> is removed, which selects every object. Operations that refuse a
+        /// call without any selection (<see cref="SelectionRequiredMethods"/>) keep the <c>*</c> and treat it as every object.
+        /// Returns true when the argument was changed.
         /// </summary>
-        public static bool NormalizeNameFilter(IDictionary<string, string> arguments)
+        public static bool NormalizeNameFilter(IDictionary<string, string> arguments, string bridgeMethod = null)
         {
             if (arguments == null || !arguments.TryGetValue(NameFilterKey, out var raw) || raw == null)
             {
@@ -323,7 +324,11 @@ namespace TiaMcpXE.Bridge
                 return false;
             }
 
-            if (stripped.Length == 0)
+            if (stripped.Length == 0 && trimmed.Length > 0 && SelectionRequiredMethods.Contains(bridgeMethod, StringComparer.OrdinalIgnoreCase))
+            {
+                arguments[NameFilterKey] = SelectAllNameFilter;
+            }
+            else if (stripped.Length == 0)
             {
                 arguments.Remove(NameFilterKey);
             }
@@ -336,6 +341,15 @@ namespace TiaMcpXE.Bridge
         }
 
         private const string NameFilterKey = "nameFilter";
+
+        /// <summary>nameFilter value that selects every object.</summary>
+        internal const string SelectAllNameFilter = "*";
+
+        /// <summary>Methods of TiaOpennessPlcSoftwareOperations.GetPlcObject: without name, names, groupPath or nameFilter they fail.</summary>
+        private static readonly string[] SelectionRequiredMethods =
+        {
+            "tia.project.plc.block.get", "tia.project.plc.tag_table.get", "tia.project.plc.type.get"
+        };
 
         /// <summary>
         /// Null unless a file system argument holds a relative path. The server resolved such paths against its own working

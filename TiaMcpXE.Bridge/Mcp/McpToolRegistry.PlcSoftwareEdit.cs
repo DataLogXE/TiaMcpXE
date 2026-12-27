@@ -332,7 +332,7 @@ namespace TiaMcpXE.Bridge
                     Param("device", PPlcDevice),
                     Param("name", "Block name."),
                     Param("groupPath", PGroupPath),
-                    Param("mode", "append (default), insert, replace, replaceAll, or delete."),
+                    Param("mode", "append (default), insert, replace, replaceAll, or delete. An SCL block has one network: use replace, index 1, with the whole code."),
                     Param("index", "1-based network for insert, replace and delete; replace overwrites as many consecutive networks as networks has, starting here (use insert for additional ones)."),
                     Param("count", "delete only: number of networks; default 1."),
                     Param("networks", "JSON array of {code, language (LAD | FBD | SCL; default: block language), title, comment}; "
@@ -435,6 +435,21 @@ namespace TiaMcpXE.Bridge
                 "Create a software unit via PlcUnitComposition.Create(name). Returns: created, name.",
                 Req("name"),
                 new[] { Param("path", PProject), Param("device", PPlcDevice), Param("name", "Software unit name.") });
+
+            yield return KindOp(
+                "unitSet", "block", block + "unit.set", "change software unit",
+                "Change name, author, comment or namespace preset of a software unit or the safety unit; only given values change. The "
+                + "content of a unit: the block, type and tagTable operations with unit. Publish a block or type to other units: "
+                + "attributeSet with unit and {\"Access\":\"Published\"}; its namespace: {\"Namespace\":\"...\"}. Returns: changed, before, after.",
+                Req("name"),
+                new[]
+                {
+                    Param("path", PProject), Param("device", PPlcDevice), Param("name", "Software unit name."),
+                    Param("newName", "Optional new name."), Param("author", "Optional author."),
+                    Param("comment", "Optional comment (empty string clears it)."),
+                    Param("culture", "Optional project language for comment; default: project editing language."),
+                    Param("namespacePreset", "Optional namespace for new objects of the unit, e.g. Plant.Motors.")
+                });
 
             yield return KindOp(
                 "unitDelete", "block", block + "unit.delete", "delete software unit",

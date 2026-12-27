@@ -4,7 +4,8 @@ distributed under the MIT License
 component with the copyright line given for it.
 
 Velopack (installer and update framework)
-  Copyright (c) Velopack Ltd.
+  Copyright (c) 2021 Caelan Sayler
+  Copyright (c) 2024 Velopack Ltd.
   https://github.com/velopack/velopack
   The setup and update programs of Velopack (Setup.exe, Update.exe) are part of Velopack. The open-source Rust crates
   compiled into them, with their licenses (MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0, Zlib,

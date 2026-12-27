@@ -356,7 +356,7 @@ namespace TiaMcpXE.Bridge
         private static LoadedDocument LoadDocument(Type tiaPortalType, object item, string projectName, string deviceName, PlcObjectKindInfo kind, bool refresh)
         {
             var name = TiaOpennessProjectOperations.GetStringProperty(item, "Name") ?? string.Empty;
-            var key = SimaticMlModelCache.Key(projectName, deviceName, kind.Kind, name);
+            var key = SimaticMlModelCache.Key(projectName, UnitCacheDevice(deviceName), kind.Kind, name);
             var stamp = ModificationStamp(item, kind);
             if (!refresh && stamp != null && SimaticMlModelCache.Shared.TryGet(key, stamp, out var cached))
             {
@@ -419,7 +419,7 @@ namespace TiaMcpXE.Bridge
             {
                 var document = SimaticMlDocumentReader.ReadFile(file);
                 var name = TiaOpennessProjectOperations.GetStringProperty(item, "Name") ?? string.Empty;
-                SimaticMlModelCache.Shared.Put(SimaticMlModelCache.Key(projectName, deviceName, kind.Kind, name), stamp, document, length);
+                SimaticMlModelCache.Shared.Put(SimaticMlModelCache.Key(projectName, UnitCacheDevice(deviceName), kind.Kind, name), stamp, document, length);
                 return null;
             }
             catch (Exception ex) when (ex is System.Xml.XmlException || ex is InvalidDataException || ex is IOException)
@@ -514,6 +514,11 @@ namespace TiaMcpXE.Bridge
             }
 
             var filter = (nameFilter ?? string.Empty).Trim();
+            if (filter == McpArgumentValidator.SelectAllNameFilter)
+            {
+                filter = string.Empty;
+            }
+
             return refs.Where(r => filter.Length == 0 || r.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
         }
 

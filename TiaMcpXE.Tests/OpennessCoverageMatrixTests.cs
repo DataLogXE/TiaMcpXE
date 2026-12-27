@@ -21,10 +21,10 @@ namespace TiaMcpXE.Tests
     public sealed class OpennessCoverageMatrixTests
     {
         /// <summary>
-        /// Coverage: 512 of 525 counted sections; documented limits count as covered, so moving the 19 Multiuser sections from
-        /// limit to op (TiaMultiuser) keeps the figure and raises the share of operations to 417 of 525.
+        /// Coverage: 497 of 525 counted sections (484 op, 13 internal). Documented limits (24) and gaps (4) are not
+        /// offered, so both count as not covered; concept sections are not counted.
         /// </summary>
-        private const double MinimumCoveragePercent = 97.5;
+        private const double MinimumCoveragePercent = 94.6;
 
         /// <summary>Number of sections in the snapshot of the V21 table of contents .</summary>
         private const int SectionCount = 557;
@@ -76,14 +76,14 @@ namespace TiaMcpXE.Tests
         {
             var rows = ReadRows();
             var counted = rows.Where(r => r.Status != "concept").ToList();
-            var covered = counted.Count(r => r.Status != "gap");
+            var covered = counted.Count(r => r.Status == "op" || r.Status == "internal");
             var coverage = Math.Round(100.0 * covered / counted.Count, 1);
 
             Console.WriteLine("Openness V21 coverage: " + coverage + " % (" + covered + " of " + counted.Count + " sections; "
                 + string.Join(", ", Statuses.Select(s => s + " " + rows.Count(r => r.Status == s))) + ")");
-            foreach (var area in counted.Where(r => r.Status == "gap").GroupBy(r => r.Area))
+            foreach (var area in counted.Where(r => r.Status == "limit" || r.Status == "gap").GroupBy(r => r.Area))
             {
-                Console.WriteLine("  gaps in " + area.Key + ": " + area.Count());
+                Console.WriteLine("  not covered in " + area.Key + ": " + area.Count());
             }
 
             Assert.IsTrue(coverage >= MinimumCoveragePercent,

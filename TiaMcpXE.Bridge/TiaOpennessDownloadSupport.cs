@@ -26,11 +26,14 @@ namespace TiaMcpXE.Bridge
         internal static readonly string[] PreDownloadSelectionPriority =
         {
             "ConsistentDownload", "DownloadAllBlocks", "Download", "Overwrite", "Load", "AcceptAll", "ContinueDownloading",
-            "StopAll", "LoadData", "TryUpload"
+            "StopAll", "StopModule", "StopHSystem", "LoadData", "TryUpload"
         };
 
-        /// <summary>CurrentSelection values chosen after the download: start the modules / runtime again.</summary>
-        internal static readonly string[] PostDownloadSelectionPriority = { "StartModule", "AcceptAll", "NoAction" };
+        /// <summary>
+        /// CurrentSelection values chosen after the download: start the modules / runtime again and wait for the reboot of a
+        /// PC station (WaitOnReboot). SwitchBackupToPrimary keeps NoAction: the download never swaps the roles of an R/H system.
+        /// </summary>
+        internal static readonly string[] PostDownloadSelectionPriority = { "StartModule", "AcceptAll", "Wait", "NoAction" };
 
         /// <summary>
         /// Credentials the caller passed for a protected CPU. Openness V21 asks for them through configuration objects
@@ -250,11 +253,17 @@ namespace TiaMcpXE.Bridge
             }
         }
 
+        /// <summary>Logged action of a web application the caller left out with skipWebApplications.</summary>
+        internal const string SkippedWebApplication = "skipped";
+
         /// <summary>One answered download configuration for the result log.</summary>
         internal sealed class ConfigurationLogEntry
         {
             public string Phase;
             public string Type;
+
+            /// <summary>Name of the object the configuration is about (web applications); null for the others.</summary>
+            public string Name;
             public string Message;
             public string Action;
             public string Value;
@@ -264,14 +273,21 @@ namespace TiaMcpXE.Bridge
         /// <summary>
         /// Download selections the caller chose (manual "Running and stopping PLC" and "Downloading User Management data"):
         /// startAfterDownload false answers StartModules with NoAction; userManagementData keep, update or reset answers
-        /// UserManagementDownload. Null when nothing was chosen.
+        /// UserManagementDownload; waitOnReboot answers WaitOnReboot of a PC station. Null when nothing was chosen.
         /// </summary>
-        internal static IReadOnlyDictionary<string, string> PlcDownloadSelections(bool? startAfterDownload, string userManagementData)
+        internal static IReadOnlyDictionary<string, string> PlcDownloadSelections(
+            bool? startAfterDownload, string userManagementData, bool? waitOnReboot = null)
         {
             var selections = new Dictionary<string, string>(StringComparer.Ordinal);
             if (startAfterDownload.HasValue)
             {
                 selections["StartModules"] = startAfterDownload.Value ? "StartModule" : "NoAction";
+                selections["StartBackupModules"] = selections["StartModules"];
+            }
+
+            if (waitOnReboot.HasValue)
+            {
+                selections["WaitOnReboot"] = waitOnReboot.Value ? "Wait" : "NoAction";
             }
 
             if (!string.IsNullOrWhiteSpace(userManagementData))
@@ -311,7 +327,7 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         internal static ConfigurationLogEntry Handle(
             object configuration, bool postDownload, CpuCredentials credentials = null, bool simulationTarget = false,
-            IReadOnlyDictionary<string, string> selections = null)
+            IReadOnlyDictionary<string, string> selections = null, IReadOnlyCollection<string> skippedWebApplications = null)
         {
             var type = configuration.GetType();
             var entry = new ConfigurationLogEntry
@@ -324,6 +340,19 @@ namespace TiaMcpXE.Bridge
             var checkedProperty = type.GetProperty("Checked", BindingFlags.Instance | BindingFlags.Public);
             if (checkedProperty != null && checkedProperty.CanWrite && checkedProperty.PropertyType == typeof(bool))
             {
+                // DownloadWebApplication, UpdateWebApplication and DeleteWebApplication (View of Things) name their application.
+                if (type.Name.IndexOf("WebApplication", StringComparison.Ordinal) >= 0)
+                {
+                    entry.Name = TiaOpennessProjectOperations.GetStringProperty(configuration, "Name");
+                    if (skippedWebApplications != null && skippedWebApplications.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        checkedProperty.SetValue(configuration, false, null);
+                        entry.Action = SkippedWebApplication;
+                        entry.Value = "false";
+                        return entry;
+                    }
+                }
+
                 checkedProperty.SetValue(configuration, true, null);
                 entry.Action = "checked";
                 entry.Value = "true";
@@ -385,13 +414,14 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         internal static Delegate CreateDelegate(
             Type delegateType, bool postDownload, List<ConfigurationLogEntry> log, CpuCredentials credentials = null, bool simulationTarget = false,
-            IReadOnlyDictionary<string, string> selections = null)
+            IReadOnlyDictionary<string, string> selections = null,
+            IReadOnlyCollection<string> skippedWebApplications = null)
         {
             var invoke = delegateType.GetMethod("Invoke")
                 ?? throw new InvalidOperationException(delegateType.Name + " has no Invoke method.");
             var parameterType = invoke.GetParameters().Single().ParameterType;
             var parameter = Expression.Parameter(parameterType, "configuration");
-            Action<object> handler = configuration => log.Add(Handle(configuration, postDownload, credentials, simulationTarget, selections));
+            Action<object> handler = configuration => log.Add(Handle(configuration, postDownload, credentials, simulationTarget, selections, skippedWebApplications));
             var body = Expression.Invoke(Expression.Constant(handler), Expression.Convert(parameter, typeof(object)));
             return Expression.Lambda(delegateType, body, parameter).Compile();
         }

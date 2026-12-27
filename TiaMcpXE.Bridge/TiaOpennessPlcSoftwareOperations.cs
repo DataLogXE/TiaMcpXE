@@ -400,6 +400,7 @@ namespace TiaMcpXE.Bridge
                     .ToArray();
             }
 
+            var documents = ReferenceEquals(kind, TypeKind) ? CollectTypeDocuments(startGroup, startPath, filter) : null;
             return new
             {
                 device = deviceName,
@@ -408,6 +409,7 @@ namespace TiaMcpXE.Bridge
                 nameFilter = string.IsNullOrEmpty(filter) ? null : filter,
                 count = items.Count,
                 items = items.ToArray(),
+                documents,
                 systemBlockCount = systemBlocks?.Length,
                 systemBlocks,
                 systemTypeCount = systemTypes?.Length,

@@ -58,6 +58,39 @@ namespace TiaMcpXE.Tests
         }
 
         [TestMethod]
+        public void StarNameFilterStaysForGetWhichRequiresASelection()
+        {
+            // TiaPlcSoftware(get) with only nameFilter "*" lost the filter and then failed for the missing selection.
+            foreach (var kind in new[] { "block", "tagTable", "type" })
+            {
+                var method = Resolve("TiaPlcSoftware", "get", kind).BridgeMethod;
+                var star = new Dictionary<string, string> { ["nameFilter"] = " ** " };
+                McpArgumentValidator.NormalizeNameFilter(star, method);
+                Assert.AreEqual("*", star["nameFilter"], kind);
+
+                var partial = new Dictionary<string, string> { ["nameFilter"] = "*Log*" };
+                McpArgumentValidator.NormalizeNameFilter(partial, method);
+                Assert.AreEqual("Log", partial["nameFilter"], kind);
+
+                var empty = new Dictionary<string, string> { ["nameFilter"] = " " };
+                McpArgumentValidator.NormalizeNameFilter(empty, method);
+                Assert.IsFalse(empty.TryGetValue("nameFilter", out var rest) && !string.IsNullOrWhiteSpace(rest), kind);
+            }
+
+            var list = new Dictionary<string, string> { ["nameFilter"] = "*" };
+            McpArgumentValidator.NormalizeNameFilter(list, Resolve("TiaPlcSoftware", "list", "tagTable").BridgeMethod);
+            Assert.IsFalse(list.ContainsKey("nameFilter"));
+        }
+
+        [TestMethod]
+        public void GetWithoutAnySelectionIsStillAnError()
+        {
+            var error = Assert.ThrowsException<ArgumentException>(() => TiaOpennessPlcSoftwareOperations.GetPlcObject(
+                null, null, null, null, "tagTable", null, null, null, null, true, false, null, null, null, false));
+            StringAssert.Contains(error.Message, "args.nameFilter");
+        }
+
+        [TestMethod]
         public void DocumentedArgumentsPass()
         {
             var op = Resolve("TiaPlcSoftware", "documentWrite", "block");

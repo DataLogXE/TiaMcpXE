@@ -283,7 +283,9 @@ namespace TiaMcpXE.Bridge
                     return WebserverUserSet(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null),
                         Required(args.Get("userName", null), "userName"),
                         args.Get("password", null),
-                        args.Get("permissions", null));
+                        args.Get("permissions", null),
+                        args.Get("newName", null),
+                        args.HasArgument("active") ? args.AsBool("active", true) : (bool?)null);
                 case "tia.hw.webserver_user.delete":
                     return UserDelete(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null),
                         Required(args.Get("userName", null), "userName"), webserver: true);
@@ -322,6 +324,23 @@ namespace TiaMcpXE.Bridge
                 case "tia.hw.display_password.set":
                     return DisplayPasswordSet(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null),
                         Required(args.Get("password", null), "password"));
+                case "tia.hw.web_application.list":
+                    return WebApplicationList(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null));
+                case "tia.hw.web_application.default_set":
+                    return WebApplicationDefaultSet(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null),
+                        Required(args.Get("name", null), "name"));
+                case "tia.hw.certificate_service.list":
+                    return CertificateServiceList(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null));
+                case "tia.hw.certificate_service.create":
+                    return CertificateServiceCreate(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null),
+                        RequiredInt(args.AsInt("id"), "id"),
+                        Required(args.Get("serviceGroupName", null), "serviceGroupName"),
+                        args.Get("serviceType", null));
+                case "tia.hw.certificate_service.set":
+                    return CertificateServiceSet(portal, portalType, args.Get("path", null), args.Get("device", null), args.Get("deviceItemPath", null),
+                        RequiredInt(args.AsInt("id"), "id"),
+                        args.AsInt("newId"),
+                        args.Get("serviceGroupName", null));
                 default:
                     throw new TiaMcpException(McpErrorCodes.MethodNotFound, "Unknown hardware feature method: " + method + ".");
             }
@@ -797,7 +816,7 @@ namespace TiaMcpXE.Bridge
         }
 
         /// <summary>Openness type name without the internal Impl suffix (DeviceItemImpl is reported as DeviceItem).</summary>
-        private static string PublicTypeName(object o)
+        internal static string PublicTypeName(object o)
         {
             var name = o.GetType().Name;
             return name.EndsWith("Impl", StringComparison.Ordinal) ? name.Substring(0, name.Length - 4) : name;
@@ -1302,7 +1321,8 @@ namespace TiaMcpXE.Bridge
             return new
             {
                 userName = TiaOpennessProjectOperations.GetStringProperty(user, "UserName"),
-                permissions = GetPropertyValue(user, "Permissions") is Enum perm ? FormatEnumFlags(perm) : null
+                permissions = GetPropertyValue(user, "Permissions") is Enum perm ? FormatEnumFlags(perm) : null,
+                active = GetPropertyValue(user, "Active") as bool?
             };
         }
 
@@ -1341,9 +1361,8 @@ namespace TiaMcpXE.Bridge
         private static object WebserverUserList(object portal, Type portalType, string projectKey, string deviceKey, string dip)
         {
             var owner = ResolveFeatureOwner(portal, portalType, projectKey, deviceKey, dip, out _, out var ownerPath);
-            var users = UserComposition(owner, ownerPath, webserver: true, out var servicePath) as IEnumerable;
-            var items = users == null ? Array.Empty<object>() : AsEnumerable(users).Cast<object>().Select(DescribeUser).ToArray();
-            return new { device = deviceKey, deviceItemPath = servicePath, count = items.Length, items };
+            var items = FeatureItems(WebserverUsersOf(owner, ownerPath, out var servicePath, out var fixedUsers)).Select(DescribeUser).ToArray();
+            return new { device = deviceKey, deviceItemPath = servicePath, fixedUsers, count = items.Length, items };
         }
 
         private static object WebserverUserCreate(
@@ -1374,21 +1393,41 @@ namespace TiaMcpXE.Bridge
             string dip,
             string userName,
             string password,
-            string permissions)
+            string permissions,
+            string newName,
+            bool? active)
         {
-            if (string.IsNullOrWhiteSpace(password) && string.IsNullOrWhiteSpace(permissions))
+            if (string.IsNullOrWhiteSpace(password) && string.IsNullOrWhiteSpace(permissions) && string.IsNullOrWhiteSpace(newName) && active == null)
             {
-                throw new ArgumentException("Provide password and/or permissions.");
+                throw new ArgumentException("Provide password, permissions, newName and/or active.");
             }
 
             var owner = ResolveFeatureOwner(portal, portalType, projectKey, deviceKey, dip, out var project, out var ownerPath);
             return RunFeatureWrite(portal, project, "Set web server user", () =>
             {
-                var user = RequireUser(UserComposition(owner, ownerPath, webserver: true, out var servicePath), userName);
+                var user = RequireUser(WebserverUsersOf(owner, ownerPath, out var servicePath, out var fixedUsers), userName);
+                if (!fixedUsers && (active != null || !string.IsNullOrWhiteSpace(newName)))
+                {
+                    throw new TiaMcpException(
+                        McpErrorCodes.OperationNotSupported,
+                        "newName and active exist only for the fixed web server users of SIWAREX modules.",
+                        "Delete the CPU user and create it again: TiaProjectSecurity(webserverUserDelete), TiaProjectSecurity(webserverUserCreate).");
+                }
+
+                if (active.HasValue)
+                {
+                    WriteFeatureProperty(user, "Active", active.Value);
+                }
+
+                if (!string.IsNullOrWhiteSpace(newName))
+                {
+                    WriteFeatureProperty(user, "UserName", newName.Trim());
+                }
+
                 if (!string.IsNullOrWhiteSpace(permissions))
                 {
                     var prop = user.GetType().GetProperty("Permissions", BindingFlags.Instance | BindingFlags.Public);
-                    prop.SetValue(user, ParseEnumValue(prop.PropertyType, permissions), null);
+                    WriteFeatureProperty(user, "Permissions", ParseEnumValue(prop.PropertyType, permissions));
                 }
 
                 if (!string.IsNullOrWhiteSpace(password))

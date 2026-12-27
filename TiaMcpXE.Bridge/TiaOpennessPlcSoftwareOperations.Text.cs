@@ -216,7 +216,7 @@ namespace TiaMcpXE.Bridge
 
             object Compile()
             {
-                var compilable = TiaOpennessProjectOperations.GetCompilableService(sw, TiaOpennessProjectOperations.ResolveCompilableType(tiaPortalType.Assembly));
+                var compilable = TiaOpennessProjectOperations.GetCompilableService(PlcSoftwareOf(sw), TiaOpennessProjectOperations.ResolveCompilableType(tiaPortalType.Assembly));
                 if (compilable == null)
                 {
                     return null;

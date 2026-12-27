@@ -330,6 +330,16 @@ namespace TiaMcpXE.Tests
             Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle("Openness access (0033:000666)"));
             Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle("Siemens"));
             Assert.IsFalse(MultiuserServerDialogs.IsServerDialogTitle(null));
+            Assert.IsTrue(MultiuserServerDialogs.IsLicenseDialogTitle("Automation License Management - Safety Validation Assistant"));
+            Assert.IsFalse(MultiuserServerDialogs.IsLicenseDialogTitle("Automation License Manager"));
+            Assert.IsFalse(MultiuserServerDialogs.IsLicenseDialogTitle(null));
+            var license = MultiuserServerDialogs.LicenseGuidance(1234, "Automation License Management - Safety Validation Assistant");
+            StringAssert.Contains(license, "process 1234");
+            Assert.IsTrue(MultiuserServerDialogs.Blocks(false, 1234, 1234));
+            Assert.IsTrue(MultiuserServerDialogs.Blocks(false, 1234, null), "Target not known yet.");
+            Assert.IsFalse(MultiuserServerDialogs.Blocks(false, 1234, 99), "A dialog of another TIA Portal does not block the call.");
+            Assert.IsTrue(MultiuserServerDialogs.Blocks(true, 1234, 99), "Windows shows the certificate dialog in its own process.");
+            Assert.AreEqual("license dialog", McpJsonRpcDispatcher.DialogName(license));
             Assert.IsTrue(MultiuserServerDialogs.IsWindowsSecurityTitle("Windows Security"));
             Assert.IsTrue(MultiuserServerDialogs.IsWindowsSecurityTitle("Windows-Sicherheit"));
             Assert.IsFalse(MultiuserServerDialogs.IsWindowsSecurityTitle("Settings"));

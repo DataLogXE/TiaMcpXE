@@ -105,13 +105,28 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         public static object GoOnline(
             object tiaPortalInstance, Type tiaPortalType, string projectKey, string deviceKey, string mode, string pcInterface, int pcInterfaceNumber, string targetInterface,
-            bool trustCertificate, string targetAddress = null, TiaOpennessDownloadSupport.CpuCredentials credentials = null)
+            bool trustCertificate, string targetAddress = null, TiaOpennessDownloadSupport.CpuCredentials credentials = null, string stationPart = null)
         {
+            var part = ParseStationPart(stationPart);
+            if (part == StationPart.PcStation)
+            {
+                throw new ArgumentException("goOnline connects to a CPU: stationPart must be primary or backup; pcStation is for download.");
+            }
+
             var target = SingleOnlineTarget(tiaPortalInstance, tiaPortalType, projectKey, deviceKey);
+            RequireRedundantForBackup(target, part);
             // Going online to an online PLC has no effect (manual "Setting PLC Online"), and ApplyConfiguration throws while
             // the PLC is online ("Accessing parameters of an online connection"): the state is read before anything is applied.
-            var previous = ReadOnlineState(target.Provider);
+            var previous = ReadStationPartState(target, part);
             var alreadyOnline = IsOnlineState(previous);
+            if (!alreadyOnline && IsOnlineState(ReadOnlineState(target.Provider)))
+            {
+                throw new TiaMcpException(
+                    McpErrorCodes.OnlineMode,
+                    "The other CPU of the R/H system '" + target.Info.DevicePath + "' is online; TIA Portal connects to one CPU of the system at a time.",
+                    "Call TiaDevice(goOffline) first, then go online to the " + StationPartName(part) + " CPU.");
+            }
+
             object applied = null;
             object customAddress = null;
             if (!string.IsNullOrWhiteSpace(targetAddress))
@@ -156,12 +171,13 @@ namespace TiaMcpXE.Bridge
                 }
 
                 // Safety: connect only to allowed addresses (real CPUs on the LAN stay unreachable); TIA connects to the project address of the CPU.
-                AllowedTargetAddresses.Refuse(CpuInterfaceAddresses(CpuOfOnlineTarget(target)), "GoOnline", AllowedTargetAddresses.OnlineAccess.Read);
+                AllowedTargetAddresses.Refuse(TargetProjectAddresses(target), "GoOnline", AllowedTargetAddresses.OnlineAccess.Read);
             }
 
             var state = previous;
             var legitimation = new List<object>();
             var legitimationIssues = new List<string>();
+            var goOnlineMethod = !target.IsRedundant ? "GoOnline" : part == StationPart.Backup ? "GoOnlineToBackup" : "GoOnlineToPrimary";
             if (!alreadyOnline)
             {
                 using (OnlineLegitimationScope.Attach(GetProperty(target.Provider, "Configuration"), trustCertificate, legitimation, credentials, legitimationIssues))
@@ -169,12 +185,12 @@ namespace TiaMcpXE.Bridge
                 {
                     if (customAddress == null)
                     {
-                        InvokeMethodNamed(target.Provider, "GoOnline", new object[0]);
+                        InvokeMethodNamed(target.Provider, goOnlineMethod, new object[0]);
                     }
                     else
                     {
                         var goOnline = target.Provider.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public)
-                            .FirstOrDefault(m => m.Name == "GoOnline" && m.GetParameters().Length == 1)
+                            .FirstOrDefault(m => m.Name == goOnlineMethod && m.GetParameters().Length == 1)
                             ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "OnlineProvider.GoOnline(ConfigurationAddress) is not available (Openness V21 or later, S7-1200/1500).");
                         InvokeUnwrapped(goOnline, target.Provider, new[] { customAddress });
                     }
@@ -203,7 +219,7 @@ namespace TiaMcpXE.Bridge
                         ex);
                 }
 
-                state = ReadOnlineState(target.Provider);
+                state = ReadStationPartState(target, part);
             }
 
             if (!IsOnlineState(state))
@@ -218,6 +234,7 @@ namespace TiaMcpXE.Bridge
             {
                 device = target.Info.DevicePath,
                 cpu = target.Info.CpuName,
+                stationPart = target.IsRedundant ? StationPartName(part) : null,
                 targetAddress = targetAddress?.Trim(),
                 previousState = previous,
                 state,
@@ -247,15 +264,17 @@ namespace TiaMcpXE.Bridge
             bool trustCertificate,
             TiaOpennessDownloadSupport.CpuCredentials credentials = null,
             bool? startAfterDownload = null,
-            string userManagementData = null)
+            string userManagementData = null,
+            string stationPart = null,
+            string skipWebApplications = null,
+            bool? waitOnReboot = null)
         {
-            var selections = TiaOpennessDownloadSupport.PlcDownloadSelections(startAfterDownload, userManagementData);
+            var part = ParseStationPart(stationPart);
+            var selections = TiaOpennessDownloadSupport.PlcDownloadSelections(startAfterDownload, userManagementData, waitOnReboot);
+            var skippedWebApplications = PlcObjectSelection.ParseList(skipWebApplications);
             var target = SingleOnlineTarget(tiaPortalInstance, tiaPortalType, projectKey, deviceKey);
-            var cpu = CpuOfOnlineTarget(target);
-            var providerType = tiaPortalType.Assembly.GetType(DownloadProviderTypeName, false)
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, DownloadProviderTypeName + " not found.");
-            var provider = TiaOpennessDeviceOperations.InvokeGetServiceAny(cpu, providerType)
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "CPU '" + target.Info.CpuName + "' offers no DownloadProvider.");
+            RequireRedundantForBackup(target, part);
+            var provider = DownloadProviderOf(target, tiaPortalType, part);
             var configuration = GetProperty(provider, "Configuration");
             var targetConfiguration = string.IsNullOrWhiteSpace(pcInterface)
                 ? null
@@ -277,9 +296,22 @@ namespace TiaMcpXE.Bridge
             if (targetAddresses.Length == 0)
             {
                 // Target interfaces of a never-loaded CPU carry no address: TIA connects to the project address of the CPU.
-                targetAddresses = CpuInterfaceAddresses(cpu).ToArray();
+                // The configuration of a PC station goes to one of the interfaces of the PC.
+                targetAddresses = CpuInterfaceAddresses(part == StationPart.PcStation ? StationOf(target.Cpu) : target.Cpu).ToArray();
             }
-            AllowedTargetAddresses.Refuse(targetAddresses.Concat(new[] { expectedAddress.Trim() }), "Download", AllowedTargetAddresses.OnlineAccess.Write);
+
+            // An R/H system has one connection configuration for both CPUs, so both must be allowed; the expected address is
+            // checked against the CPU the download goes to.
+            var stationAddresses = target.IsRedundant ? TargetProjectAddresses(target) : targetAddresses;
+            AllowedTargetAddresses.Refuse(
+                targetAddresses.Concat(stationAddresses).Concat(new[] { expectedAddress.Trim() }).Distinct(StringComparer.OrdinalIgnoreCase),
+                "Download",
+                AllowedTargetAddresses.OnlineAccess.Write);
+            if (target.IsRedundant)
+            {
+                targetAddresses = RedundantCpuAddresses(target, part);
+            }
+
             if (!targetAddresses.Contains(expectedAddress.Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 throw new TiaMcpException(
@@ -289,16 +321,17 @@ namespace TiaMcpXE.Bridge
                     "Set the CPU interface address in the project (TiaNetworkNode(setIpv4)) to the intended target, compile, and retry.");
             }
 
+            var downloadMethod = !target.IsRedundant ? "Download" : part == StationPart.Backup ? "DownloadToBackup" : "DownloadToPrimary";
             var download = provider.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public)
-                .FirstOrDefault(m => m.Name == "Download" && m.GetParameters().Length == 4)
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "DownloadProvider.Download(IConfiguration, pre, post, DownloadOptions) not found.");
+                .FirstOrDefault(m => m.Name == downloadMethod && m.GetParameters().Length == 4)
+                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, downloadMethod + "(IConfiguration, pre, post, DownloadOptions) not found.");
             var parameters = download.GetParameters();
             var optionsValue = TiaOpennessDownloadSupport.ParseDownloadOptions(
-                parameters[3].ParameterType, string.IsNullOrWhiteSpace(options) ? "Hardware,Software" : options);
+                parameters[3].ParameterType, !string.IsNullOrWhiteSpace(options) ? options : part == StationPart.PcStation ? "Hardware" : "Hardware,Software");
             var log = new List<TiaOpennessDownloadSupport.ConfigurationLogEntry>();
             // The PG/PC interface PLCSIM (manual "Accessing parameters of an online connection") means a simulated CPU.
             var simulationTarget = IsPlcSimInterface(pcInterface);
-            var pre = TiaOpennessDownloadSupport.CreateDelegate(parameters[1].ParameterType, false, log, credentials, simulationTarget, selections);
+            var pre = TiaOpennessDownloadSupport.CreateDelegate(parameters[1].ParameterType, false, log, credentials, simulationTarget, selections, skippedWebApplications);
             var post = TiaOpennessDownloadSupport.CreateDelegate(parameters[2].ParameterType, true, log, credentials, simulationTarget, selections);
             // Openness downloads only offline; an online connection of this CPU is closed first.
             var wasOnline = IsOnlineState(ReadOnlineState(target.Provider));
@@ -321,6 +354,11 @@ namespace TiaMcpXE.Bridge
                 {
                     throw new TiaMcpException(McpErrorCodes.PermissionDenied, DescribeOpennessError(ex), UntrustedDeviceHint);
                 }
+                catch (Exception ex) when (!(ex is TiaMcpException) && legitimationIssues.Count > 0)
+                {
+                    // Openness only says "Connect to module X failed"; the unanswered request is the reason.
+                    throw UnansweredLegitimationError("Download", DescribeOpennessError(ex), legitimationIssues, legitimation, ex);
+                }
                 catch (Exception ex) when (!(ex is TiaMcpException) && IsConnectToModuleError(DescribeOpennessError(ex)))
                 {
                     // Openness names no reason here; going online to the same target does.
@@ -334,6 +372,12 @@ namespace TiaMcpXE.Bridge
             }
 
             var credentialIssues = TiaOpennessDownloadSupport.CredentialIssues(log).Concat(legitimationIssues).ToArray();
+            var unknownWebApplications = skippedWebApplications
+                .Where(n => !log.Any(e => e.Action == TiaOpennessDownloadSupport.SkippedWebApplication && string.Equals(e.Name, n, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (unknownWebApplications.Count > 0)
+            {
+                TiaMcpCallContext.AddNotice("TIA Portal did not offer these web applications for the download, so nothing was skipped: " + string.Join(", ", unknownWebApplications) + ".");
+            }
 
             var state = TryGetProperty(result, "State")?.ToString();
             var messages = new List<object>();
@@ -342,6 +386,7 @@ namespace TiaMcpXE.Bridge
             {
                 device = target.Info.DevicePath,
                 cpu = target.Info.CpuName,
+                stationPart = target.IsRedundant || part == StationPart.PcStation ? StationPartName(part) : null,
                 options = optionsValue.ToString(),
                 targetAddresses,
                 wentOfflineFirst = wasOnline,
@@ -350,7 +395,7 @@ namespace TiaMcpXE.Bridge
                 warningCount = TryGetProperty(result, "WarningCount"),
                 legitimation = legitimation.ToArray(),
                 credentialIssues = credentialIssues.Length == 0 ? null : credentialIssues,
-                configurations = log.Select(e => new { phase = e.Phase, configuration = e.Type, message = e.Message, action = e.Action, value = e.Value }).ToArray(),
+                configurations = log.Select(e => new { phase = e.Phase, configuration = e.Type, name = e.Name, message = e.Message, action = e.Action, value = e.Value }).ToArray(),
                 messages = messages.ToArray(),
                 onlineState = ReadOnlineState(target.Provider)
             };
@@ -376,11 +421,7 @@ namespace TiaMcpXE.Bridge
             }
 
             var target = SingleOnlineTarget(tiaPortalInstance, tiaPortalType, projectKey, deviceKey);
-            var cpu = CpuOfOnlineTarget(target);
-            var providerType = tiaPortalType.Assembly.GetType(DownloadProviderTypeName, false)
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, DownloadProviderTypeName + " not found.");
-            var provider = TiaOpennessDeviceOperations.InvokeGetServiceAny(cpu, providerType)
-                ?? throw new TiaMcpException(McpErrorCodes.OperationNotSupported, "CPU '" + target.Info.CpuName + "' offers no DownloadProvider.");
+            var provider = DownloadProviderOf(target, tiaPortalType, StationPart.Primary);
             var download = provider.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "Download" && m.GetParameters().Length == 2
                     && m.GetParameters()[0].ParameterType == typeof(System.IO.DirectoryInfo))
@@ -419,7 +460,7 @@ namespace TiaMcpXE.Bridge
                 warningCount = TryGetProperty(result, "WarningCount"),
                 fileCount = files.Count,
                 bytes = files.Sum(f => f.Length),
-                configurations = log.Select(e => new { phase = e.Phase, configuration = e.Type, message = e.Message, action = e.Action, value = e.Value }).ToArray(),
+                configurations = log.Select(e => new { phase = e.Phase, configuration = e.Type, name = e.Name, message = e.Message, action = e.Action, value = e.Value }).ToArray(),
                 messages = messages.ToArray()
             };
         }
@@ -562,8 +603,7 @@ namespace TiaMcpXE.Bridge
                 TiaMcpCallContext.AddNotice("The online connection configuration was not set (ApplyConfiguration returned false).");
             }
 
-            var providerType = tiaPortalType.Assembly.GetType(DownloadProviderTypeName, false);
-            var download = providerType == null ? null : TiaOpennessDeviceOperations.InvokeGetServiceAny(CpuOfOnlineTarget(target), providerType);
+            var download = FindDownloadProvider(target, tiaPortalType, StationPart.Primary);
             var downloadConfig = download == null ? null : GetProperty(download, "Configuration");
             if (downloadConfig != null)
             {
@@ -664,17 +704,102 @@ namespace TiaMcpXE.Bridge
         /// </summary>
         private static void RefuseNotAllowedCpu(object plcSoftware, Type tiaPortalType, string operation, AllowedTargetAddresses.OnlineAccess access)
         {
-            // PlcSoftware -> SoftwareContainer -> CPU DeviceItem, as in OnlineProviderOf.
-            var container = TiaOpennessDeviceOperations.GetPropertyValue(plcSoftware, "Parent");
-            var cpu = TiaOpennessDeviceOperations.GetPropertyValue(container, "Parent");
+            var cpu = CpuOf(plcSoftware);
+            // The online connection of an R/H system may go to either CPU, so all addresses of the station count.
+            var owner = RedundantOnlineProviderOf(plcSoftware, tiaPortalType) == null ? cpu : StationOf(cpu);
             // Without a CPU no address can be checked, which the allow list refuses as well.
-            AllowedTargetAddresses.Refuse(cpu == null ? Enumerable.Empty<string>() : CpuInterfaceAddresses(cpu), operation, access);
+            AllowedTargetAddresses.Refuse(owner == null ? Enumerable.Empty<string>() : CpuInterfaceAddresses(owner), operation, access);
         }
 
-        private static object CpuOfOnlineTarget(OnlineTarget target)
+        private static string StationPartName(StationPart part)
         {
-            return GetProperty(target.Provider, "Parent")
-                ?? throw new InvalidOperationException("OnlineProvider.Parent (CPU) not available.");
+            return part == StationPart.PcStation ? "pcStation" : part.ToString().ToLowerInvariant();
+        }
+
+        private static object StationOf(object item)
+        {
+            while (item != null && TiaOpennessDeviceOperations.PublicTypeName(item) != "Device")
+            {
+                item = TryGetProperty(item, "Parent");
+            }
+
+            return item;
+        }
+
+        /// <summary>Project addresses an online connection to the target can reach: the CPU, or both CPUs of an R/H system.</summary>
+        private static string[] TargetProjectAddresses(OnlineTarget target)
+        {
+            return CpuInterfaceAddresses(target.IsRedundant ? StationOf(target.Cpu) : target.Cpu).ToArray();
+        }
+
+        /// <summary>Addresses of the primary or of the backup CPU of an R/H system (the CPU without the program).</summary>
+        private static string[] RedundantCpuAddresses(OnlineTarget target, StationPart part)
+        {
+            var primary = CpuInterfaceAddresses(target.Cpu).ToArray();
+            return part == StationPart.Backup
+                ? TargetProjectAddresses(target).Except(primary, StringComparer.OrdinalIgnoreCase).ToArray()
+                : primary;
+        }
+
+        /// <summary>Position of the station manager below the rack of a PC station (manual "Downloading PC System").</summary>
+        private const int StationManagerPosition = 125;
+
+        private static object StationManagerOf(OnlineTarget target)
+        {
+            return AsEnumerable(GetProperty(StationOf(target.Cpu), "DeviceItems"))
+                .Where(i => Equals(TryGetProperty(i, "PositionNumber"), 0))
+                .SelectMany(rack => AsEnumerable(GetProperty(rack, "DeviceItems")))
+                .FirstOrDefault(i => Equals(TryGetProperty(i, "PositionNumber"), StationManagerPosition));
+        }
+
+        /// <summary>DownloadProvider of the CPU or of the station manager, RHDownloadProvider of the station of an R/H system.</summary>
+        private static object FindDownloadProvider(OnlineTarget target, Type tiaPortalType, StationPart part)
+        {
+            var typeName = target.IsRedundant ? "Siemens.Engineering.Download.RHDownloadProvider" : DownloadProviderTypeName;
+            var providerType = tiaPortalType.Assembly.GetType(typeName, false);
+            var owner = target.IsRedundant ? StationOf(target.Cpu) : part == StationPart.PcStation ? StationManagerOf(target) : target.Cpu;
+            return providerType == null || owner == null ? null : TiaOpennessDeviceOperations.InvokeGetServiceAny(owner, providerType);
+        }
+
+        private static object DownloadProviderOf(OnlineTarget target, Type tiaPortalType, StationPart part)
+        {
+            var provider = FindDownloadProvider(target, tiaPortalType, part);
+            if (provider != null)
+            {
+                return provider;
+            }
+
+            throw part == StationPart.PcStation
+                ? new TiaMcpException(
+                    McpErrorCodes.OperationNotSupported,
+                    "'" + target.Info.DevicePath + "' offers no download of a PC station configuration.",
+                    "stationPart pcStation is only for PC stations with a software controller; leave it out for a CPU.")
+                : new TiaMcpException(McpErrorCodes.OperationNotSupported, "CPU '" + target.Info.CpuName + "' offers no DownloadProvider.");
+        }
+
+        /// <summary>
+        /// Answers the online legitimation requests of the PLCs with these software names (Test Suite runs) until the results are
+        /// disposed. R/H systems have their provider on the station (RHOnlineProvider) instead of the CPU.
+        /// </summary>
+        internal static List<IDisposable> AttachOnlineLegitimation(
+            object tiaPortalInstance, Type tiaPortalType, string projectKey, IReadOnlyCollection<string> plcNames, bool trust,
+            List<object> log, List<string> issues)
+        {
+            var project = TiaOpennessProjectOperations.ResolveOpenProject(tiaPortalInstance, tiaPortalType, projectKey, out _);
+            return CollectPlcSoftwareCandidates(project, tiaPortalType)
+                .Where(c => plcNames.Contains(TiaOpennessProjectOperations.GetStringProperty(c.PlcSoftware, "Name"), StringComparer.OrdinalIgnoreCase))
+                .Select(c => OnlineProviderOf(c.PlcSoftware, tiaPortalType))
+                .Where(p => p != null)
+                .Select(p => (IDisposable)OnlineLegitimationScope.Attach(GetProperty(p, "Configuration"), trust, log, null, issues))
+                .ToList();
+        }
+
+        private static object RedundantOnlineProviderOf(object plcSoftware, Type tiaPortalType)
+        {
+            var providerType = tiaPortalType.Assembly.GetType("Siemens.Engineering.Online.RHOnlineProvider", false);
+            var station = StationOf(plcSoftware);
+
+            return providerType == null || station == null ? null : TiaOpennessDeviceOperations.InvokeGetServiceAny(station, providerType);
         }
 
         /// <summary>
@@ -721,7 +846,7 @@ namespace TiaMcpXE.Bridge
                 try
                 {
                     var selection = configuration?.GetType().GetProperty("CurrentSelection", BindingFlags.Instance | BindingFlags.Public);
-                    if (typeName == "TlsVerificationConfiguration" && selection != null && selection.CanWrite)
+                    if (typeName == TlsVerificationTypeName && selection != null && selection.CanWrite)
                     {
                         if (_trust)
                         {
@@ -730,7 +855,7 @@ namespace TiaMcpXE.Bridge
                         }
                         else
                         {
-                            action = "not trusted (pass trustCertificate true after checking the certificate)";
+                            action = NotTrustedAction + " (pass trustCertificate true after checking the certificate)";
                         }
                     }
                     else
@@ -794,6 +919,47 @@ namespace TiaMcpXE.Bridge
             "The CPU answers, but TIA Portal does not trust its certificate (typical for a new CPU or a PLCSIM Advanced instance). "
             + "Check that the address is the intended CPU, then repeat the call with trustCertificate true; the result lists the "
             + "certificate under legitimation.";
+
+        /// <summary>
+        /// PERMISSION_DENIED for a call that failed after online legitimation requests stayed unanswered. Names the untrusted
+        /// certificate only when the CPU presented one that was not trusted; other requests (passwords) are listed as they are.
+        /// </summary>
+        internal static TiaMcpException UnansweredLegitimationError(
+            string operation, string opennessError, IReadOnlyCollection<string> issues, IEnumerable<object> legitimation, Exception inner = null)
+        {
+            var untrusted = issues.Any(i => i.StartsWith(TlsVerificationTypeName + ": " + NotTrustedAction, StringComparison.Ordinal));
+            if (!untrusted)
+            {
+                return new TiaMcpException(
+                    McpErrorCodes.PermissionDenied,
+                    operation + " failed after online legitimation requests were not answered: " + string.Join("; ", issues) + ". " + opennessError,
+                    "Pass password for the access password of the CPU, or userName / password / userType for user authentication.",
+                    inner);
+            }
+
+            var certificates = legitimation
+                .Where(l => TryGetProperty(l, "configuration") as string == TlsVerificationTypeName)
+                .SelectMany(l => AsEnumerable(TryGetProperty(l, "certificates")))
+                .Select(c => "subject " + TryGetProperty(c, "subject") + ", issuer " + TryGetProperty(c, "issuer") + ", thumbprint "
+                    + TryGetProperty(c, "thumbprint") + ", valid until " + TryGetProperty(c, "notAfter"))
+                .Distinct()
+                .ToArray();
+            var others = issues.Where(i => !i.StartsWith(TlsVerificationTypeName + ":", StringComparison.Ordinal)).ToArray();
+            return new TiaMcpException(
+                McpErrorCodes.PermissionDenied,
+                operation + " failed: the certificate of the CPU is not trusted"
+                + (certificates.Length == 0 ? string.Empty : " (" + string.Join("; ", certificates) + ")")
+                + ". After checking it, repeat the call with trustCertificate true."
+                + (others.Length == 0 ? string.Empty : " Also not answered: " + string.Join("; ", others) + ".")
+                + " TIA Portal: " + opennessError,
+                "Check that the address is the intended CPU (typical for a new CPU or a new PLCSIM instance), then repeat the call with "
+                + "trustCertificate true.",
+                inner);
+        }
+
+        private const string TlsVerificationTypeName = "TlsVerificationConfiguration";
+
+        private const string NotTrustedAction = "not trusted";
 
         /// <summary>True for the Openness text of a device whose certificate the project does not trust.</summary>
         internal static bool IsUntrustedDeviceError(string message)
